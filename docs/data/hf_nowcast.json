@@ -1,12 +1,12 @@
 {
- "generated_at_utc": "2026-11-21T14:03:59Z",
- "vintage_friday": "2026-11-20",
+ "generated_at_utc": "2026-11-28T15:53:28Z",
+ "vintage_friday": "2026-11-27",
  "last_published_quarter": "2026Q2",
  "last_published_value": 2.5155,
  "nowcasts": [
   {
    "target_quarter": "2026Q3",
-   "value": 2.5273,
+   "value": 2.5257,
    "method": "nowcast-ridge100-change",
    "carry_forward": 2.5155,
    "rmse_band": 0.0509,
@@ -14,7 +14,7 @@
   },
   {
    "target_quarter": "2026Q4",
-   "value": 2.5641,
+   "value": 2.5694,
    "method": "nowcast-ridge100-change",
    "carry_forward": 2.5155,
    "rmse_band": 0.0758,
