@@ -193,6 +193,18 @@ def test_app_renders_provenance(tmp_path=None):
     assert res["figures"] == with_data, res
     assert res["tapeItems"] == with_data, res
     assert res["tocAnchors"] == 11, res
+    # Freshness banner (#132): the displayed data-through must be the
+    # freshest observation across the shipped indicators. The previous
+    # derivation took the oldest, so the annual M&A series' 2025-12-31
+    # period-end rendered as the page's data-through while the section's
+    # series ran through 2026-11-25.
+    freshest = max(
+        i["last_observation"]
+        for s in site["segments"]
+        for i in s["indicators"]
+        if i.get("last_observation")
+    )
+    assert res.get("dataThrough") == freshest, res
     print("ok test_app_renders_provenance")
 
 

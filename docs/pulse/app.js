@@ -241,14 +241,14 @@ function renderPulse(pulse) {
   el.innerHTML = "";
   const builtD = pulse.meta && pulse.meta.built_at_utc
     ? pulse.meta.built_at_utc.slice(0, 10) : null;
-  let least = null;
+  let latest = null;
   for (const seg of pulse.segments)
     for (const ind of seg.indicators)
-      if (ind.last_observation && (!least || ind.last_observation < least.last_observation))
-        least = ind;
+      if (ind.last_observation && (!latest || ind.last_observation > latest.last_observation))
+        latest = ind;
   const banner = builtD
     ? `<div class="fresh-banner">Page last updated: <strong>${esc(builtD)}</strong>` +
-      (least ? ` · Data through: <strong>${esc(least.last_observation)}</strong> — least recent series: ${esc(least.title)}` : "") +
+      (latest ? ` · Data through: <strong>${esc(latest.last_observation)}</strong> — freshest series: ${esc(latest.title)}` : "") +
       `.</div>` : "";
   const stamp = pulse.meta && pulse.meta.built_at_utc
     ? `<p class="pulse-stamp">Refreshed ${esc(pulse.meta.built_at_utc.slice(0, 10))} (UTC) · weekly cadence · raw market series in their own units, not heat quantiles</p>` : "";

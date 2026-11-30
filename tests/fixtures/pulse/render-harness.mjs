@@ -131,6 +131,26 @@ if (results.tapeItems < 1) results.errors.push("tape empty");
 if (results.tocAnchors !== bundle.segments.length)
   results.errors.push(`TOC anchors ${results.tocAnchors} != ${bundle.segments.length}`);
 
+// Freshness banner: "Data through" must be the freshest observation across
+// the shipped indicators, not the oldest (an annual or quarterly
+// period-end read as staleness — issue #132). The banner lives in the
+// pulse root's innerHTML; sections are appended as children afterwards.
+const bannerMatch = byId["pulse"]._html.match(
+  /Data through: <strong>([^<]+)<\/strong> — freshest series: ([^<]+)/);
+if (!bannerMatch) {
+  results.errors.push("freshness banner missing or malformed");
+} else {
+  results.dataThrough = bannerMatch[1];
+  results.dataThroughSeries = bannerMatch[2];
+  const freshest = flat
+    .filter(i => i.last_observation)
+    .reduce((a, b) => (a.last_observation > b.last_observation ? a : b));
+  if (results.dataThrough !== freshest.last_observation)
+    results.errors.push(
+      `banner data-through ${results.dataThrough} != freshest observation ` +
+      `${freshest.last_observation} (${freshest.key})`);
+}
+
 // Theme toggle: re-render must rebuild the same card set (no doubling).
 byId["theme-toggle"].click();
 await new Promise(r => setTimeout(r, 50));
