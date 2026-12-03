@@ -1,0 +1,174 @@
+{
+ "schema_version": 1,
+ "key": "ipo_pipeline",
+ "series_ticker": "KXIPO",
+ "vintage_date": "2026-12-03",
+ "snapshot_at_utc": "2026-12-03T06:49:02+00:00",
+ "events": [
+  {
+   "event_ticker": "KXIPO-26",
+   "title": "Which companies will officially announce an IPO this year?",
+   "close_time": "2027-01-01T04:59:00+00:00",
+   "ladder_date": "2026-12-02",
+   "markets": [
+    {
+     "ticker": "KXIPO-26-AINTUITION",
+     "strike": "",
+     "level": null,
+     "price": 0.03,
+     "volume": 1.18
+    },
+    {
+     "ticker": "KXIPO-26-AIRWALLEX",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 546.96
+    },
+    {
+     "ticker": "KXIPO-26-ANDURIL",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-CELONIS",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-DATABRICKS",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-DISCORD",
+     "strike": "",
+     "level": null,
+     "price": 0.03,
+     "volume": 1409.92
+    },
+    {
+     "ticker": "KXIPO-26-GOPU",
+     "strike": "",
+     "level": null,
+     "price": 0.03,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-KRAKEN",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 3007.29
+    },
+    {
+     "ticker": "KXIPO-26-OPENAI",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 172.0
+    },
+    {
+     "ticker": "KXIPO-26-RAMP",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-RIPPLING",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-SKIMS",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 700.35
+    },
+    {
+     "ticker": "KXIPO-26-VANTA",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    }
+   ],
+   "distribution": null
+  },
+  {
+   "event_ticker": "KXIPO-27",
+   "title": "Which companies will official announce an IPO before 2028?",
+   "close_time": "2028-01-01T04:59:00+00:00",
+   "ladder_date": "2026-12-02",
+   "markets": [
+    {
+     "ticker": "KXIPO-27-DATABRICKS",
+     "strike": "",
+     "level": null,
+     "price": 0.34,
+     "volume": 57.2
+    },
+    {
+     "ticker": "KXIPO-27-DISCORD",
+     "strike": "",
+     "level": null,
+     "price": 0.23,
+     "volume": 170.0
+    },
+    {
+     "ticker": "KXIPO-27-KRAKEN",
+     "strike": "",
+     "level": null,
+     "price": 0.2,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-OPENAI",
+     "strike": "",
+     "level": null,
+     "price": 0.78,
+     "volume": 305.02
+    },
+    {
+     "ticker": "KXIPO-27-PLAID",
+     "strike": "",
+     "level": null,
+     "price": 0.36,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-RIPPLING",
+     "strike": "",
+     "level": null,
+     "price": 0.84,
+     "volume": 201.78
+    },
+    {
+     "ticker": "KXIPO-27-STRIPE",
+     "strike": "",
+     "level": null,
+     "price": 0.11,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-WAYM",
+     "strike": "",
+     "level": null,
+     "price": 0.17,
+     "volume": 0.0
+    }
+   ],
+   "distribution": null
+  }
+ ]
+}
