@@ -286,9 +286,9 @@ GROUPS = {
                 "rsp", "RSP", "Equal-weight S&P 500 (RSP)",
                 "The breadth proxy: the average stock, as opposed to "
                 "the cap-weighted index. RSP minus SPY momentum is the "
-                "broadening/narrowing fingerprint — true constituent "
-                "breadth has no free source, so the proxy is labelled "
-                "as one.",
+                "broadening/narrowing fingerprint. It remains a proxy "
+                "beside the constituent breadth gauges in the "
+                "concentration block, which carry survivorship bias.",
                 "Daily unadjusted close of Invesco S&P 500 "
                 "Equal Weight ETF (RSP), in USD; trading days only."),
             _yahoo(
@@ -509,6 +509,228 @@ GROUPS = {
                 "Daily unadjusted close of United States Oil Fund "
                 "(USO), in USD; trading days only."),
         ]),
+    },
+    "concentration": {
+        "title": "Concentration and breadth",
+        "subtitle": "How much of the index move is a few large names: "
+                    "equal-weight against cap-weight relative strength, "
+                    "mega-cap and semiconductor proxies against the "
+                    "broad market, the share of constituents beating "
+                    "the index, the share far below their highs, and "
+                    "the top-10 weight. Proxies are labelled; the "
+                    "constituent gauges carry survivorship bias by "
+                    "construction (see methodology).",
+        "indicators": {
+            "rsp_spy_ratio": {
+                "title": "Equal-weight vs cap-weight (RSP/SPY)",
+                "why": "The same S&P 500 roster under two weighting "
+                       "schemes: RSP weights each constituent equally "
+                       "at each quarterly rebalance, SPY by float-"
+                       "adjusted market capitalisation. A falling "
+                       "ratio means the largest names are carrying "
+                       "the index while the average stock lags — "
+                       "leadership narrowing, measured without any "
+                       "constituent-level data.",
+                "source": "Computed by this build from the archived "
+                          "RSP and SPY closes in this section — "
+                          "github.com/fcela/frb-heat-index (data/momentum)",
+                "source_url": "https://github.com/fcela/frb-heat-index/tree/main/data/momentum",
+                "series_id": "RSP close / SPY close, rebased",
+                "definition": "Ratio of daily unadjusted closes, "
+                              "Invesco S&P 500 Equal Weight ETF (RSP) "
+                              "over SPDR S&P 500 ETF Trust (SPY), on "
+                              "common trading days, rebased to 100 at "
+                              "the first common archived date; daily, "
+                              "index. Unadjusted closes embed "
+                              "distributions on both legs.",
+                "frequency": "Daily",
+                "status": "live",
+                "unit": "index (rebased)",
+                "note": "",
+                "route": "concentration",
+            },
+            "qqq_spy_ratio": {
+                "title": "Nasdaq-100 vs S&P 500 (QQQ/SPY) — proxy",
+                "why": "A labelled concentration proxy, not a "
+                       "concentration measure: the Nasdaq-100 is 100 "
+                       "large non-financial Nasdaq listings under "
+                       "modified capitalisation weighting, so its "
+                       "relative strength against the S&P 500 tracks "
+                       "how far mega-cap growth leadership has run "
+                       "ahead of the broad market.",
+                "source": "Computed by this build from the archived "
+                          "QQQ and SPY closes in this section — "
+                          "github.com/fcela/frb-heat-index (data/momentum)",
+                "source_url": "https://github.com/fcela/frb-heat-index/tree/main/data/momentum",
+                "series_id": "QQQ close / SPY close, rebased",
+                "definition": "Ratio of daily unadjusted closes, "
+                              "Invesco QQQ Trust (QQQ) over SPDR S&P "
+                              "500 ETF Trust (SPY), on common trading "
+                              "days, rebased to 100 at the first "
+                              "common archived date; daily, index. "
+                              "Proxy: the two indexes have different "
+                              "rosters and rules.",
+                "frequency": "Daily",
+                "status": "live-proxy",
+                "unit": "index (rebased)",
+                "note": "Proxy for mega-cap leadership; not a share "
+                        "of index weight, earnings, or returns.",
+                "route": "concentration",
+            },
+            "soxx_spy_ratio": {
+                "title": "Semiconductors vs S&P 500 (SOXX/SPY) — proxy",
+                "why": "A labelled concentration proxy for the "
+                       "semiconductor complex at the centre of AI "
+                       "capital spending: roughly thirty U.S.-listed "
+                       "semiconductor names against the broad "
+                       "market. It measures that complex's relative "
+                       "price strength, not its share of index "
+                       "earnings or spending.",
+                "source": "Computed by this build from the archived "
+                          "SOXX and SPY closes in this section — "
+                          "github.com/fcela/frb-heat-index (data/momentum)",
+                "source_url": "https://github.com/fcela/frb-heat-index/tree/main/data/momentum",
+                "series_id": "SOXX close / SPY close, rebased",
+                "definition": "Ratio of daily unadjusted closes, "
+                              "iShares Semiconductor ETF (SOXX) over "
+                              "SPDR S&P 500 ETF Trust (SPY), on "
+                              "common trading days, rebased to 100 at "
+                              "the first common archived date; daily, "
+                              "index. Proxy: a sector basket, not an "
+                              "AI basket.",
+                "frequency": "Daily",
+                "status": "live-proxy",
+                "unit": "index (rebased)",
+                "note": "Proxy for semiconductor leadership; not a "
+                        "share of index weight, earnings, or returns.",
+                "route": "concentration",
+            },
+            "breadth_outperform_252": {
+                "title": "Constituents beating SPY, 1 year (%)",
+                "why": "Breadth in its direct form: of the current "
+                       "S&P 500 constituents priced on both endpoint "
+                       "sessions, the share whose trailing 252-"
+                       "session return beat SPY's. In a cap-weighted "
+                       "index most constituents can lag while the "
+                       "index rises; this share says how many did.",
+                "source": "State Street SPY holdings file (constituent "
+                          "list) and Yahoo Finance chart API closes "
+                          "per constituent — ssga.com",
+                "source_url": "https://www.ssga.com/us/en/individual/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
+                "series_id": "Share of current SPY constituents with "
+                             "R252 above R252(SPY)",
+                "definition": "Percent of current S&P 500 "
+                              "constituents (State Street SPY "
+                              "holdings file, latest build) with "
+                              "Yahoo daily unadjusted closes on both "
+                              "endpoint sessions whose trailing "
+                              "252-session return exceeds SPY's; "
+                              "daily, percent. Current roster applied "
+                              "to all history: survivorship-biased, "
+                              "restates when the roster changes. "
+                              "Dates with fewer than 400 eligible "
+                              "constituents are omitted.",
+                "frequency": "Daily",
+                "status": "live-proxy",
+                "unit": "percent",
+                "note": "Survivorship-biased by construction; "
+                        "unadjusted closes understate dividend "
+                        "payers against SPY.",
+                "route": "concentration",
+                "restate": True,
+            },
+            "breadth_outperform_756": {
+                "title": "Constituents beating SPY, 3 years (%)",
+                "why": "The three-year form of the breadth share — "
+                       "the horizon at which published estimates put "
+                       "only about three in ten constituents ahead "
+                       "of the index. Same construction as the "
+                       "1-year gauge, 756-session window.",
+                "source": "State Street SPY holdings file (constituent "
+                          "list) and Yahoo Finance chart API closes "
+                          "per constituent — ssga.com",
+                "source_url": "https://www.ssga.com/us/en/individual/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
+                "series_id": "Share of current SPY constituents with "
+                             "R756 above R756(SPY)",
+                "definition": "Percent of current S&P 500 "
+                              "constituents (State Street SPY "
+                              "holdings file, latest build) with "
+                              "Yahoo daily unadjusted closes on both "
+                              "endpoint sessions whose trailing "
+                              "756-session return exceeds SPY's; "
+                              "daily, percent. Current roster applied "
+                              "to all history: survivorship-biased, "
+                              "restates when the roster changes. "
+                              "Dates with fewer than 400 eligible "
+                              "constituents are omitted.",
+                "frequency": "Daily",
+                "status": "live-proxy",
+                "unit": "percent",
+                "note": "Survivorship-biased by construction; "
+                        "unadjusted closes understate dividend "
+                        "payers against SPY.",
+                "route": "concentration",
+                "restate": True,
+            },
+            "breadth_down20": {
+                "title": "Constituents 20%+ below their high (%)",
+                "why": "How much of the roster is in a bear market of "
+                       "its own while the index sits near its high: "
+                       "the share of current constituents closing at "
+                       "least 20% below the highest close in their "
+                       "fetched history.",
+                "source": "State Street SPY holdings file (constituent "
+                          "list) and Yahoo Finance chart API closes "
+                          "per constituent — ssga.com",
+                "source_url": "https://www.ssga.com/us/en/individual/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
+                "series_id": "Share of current SPY constituents at "
+                             "least 20% below highest fetched close",
+                "definition": "Percent of current S&P 500 "
+                              "constituents (State Street SPY "
+                              "holdings file, latest build) whose "
+                              "Yahoo daily unadjusted close is at "
+                              "least 20% below the highest close in "
+                              "their fetched history up to that "
+                              "session (history back to listing); "
+                              "daily, percent. Current roster applied "
+                              "to all history: survivorship-biased, "
+                              "restates when the roster changes. "
+                              "Dates with fewer than 400 eligible "
+                              "constituents are omitted.",
+                "frequency": "Daily",
+                "status": "live-proxy",
+                "unit": "percent",
+                "note": "Highest fetched close, not a certified "
+                        "all-time high; unadjusted closes make the "
+                        "distance larger for dividend payers.",
+                "route": "concentration",
+                "restate": True,
+            },
+            "spy_top10_weight": {
+                "title": "Top-10 weight in SPY (%)",
+                "why": "Concentration as a level rather than a "
+                       "relative price: the combined fund weight of "
+                       "SPY's ten largest holdings in State Street's "
+                       "own holdings file. Archived as a snapshot "
+                       "series from the first build that observes "
+                       "it; no earlier history is backfilled.",
+                "source": "State Street SPY holdings file — ssga.com",
+                "source_url": "https://www.ssga.com/us/en/individual/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
+                "series_id": "Sum of ten largest SPY holding weights",
+                "definition": "Sum of the ten largest holding "
+                              "weights (percent of fund) in the State "
+                              "Street SPDR S&P 500 ETF Trust holdings "
+                              "file, dated by the file's as-of date; "
+                              "one observation per weekly build, "
+                              "percent.",
+                "frequency": "Weekly",
+                "status": "live",
+                "unit": "percent",
+                "note": "Snapshot series: history begins at the "
+                        "first build carrying this gauge.",
+                "route": "concentration",
+            },
+        },
     },
     "derived": {
         "title": "Derived spreads",

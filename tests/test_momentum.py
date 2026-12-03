@@ -20,7 +20,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from src.momentum import series as registry
-from src.momentum import states, yahoo
+from src.momentum import concentration, states, yahoo
 
 START = dt.date(2026, 1, 5)
 
@@ -244,6 +244,89 @@ def test_breadth_thrust():
     print("ok breadth thrust: grid-wide flip from <=30% to >=70% fires")
 
 
+
+
+# ----------------------------------------------------------------------
+# concentration and breadth fixtures
+# ----------------------------------------------------------------------
+
+
+def test_ratio_and_spreads():
+    spy = mk([100.0] * 800)
+    rsp = mk([50.0 * 1.001 ** i for i in range(800)])
+    dates, values = concentration.ratio_series(rsp, spy)
+    assert values[0] == 100.0 and values[-1] > 100.0
+    spread = concentration.return_spread_pp(rsp, spy, 252)
+    assert abs(spread - (1.001 ** 252 - 1) * 100) < 1e-6
+    assert concentration.return_spread_pp(rsp, spy, 900) is None
+    closes = {"spy": spy, "rsp": rsp, "qqq": spy, "soxx": spy}
+    pairs = concentration.pair_summary(closes)
+    assert [r["key"] for r in pairs] == \
+        ["rsp_spy_ratio", "qqq_spy_ratio", "soxx_spy_ratio"]
+    assert pairs[1]["spread_252_pp"] == 0.0
+    print("ok concentration: ratio rebasing and return spreads")
+
+
+def test_breadth_shares():
+    # SPY flat for 800 sessions; four constituents with known paths.
+    spy = mk([100.0] * 800)
+    up = mk([100.0 * 1.001 ** i for i in range(800)])     # beats SPY
+    down = mk([100.0 * 0.999 ** i for i in range(800)])   # lags, far below high
+    flat = mk([100.0] * 800)                              # ties: does not beat
+    late = mk([100.0] * 100, start=START + dt.timedelta(days=700))
+    closes = {"UP": up, "DOWN": down, "FLAT": flat, "LATE": late}
+    out = concentration.breadth_series(closes, spy, min_eligible=3)
+    d252, v252 = out["outperform_252"]
+    assert abs(v252[-1] - 100.0 / 3) < 1e-9, out["latest"]  # only UP; LATE lacks the 252-session endpoint
+    d756, v756 = out["outperform_756"]
+    assert out["latest"]["outperform_756"]["eligible"] == 3  # LATE excluded
+    assert abs(v756[-1] - 100.0 / 3) < 1e-9
+    d20, v20 = out["down20"]
+    assert v20[-1] == 25.0  # only DOWN is 20%+ below its high
+    # Minimum-eligible rule omits dates rather than interpolating.
+    out2 = concentration.breadth_series(closes, spy, min_eligible=5)
+    assert out2["down20"][0] == [] and out2["outperform_252"][0] == []
+    print("ok breadth: outperform/down20 shares, eligibility, omission")
+
+
+def test_spy_holdings_parser():
+    import io
+
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "holdings"
+    ws.append(["Fund Name:", "State Street SPDR S&P 500 ETF Trust"])
+    ws.append(["Ticker Symbol:", "SPY"])
+    ws.append(["Holdings:", "As of 02-Dec-2026"])
+    ws.append([])
+    ws.append(["Name", "Ticker", "Identifier", "SEDOL", "Weight",
+               "Sector", "Shares Held", "Local Currency"])
+    # 450 synthetic constituents, weights descending from 9.0.
+    tickers = []
+    for i in range(450):
+        t = (chr(65 + i // 26 // 26) + chr(65 + (i // 26) % 26)
+             + chr(65 + i % 26))
+        tickers.append(t)
+        ws.append([f"CO {t}", t, "000000000", "-", 9.0 - i * 0.01,
+                   "-", 1000, "USD"])
+    ws.append(["BERKSHIRE B", "BRK.B", "084670702", "-", 1.5, "-",
+               1000, "USD"])
+    ws.append(["US DOLLAR", "-", "999USDZ92", "-", 0.12, "-", 1000, "USD"])
+    ws.append(["CONTRA X", "2602335D", "436CVR021", "-", 0.000003,
+               "-", 1000, "USD"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    as_of, df = concentration.parse_spy_holdings(buf.getvalue())
+    assert str(as_of) == "2026-12-02"
+    assert df.height == 451, df.height  # cash and contra excluded
+    brk = df.filter(df["ticker"] == "BRK.B")
+    assert brk["yahoo_symbol"][0] == "BRK-B"
+    top10 = concentration.top10_weight_pct(df)
+    assert abs(top10 - sum(9.0 - i * 0.01 for i in range(10))) < 1e-9
+    print("ok holdings parser: roster, cash/contra exclusion, top-10")
+
+
 # ----------------------------------------------------------------------
 # fetch filter
 # ----------------------------------------------------------------------
@@ -292,6 +375,18 @@ def test_site_bundle_shape():
         assert len(g["chart"]) == 64
         assert g["series_id"] and g["source_url"] and g["definition"]
     assert data["rotation"]["quadrants"] and data["rotation"]["patterns"]
+    conc = data["concentration"]
+    assert len(conc["pairs"]) == 3
+    for r in conc["pairs"]:
+        assert r["as_of"] and r["ratio_base_date"]
+        assert r["spread_252_pp"] is not None
+    for name in ("outperform_252", "outperform_756", "down20"):
+        share = conc["breadth"][name]["share_pct"]
+        assert share is not None and 0.0 <= share <= 100.0, name
+    assert conc["top10"] and 0.0 < conc["top10"]["value"] < 100.0
+    assert conc["constituents_as_of"] and conc["n_constituents"] >= 400
+    seg_keys = [seg["key"] for seg in data["segments"]]
+    assert "concentration" in seg_keys
     built = data["meta"]["built_at_utc"][:10]
     for seg in data["segments"]:
         for ind in seg["indicators"]:
@@ -323,6 +418,8 @@ def test_page_static_rules():
     page = (REPO / "docs" / "momentum" / "index.html").read_text()
     assert "weekly" in page.lower() and "Mondays" in page
     assert "methodology.md" in page
+    assert 'id="concentration-sec"' in page
+    assert "survivorship" in page.lower()
     print("ok page: straight-line charts, weekly cadence stated")
 
 
@@ -337,6 +434,9 @@ if __name__ == "__main__":
     test_spread_peak()
     test_zero_cross_and_resteepening()
     test_breadth_thrust()
+    test_ratio_and_spreads()
+    test_breadth_shares()
+    test_spy_holdings_parser()
     test_yahoo_drops_unfinished_sessions()
     test_site_bundle_shape()
     test_meta_matches_registry()

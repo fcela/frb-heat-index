@@ -78,8 +78,9 @@ current state and the date the current run of that state began.
 4. **Broadening / narrowing** — R_21(RSP) − R_21(SPY) ≥ +1.5 pp →
    broadening; ≤ −1.5 pp → narrowing. RSP is the equal-weight
    index — the average stock — so the spread is the breadth proxy.
-   It is labelled a proxy: true constituent breadth (advance/decline,
-   percent above moving averages) has no free, verifiable source.
+   It is labelled a proxy; the constituent breadth gauges in the
+   concentration block below measure breadth directly and carry
+   survivorship bias instead.
 5. **Credit-confirmed stress / equity-only divergence** —
    R_21(SPY) ≤ −5% AND C_21(HY OAS) ≥ +0.50 → credit-confirmed
    stress; the same equity leg with C_21(HY OAS) < +0.25 →
@@ -153,6 +154,76 @@ Named patterns, each a joint condition on the states and quadrants:
 The defensive-minus-cyclical 21-session momentum spread is archived
 as a derived series and charted with its ±3 pp bars' zero line.
 
+## Concentration and breadth
+
+How much of the index move is a few large names. Three families:
+
+**Relative-strength ratios.** RSP/SPY, QQQ/SPY and SOXX/SPY from the
+archived unadjusted closes, on common trading days, each rebased to
+100 at the first common archived date. RSP/SPY is the equal-weight
+versus cap-weight read: RSP tracks the S&P 500 Equal Weight Index
+(each constituent the same weight at each quarterly rebalance) and
+SPY the cap-weighted S&P 500, so the ratio isolates weighting — a
+falling ratio is the largest names carrying the index while the
+average stock lags. QQQ/SPY (Nasdaq-100, 100 large non-financial
+Nasdaq listings under modified capitalisation weighting) and
+SOXX/SPY (roughly thirty U.S.-listed semiconductor names) are
+**labelled proxies** for mega-cap and semiconductor leadership.
+Neither measures index concentration, and neither is a share of
+weight, earnings, or returns. The summary table states trailing
+21/63/252/756-session return spreads against SPY in percentage
+points and the spread since the last session of 2023, all from the
+same archived closes. Unadjusted closes embed distributions on both
+legs of every ratio.
+
+**Constituent breadth.** The share of current S&P 500 constituents
+beating SPY over trailing 252 and 756 sessions, and the share
+closing at least 20% below the highest close in their fetched
+history. The roster is the SPY holdings file published by State
+Street (the fund's sponsor; cash and contra rows excluded), archived
+each build as `data/momentum/concentration/constituents.csv` with
+the file's as-of date. Price history is Yahoo daily unadjusted
+closes back to listing per constituent (explicit period bounds;
+the chart API's `range=max` form downsamples to quarterly bars and
+is not used). Eligibility is exact-date: a constituent counts
+toward a return window only with closes on both endpoint sessions,
+and toward the below-high share with a close on the session,
+against its highest fetched close up to that session. Dates with
+fewer than 400 eligible constituents are omitted, never
+interpolated. A build that prices fewer than 95% of the roster
+keeps the last archived breadth and marks the series error.
+
+Caveats, stated wherever the numbers appear: the **current roster
+is applied to all of history**, so the gauges are
+survivorship-biased — removed names are absent and recent entrants
+contribute pre-entry history — and the full history restates when
+the roster changes (the archive is overwritten, not spliced).
+Unadjusted closes understate dividend payers against SPY in the
+beating-the-index shares and widen the below-high distance for
+them. The high is the highest *fetched* close, not a certified
+all-time high. Published three-year figures near 30% and
+below-high figures near 60% (J.P. Morgan Eye on the Market,
+October 8, 2026, from Bloomberg/FactSet constituent history) are
+therefore comparable in construction but not identical in universe
+or price adjustment; agreement is a check, not a target.
+
+**Top-10 weight.** The combined weight of SPY's ten largest
+holdings in the same State Street file, dated by the file's as-of
+date, one observation per weekly build. The series starts at the
+first build carrying the gauge; no earlier history is backfilled,
+because no archived holdings snapshots exist to backfill from.
+
+**Not built: AI-basket shares.** No share of S&P 500 earnings
+growth, price return, or capital spending attributable to an AI
+basket is shown. The published 42-stock basket behind the
+60–80% figures (67% of price return, 58% of earnings growth, 81%
+of capex/R&D growth since January 2024 in the October 8, 2026
+note) is not disclosed, so there is no basket definition to
+compute from primary filings, and inventing one would silently
+change the question. The gap is labelled on the page and tracked
+in the repository issues. QQQ/SPY and SOXX/SPY are price-strength
+proxies only and are not substitutes for those shares.
+
 ## Grid statistics
 
 Per panel: R_5, R_21, R_63 (percent); distance from the 52-week high
@@ -181,14 +252,21 @@ rebased axis on the page (100 = 63 sessions ago).
   momentum spread are computed by the build from the archived
   primaries and archived in turn, so the states that read them read
   stored series.
+- **Concentration** — RSP/SPY, QQQ/SPY and SOXX/SPY ratios from the
+  archived closes; constituent breadth and the top-10 weight from
+  the State Street SPY holdings file plus per-constituent Yahoo
+  closes back to listing (see the concentration section above).
 
 Not sourced, deliberately:
 
 - **Spot gold** — FRED's LBMA gold series are retired; gold enters
   through GLD closes instead. No substitute spot series is used.
-- **True constituent breadth** — no free source; the RSP − SPY
-  spread is the labelled proxy, and the breadth thrust is computed
-  from this section's own grid.
+- **Advance/decline and percent-above-moving-average breadth** —
+  not built; the constituent gauges above cover beating-the-index
+  and below-high shares, and the breadth thrust is computed from
+  this section's own grid.
+- **AI-basket earnings/capex shares** — not built; the published
+  basket is undisclosed (see the concentration section above).
 - **Conference Board LEI / OECD CLI** — the LEI is not published on
   FRED (its components are used individually where they lead); the
   OECD US CLI series on FRED is a dead vintage (ends January 2024)

@@ -45,6 +45,32 @@ def fetch_daily_closes(sym: str, timeout: int = 60, transport=None) -> pl.DataFr
     Raises RuntimeError on fetch/parse failure or empty output.
     """
     raw = (transport or _curl)(YAHOO_URL.format(sym=sym), timeout)
+    return _parse_closes(raw, sym)
+
+
+YAHOO_LONG_URL = (
+    "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
+    "?period1=0&period2=1799999999&interval=1d"
+)
+
+
+def fetch_daily_closes_long(sym: str, timeout: int = 60,
+                            transport=None) -> pl.DataFrame:
+    """Daily unadjusted closes back to listing (completed sessions
+    only, same contract as fetch_daily_closes).
+
+    The range=max form of the chart API downsamples to quarterly bars,
+    so full daily history is requested with explicit period bounds
+    instead. Used for constituent breadth, where the highest close in
+    a name's history is an input; the section's archived ETF series
+    keep the 15-year route above."""
+    raw = (transport or _curl)(YAHOO_LONG_URL.format(sym=sym), timeout)
+    return _parse_closes(raw, sym)
+
+
+def _parse_closes(raw, sym: str) -> pl.DataFrame:
+    """Chart-API payload to completed-session closes (shared by the
+    15-year and full-history routes; today's partial bar is dropped)."""
     if isinstance(raw, bytes):
         raw = raw.decode()
     try:
@@ -68,7 +94,7 @@ def fetch_daily_closes(sym: str, timeout: int = 60, transport=None) -> pl.DataFr
         {"date": [r[0] for r in rows], "value": [r[1] for r in rows]},
         schema={"date": pl.Date, "value": pl.Float64},
     ).unique("date", keep="last").sort("date")
-    df = df.filter(pl.col("value").is_finite())
+    df = df.filter(pl.col("value").is_finite() & (pl.col("value") > 0))
     if df.height == 0:
-        raise RuntimeError(f"Yahoo {sym}: no finite closes")
+        raise RuntimeError(f"Yahoo {sym}: no finite positive closes")
     return df

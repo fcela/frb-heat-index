@@ -36,7 +36,7 @@ import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.momentum import series as registry
-from src.momentum import states, yahoo
+from src.momentum import concentration, states, yahoo
 from src.pulse import fred
 from src.pulse.cds_bond_basis import fetch_ebp
 
@@ -222,7 +222,7 @@ def build(incremental: bool = False, transports=None) -> dict:
     entries_by_key = {}  # key -> meta entry (for grid/movers joins)
 
     primaries = [(g, k, e) for g, k, e in registry.all_series()
-                 if e["route"] != "derived"]
+                 if e["route"] not in ("derived", "concentration")]
     derived = [(g, k, e) for g, k, e in registry.all_series()
                if e["route"] == "derived"]
 
@@ -250,7 +250,7 @@ def build(incremental: bool = False, transports=None) -> dict:
             df = old  # keep last good data; never fabricate
         elif df is not None:
             validate_frame(df, key)
-            if incremental:
+            if incremental and not entry.get("restate"):
                 rewrites = detect_history_rewrites(old, df)
                 if rewrites:
                     meta_entry["history_rewrites"] = rewrites
@@ -311,6 +311,82 @@ def build(incremental: bool = False, transports=None) -> dict:
         except Exception as e:
             process(group, key, entry, None, error=str(e))
 
+    # Concentration and breadth gauges. Ratios read the archived
+    # closes; breadth and the top-10 weight read the State Street SPY
+    # holdings file plus per-constituent Yahoo closes. Each leg fails
+    # independently under the same keep-last-good policy.
+    conc_info = {"constituents_as_of": None, "n_constituents": None,
+                 "n_priced": None, "breadth_latest": {}}
+    conc_entries = {k: (g, e) for g, k, e in registry.all_series()
+                    if e["route"] == "concentration"}
+    for key, numer_key, _title in concentration.PAIRS:
+        group, entry = conc_entries[key]
+        try:
+            dates, values = concentration.ratio_series(
+                closes[numer_key], closes["spy"])
+            df = pl.DataFrame({"date": dates, "value": values},
+                              schema={"date": pl.Date,
+                                      "value": pl.Float64})
+            process(group, key, entry, df)
+        except Exception as e:
+            process(group, key, entry, None, error=str(e))
+    breadth_keys = ["breadth_outperform_252", "breadth_outperform_756",
+                    "breadth_down20"]
+    try:
+        holdings_as_of, holdings = concentration.fetch_spy_holdings(
+            transport=transports.get("holdings"))
+        conc_info["constituents_as_of"] = str(holdings_as_of)
+        conc_info["n_constituents"] = holdings.height
+        snap = holdings.with_columns(
+            pl.lit(str(holdings_as_of)).alias("as_of"))
+        snap_path = DATA_DIR / "concentration" / "constituents.csv"
+        snap_path.parent.mkdir(parents=True, exist_ok=True)
+        snap.write_csv(snap_path)
+        group, entry = conc_entries["spy_top10_weight"]
+        top10 = pl.DataFrame(
+            {"date": [holdings_as_of],
+             "value": [concentration.top10_weight_pct(holdings)]},
+            schema={"date": pl.Date, "value": pl.Float64})
+        process(group, "spy_top10_weight", entry, top10)
+        symbols = holdings["yahoo_symbol"].to_list()
+        priced, failures = concentration.fetch_constituent_closes(
+            symbols, transport=transports.get("constituents"))
+        conc_info["n_priced"] = len(priced)
+        if len(priced) < 0.95 * len(symbols):
+            raise RuntimeError(
+                f"only {len(priced)}/{len(symbols)} constituents "
+                f"priced (failures: {', '.join(failures[:10])}); "
+                "keeping last archived breadth")
+        breadth = concentration.breadth_series(priced, closes["spy"])
+        conc_info["breadth_latest"] = breadth["latest"]
+        for key, name in zip(breadth_keys,
+                             ["outperform_252", "outperform_756",
+                              "down20"]):
+            group, entry = conc_entries[key]
+            dates, values = breadth[name]
+            df = pl.DataFrame({"date": dates, "value": values},
+                              schema={"date": pl.Date,
+                                      "value": pl.Float64})
+            process(group, key, entry, df)
+    except Exception as e:
+        for key in ["spy_top10_weight"] + breadth_keys:
+            if key not in frames:
+                group, entry = conc_entries[key]
+                process(group, key, entry, None, error=str(e))
+        # If the top-10 leg already processed, breadth errors still
+        # need recording; process() is idempotent per key in the meta.
+        for key in breadth_keys:
+            group, entry = conc_entries[key]
+            if f"{group}/{key}" not in meta_indicators:
+                process(group, key, entry, None, error=str(e))
+    if conc_info["constituents_as_of"] is None:
+        snap_path = DATA_DIR / "concentration" / "constituents.csv"
+        if snap_path.exists():
+            snap = pl.read_csv(snap_path)
+            if snap.height:
+                conc_info["constituents_as_of"] = str(snap["as_of"][0])
+                conc_info["n_constituents"] = snap.height
+
     # ---------------- states, signals, rotation ----------------
     required = (["vix", "vxv", "hy_oas", "dollar", "dgs10", "wti",
                  "nfci", "t10y2y"]
@@ -331,6 +407,10 @@ def build(incremental: bool = False, transports=None) -> dict:
             "rotation": {"quadrants": [], "patterns": [],
                          "spread_title": ""},
             "grid": [], "movers": [], "vol_panel": {},
+            "concentration": {"pairs": [], "breadth": {},
+                              "top10": None,
+                              "constituents_as_of": None,
+                              "n_constituents": None, "n_priced": None},
             "segments": [
                 {"key": gk, "title": g["title"], "subtitle": g["subtitle"],
                  "indicators": site_groups.get(gk, [])}
@@ -432,6 +512,36 @@ def build(incremental: bool = False, transports=None) -> dict:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     (DATA_DIR / "_meta.json").write_text(strict_json(_round(meta)) + "\n")
 
+    # Concentration summary: measured spreads and latest breadth
+    # counts, read from the archived frames so a failed fetch still
+    # renders the last good values with their dates.
+    def _latest(key):
+        if key not in frames or not frames[key][0]:
+            return None
+        dates, values = frames[key]
+        return {"date": str(dates[-1]), "value": values[-1]}
+
+    breadth_summary = {}
+    for key, name in (("breadth_outperform_252", "outperform_252"),
+                      ("breadth_outperform_756", "outperform_756"),
+                      ("breadth_down20", "down20")):
+        latest = _latest(key)
+        counts = conc_info["breadth_latest"].get(name) or {}
+        breadth_summary[name] = {
+            "date": latest["date"] if latest else None,
+            "share_pct": latest["value"] if latest else None,
+            "eligible": counts.get("eligible"),
+            "count": counts.get("count"),
+        }
+    concentration_summary = {
+        "pairs": concentration.pair_summary(closes),
+        "breadth": breadth_summary,
+        "top10": _latest("spy_top10_weight"),
+        "constituents_as_of": conc_info["constituents_as_of"],
+        "n_constituents": conc_info["n_constituents"],
+        "n_priced": conc_info["n_priced"],
+    }
+
     segments_out = []
     for gkey, group in registry.GROUPS.items():
         segments_out.append({
@@ -457,6 +567,7 @@ def build(incremental: bool = False, transports=None) -> dict:
         "grid": _round(grid),
         "movers": _round(movers),
         "vol_panel": vol_panel,
+        "concentration": concentration_summary,
         "segments": segments_out,
     }
     SITE_JSON.write_text(strict_json(_round(site)) + "\n")

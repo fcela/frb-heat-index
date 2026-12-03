@@ -206,8 +206,9 @@ def eval_broadening(closes):
         "broadening", "Broadening / narrowing",
         "R21(RSP) − R21(SPY) ≥ +1.5 pp → broadening; ≤ −1.5 pp → "
         "narrowing. RSP is the equal-weight index — the average stock — "
-        "so the spread is the breadth proxy (labelled a proxy: true "
-        "constituent breadth has no free source).",
+        "so the spread is the breadth proxy (labelled a proxy; "
+        "constituent breadth gauges are in the concentration "
+        "block and carry survivorship bias).",
         recs, {"broadening", "narrowing"}, measured)
 
 
