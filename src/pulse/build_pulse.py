@@ -53,6 +53,7 @@ from src.pulse import (
     gpr_threats,
     manual_feeds,
     cpi_yoy,
+    sovereign,
 )
 from src.pulse.segments import SEGMENTS, FETCHABLE_STATUSES, all_indicators
 
@@ -244,6 +245,25 @@ def fetch_indicator(ind_key: str, ind: dict) -> pl.DataFrame:
         return sf_news_sentiment.fetch_news_sentiment()
     if ind_key == "gpr_threats":
         return gpr_threats.fetch_gpr_threats()
+    if ind_key == "fiscal_crossover_actual":
+        return sovereign.fetch_cbo_crossover("actual")
+    if ind_key == "fiscal_crossover_projection":
+        return sovereign.fetch_cbo_crossover("projection")
+    if ind_key == "bill_share_marketable":
+        return sovereign.fetch_bill_share()
+    if ind_key == "marketable_wam":
+        return sovereign.fetch_marketable_wam()
+    if ind_key == "auction_indirect_share":
+        return sovereign.fetch_auction_monthly()["indirect_share"]
+    if ind_key == "auction_dispersion":
+        return sovereign.fetch_auction_monthly()["dispersion_bp"]
+    if ind_key == "foreign_holder_share":
+        foreign = fred.fetch_fred_csv("FDHBFIN").rename({"value": "foreign_bil"})
+        public = fred.fetch_fred_csv("FYGFDPUN").rename({"value": "public_mil"})
+        return foreign.join(public, on="date", how="inner").with_columns(
+            (pl.col("foreign_bil") * 1000.0 / pl.col("public_mil") * 100.0)
+            .alias("value")
+        ).select("date", "value").sort("date")
     if ind_key in ("cmi", "cfo_optimism"):
         # Manual feeds: hand-maintained CSVs in data/pulse/manual/ with a
         # documented update procedure (see README there). Validation is
