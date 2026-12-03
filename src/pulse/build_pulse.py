@@ -53,6 +53,7 @@ from src.pulse import (
     gpr_threats,
     manual_feeds,
     cpi_yoy,
+    bdc_stress,
 )
 from src.pulse.segments import SEGMENTS, FETCHABLE_STATUSES, all_indicators
 
@@ -244,6 +245,17 @@ def fetch_indicator(ind_key: str, ind: dict) -> pl.DataFrame:
         return sf_news_sentiment.fetch_news_sentiment()
     if ind_key == "gpr_threats":
         return gpr_threats.fetch_gpr_threats()
+    if ind_key == "bdc_private_credit_stress":
+        # Latest common quarter only; the committed CSV carries the
+        # seeded history and the incremental build merges into it. A
+        # fresh build with no CSV backfills from 2023Q4 (each quarter
+        # also reads the filing four quarters earlier for PIK seasoning,
+        # so this is the slowest fetcher on the page by design).
+        old = load_existing("firmwide", "bdc_private_credit_stress")
+        if old is None or old.height == 0:
+            latest = bdc_stress.latest_common_quarter()
+            return bdc_stress.fetch_bdc_stress_history("2023-12-31", latest)
+        return bdc_stress.fetch_bdc_stress()
     if ind_key in ("cmi", "cfo_optimism"):
         # Manual feeds: hand-maintained CSVs in data/pulse/manual/ with a
         # documented update procedure (see README there). Validation is

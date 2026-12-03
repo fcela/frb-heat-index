@@ -488,6 +488,18 @@ SEGMENTS = {
                 "unit": "USD billions",
                 "note": "H.8 panel of all commercial banks; the series starts in 2015, when the Fed began breaking the category out. A stock, not a flow — growth mixes new lending with borrower reclassification; the level and the year-over-year change are the reads.",
             },
+            "bdc_private_credit_stress": {
+                "title": "Private-credit stress — BDC loan books (broader measure)",
+                "why": "Share of loan principal in the eight largest listed BDCs' portfolios that is stressed under a broader definition than non-accrual alone: non-accrual loans, plus seasoned PIK loans marked below 90% of par, plus other loans marked below 80% of par. Realized write-offs in private credit run at 1-2% while broader stress definitions put the stressed share several times higher (J.P. Morgan Asset Management, Eye on the Market, October 2026: about 15% on a five-category definition over a PitchBook BDC universe); the gap between the two is deferred price discovery, and this series measures the stressed stock directly from the schedules of investments BDCs file on EDGAR, loan by loan.",
+                "source": "SEC EDGAR Form 10-Q/10-K schedules of investments, eight largest listed BDCs (ARCC, OBDC, BXSL, FSK, GBDC, PSEC, MAIN, HTGC) — sec.gov/edgar",
+                "definition": "Principal of stressed loans divided by total loan principal across the eight largest listed BDCs, percent; stress = non-accrual (schedule footnote) + distressed PIK (PIK rate above zero, fair value below 90% of principal, held at least one year) + other loans below 80% of principal, counted once per loan in that precedence order; quarterly, schedules as of quarter-end, dated quarter-start.",
+                "source_url": "https://www.sec.gov/edgar/search/",
+                "series_id": "EDGAR 10-Q/10-K schedule of investments (us-gaap:InvestmentIdentifierAxis)",
+                "frequency": "Quarterly (~1 month after quarter-end)",
+                "status": "live-experimental",
+                "unit": "percent of covered loan principal",
+                "note": "Covered universe only: the eight largest listed BDCs, about 72% of the investments at fair value of 27 listed BDCs at 2026-09-30; non-traded BDCs and private debt funds file no comparable loan-level schedules and are excluded, so this is not a market total. Two categories of the five-category definition are not measured — maturity extensions over two years marked below 95% (maturity dates are not XBRL-tagged in these schedules) and debt-to-equity conversions after foreclosure (not systematically disclosed) — so the series is a lower bound relative to that definition, and no proxy is substituted. All loan tranches are included; the J.P. Morgan estimate excluded syndicated and non-senior loans, so levels are not directly comparable.",
+            },
             "card_delinquency": {
                 "title": "Credit card delinquency rate — commercial banks",
                 "why": "The share of credit card loans at commercial banks 30 or more days delinquent (Federal Reserve charge-off and delinquency release) — realized consumer distress, as opposed to the debt stocks the quarterly panel tracks. Bank-reported card delinquency fell for eight straight quarters to 2.85% in Q2 2026 even as credit-file measures worsened; the divergence is itself a live question this series adjudicates.",

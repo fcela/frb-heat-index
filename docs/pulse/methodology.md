@@ -139,6 +139,38 @@ from its own archived closes.
 - **Bank loans to nondepository financial institutions** — FRED
   `LNFACBW027NBOG` (H.8, weekly, from 2015); the bank-to-nonbank channel
   the Fed FSR and IMF GFSR flag first. ~$2.13T in November 2026, +19% y/y.
+- **Private-credit stress (BDC loan books, broader measure)** — SEC
+  EDGAR Form 10-Q/10-K schedules of investments for the eight largest
+  listed BDCs by investments at fair value (ARCC, OBDC, BXSL, FSK,
+  GBDC, PSEC, MAIN, HTGC; about 72% of the investments at fair value of
+  27 listed BDCs at 2026-09-30). Holdings are read loan by loan from
+  the inline-XBRL facts on the `us-gaap:InvestmentIdentifierAxis`
+  dimension (principal, fair value, PIK interest rate); non-accrual
+  status comes from the schedule footnote linked to holding facts.
+  Stress is principal-weighted over total loan principal in the covered
+  universe, in precedence order so no loan counts twice: (1)
+  non-accrual; (2) distressed PIK — PIK rate above zero, fair value
+  below 90% of principal, and the same holding present four quarters
+  earlier (at least one year of seasoning); (3) other loans below 80%
+  of principal. The definition follows the five-category framework in
+  J.P. Morgan Asset Management's *Eye on the Market* (October 2026),
+  which estimated stress near 15% of a PitchBook BDC universe
+  (excluding syndicated and non-senior loans) against 1-2% realized
+  write-offs. Two of its five categories are not measured here because
+  the filings do not support them: maturity extensions over two years
+  marked below 95% (maturity dates are untagged schedule text in
+  filer-specific layouts) and debt-to-equity conversions after
+  foreclosure (not systematically disclosed as tagged facts or
+  footnotes). The series is therefore a lower bound relative to the
+  five-category definition; no proxy is substituted for either
+  category. All tranches are included, so levels are not directly
+  comparable with the J.P. Morgan estimate. Non-traded BDCs and private
+  debt funds are outside the covered universe. Each filer-quarter is
+  validated: summed parsed holdings fair value must lie within
+  [0.90, 1.15] of the filer's tagged total investments at fair value,
+  or the build refuses that filer-quarter rather than publishing a
+  silently wrong parse. Quarterly, schedules as of quarter-end, dated
+  quarter-start per page convention; history from 2023Q4.
 - **Card delinquency / charge-off rates** — FRED `DRCCLACBS` /
   `CORCCACBS` (Federal Reserve charge-off and delinquency release,
   quarterly, call-report basis). Bank-reported realized consumer

@@ -336,7 +336,7 @@ def test_commentary_bar():
             assert any(dom in src for dom in KNOWN_SOURCE_DOMAINS), \
                 f"{seg_key}/{k}: source has no verifiable pointer: {src}"
             n += 1
-    assert n == 56, n
+    assert n == 57, n
     print(f"ok test_commentary_bar ({n} fetchable cards)")
 
 
