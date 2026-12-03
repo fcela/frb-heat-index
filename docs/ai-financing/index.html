@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Financing Stack — frb-heat-index</title>
+<meta name="description" content="How the AI buildout is financed, from SEC filings: capital expenditure against operating cash flow, debt and lease liabilities on balance sheets, and the undiscounted lease, purchase and guarantee commitments off them.">
+<meta property="og:title" content="AI Financing Stack — frb-heat-index">
+<meta property="og:description" content="Capex, free cash flow, debt, leases and off-balance-sheet commitments for the eight large AI-buildout firms, rebuilt from SEC filings with per-record provenance.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='6' height='28' fill='%232166ac'%3E%3Crect x='10' y='10' width='6' height='20' fill='%23f4a582'%3E%3Crect x='18' y='6' width='6' height='24' fill='%23d6604d'%3E%3Crect x='26' y='14' width='4' height='16' fill='%23b2182b'%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/pulse.css">
+<style>
+  .ai-wrap { max-width: 1180px; margin: 0 auto; padding: 0 1.25rem; }
+  .ai-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1rem; }
+  .ai-grid .pulse-card { margin: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .neg { color: #b2182b; } .pos { color: #2166ac; }
+  .ai-table-wrap { overflow-x: auto; }
+  .ai-note { font-size: 0.9rem; line-height: 1.5; }
+</style>
+<script>
+  try {
+    var t = localStorage.getItem("frb-heat-theme");
+    if (t === "dark" || (t === null && matchMedia("(prefers-color-scheme: dark)").matches))
+      document.documentElement.dataset.theme = "dark";
+  } catch (e) {}
+</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<div class="tape-band">
+  <nav class="nav" aria-label="Sections">
+    <div class="nav-inner">
+      <span class="brand"><a href="../" style="color:inherit;text-decoration:none">frb-heat-index</a> <span class="dot">●</span></span>
+      <div class="nav-links">
+        <a href="./" aria-current="page">AI Financing Stack</a>
+        <a href="../pulse/">Early Warning</a>
+        <a href="../frb/">FRB Heat Index</a>
+        <a href="../momentum/">Pulse of the Market</a>
+        <a href="../predmarkets/">Prediction Markets</a>
+      </div>
+      <button class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
+    </div>
+  </nav>
+
+  <header class="pulse-hero">
+    <p class="kicker">AI financing stack · SEC filings</p>
+    <h1>Who is paying for the buildout, <span class="tick">▮</span> and what have they promised?</h1>
+    <p class="lede">Capital expenditure against operating cash flow, debt and lease
+      liabilities recognised on balance sheets, and the commitments that sit off them —
+      signed leases not yet commenced, purchase and take-or-pay contracts, and guarantee
+      caps — for the eight firms in the ECB's November 2026 box on AI debt financing
+      (Alphabet, Amazon, Meta, Microsoft, Nvidia, Oracle, Broadcom, Anthropic), with the
+      Federal Reserve's seven-firm universe carried alongside for the longer history.
+      Everything is rebuilt from SEC filings: XBRL company-facts for the panel, footnote
+      extraction with accession numbers for the commitments. Off-balance-sheet amounts are
+      undiscounted nominal commitments as disclosed. They are not debt, and they are never
+      presented as debt equivalents: the Federal Reserve's own wording is that they are
+      "not directly comparable with on-balance-sheet debt."</p>
+  </header>
+
+  <div class="tape" id="tape" aria-label="Latest prints"></div>
+</div>
+
+<main>
+  <div class="ai-wrap">
+    <div id="fresh"></div>
+
+    <section id="stack-sec">
+      <h3>The stack, latest filing per firm</h3>
+      <p class="blurb">On-balance-sheet debt and lease liabilities beside the
+        off-balance-sheet commitments, with each firm's own report date. Fiscal calendars
+        differ, so "latest" is not a single date. Ratios use trailing-twelve-month
+        operating cash flow where a full year is observed.</p>
+      <div id="stack"></div>
+    </section>
+
+    <section id="aggregates-sec">
+      <h3>Aggregates and the published cross-checks</h3>
+      <p class="blurb">The same categories summed over the Federal Reserve's seven firms
+        and the ECB's eight, at the latest filings and at the 2026Q2 vintage the two
+        November 2026 boxes describe.</p>
+      <div id="aggregates"></div>
+      <div id="crosschecks"></div>
+    </section>
+
+    <section id="capex-sec">
+      <h3>Capital expenditure against operating cash flow</h3>
+      <p class="blurb">Trailing twelve months, seven firms with an XBRL history, shared
+        scale. Above 1.0, capital expenditure exceeds operating cash flow and free cash
+        flow after capex is negative. Amazon and Nvidia tag productive-asset purchases
+        (including capitalised software); the others tag property, plant and equipment —
+        labelled in the provenance table.</p>
+      <div id="capex" class="ai-grid"></div>
+    </section>
+
+    <section id="fcf-sec">
+      <h3>Free cash flow after capex</h3>
+      <p class="blurb">Operating cash flow minus capital expenditure, trailing twelve
+        months, USD billions, shared scale.</p>
+      <div id="fcf" class="ai-grid"></div>
+    </section>
+
+    <section id="balance-sec">
+      <h3>Debt and lease liabilities on the balance sheet</h3>
+      <p class="blurb">Period-end balances, USD billions, shared scale. Lease liabilities
+        are discounted and cover commenced leases only; firms that tag finance leases
+        annually contribute annual points, with no interpolation.</p>
+      <div id="balance" class="ai-grid"></div>
+    </section>
+
+    <section id="commitments-sec">
+      <h3>Footnote commitments, record by record</h3>
+      <p class="blurb">Every curated extraction with the filing it came from and the
+        filing's own definition. Subsequent-event records (signed after the report date)
+        are shown and excluded from every total.</p>
+      <div id="commitments"></div>
+    </section>
+
+    <section id="provenance-sec">
+      <h3>Provenance</h3>
+      <p class="blurb">Source, series identifier, definition and frequency for every
+        series on this page. Full construction rules and limits:
+        <a href="methodology.md">methodology</a>.</p>
+      <div id="provenance"></div>
+    </section>
+
+    <div class="pulse-foot">
+      <p>The AI financing stack is the filings-based companion to
+        <a href="../pulse/">Early Warning</a> and the
+        <a href="../">FRB Heat Index replication</a>. Data:
+        <code>../data/ai_financing.json</code>; per-firm panel and commitment records as
+        CSVs under <code>data/ai_financing/</code> in the repository. Sources are SEC
+        filings only; the ECB and Federal Reserve boxes are used as published
+        cross-checks, not as data inputs.</p>
+    </div>
+  </div>
+</main>
+
+</body>
+</html>

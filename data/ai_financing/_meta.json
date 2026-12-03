@@ -1,0 +1,234 @@
+{
+ "generated_at": "2026-12-03",
+ "universes": {
+  "fed7": [
+   "alphabet",
+   "amazon",
+   "meta",
+   "microsoft",
+   "nvidia",
+   "oracle",
+   "broadcom"
+  ],
+  "ecb8": [
+   "alphabet",
+   "amazon",
+   "meta",
+   "microsoft",
+   "nvidia",
+   "oracle",
+   "broadcom",
+   "anthropic"
+  ]
+ },
+ "provenance": [
+  {
+   "series": "ocf_ttm_usd",
+   "source": "SEC EDGAR company-facts (XBRL)",
+   "source_url": "https://data.sec.gov/api/xbrl/companyfacts/",
+   "series_id": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+   "definition": "Net cash provided by operating activities, trailing twelve months (sum of four observed quarters recovered from cumulative reports).",
+   "frequency": "Quarterly (fiscal calendars differ by firm)"
+  },
+  {
+   "series": "capex_ttm_usd",
+   "source": "SEC EDGAR company-facts (XBRL)",
+   "source_url": "https://data.sec.gov/api/xbrl/companyfacts/",
+   "series_id": "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment (Alphabet, Meta, Microsoft, Oracle, Broadcom); us-gaap:PaymentsToAcquireProductiveAssets (Amazon, Nvidia)",
+   "definition": "Cash capital expenditure, trailing twelve months. Productive-asset purchases include capitalised software and other productive assets and are labelled as such.",
+   "frequency": "Quarterly (fiscal calendars differ by firm)"
+  },
+  {
+   "series": "debt_usd",
+   "source": "SEC EDGAR company-facts (XBRL)",
+   "source_url": "https://data.sec.gov/api/xbrl/companyfacts/",
+   "series_id": "us-gaap:LongTermDebtNoncurrent + LongTermDebtCurrent; Oracle: DebtLongtermAndShorttermCombinedAmount",
+   "definition": "Debt balance at period end. Commercial paper / short-term borrowings excluded (inconsistent tagging); Anthropic convertible notes shown separately, not in debt.",
+   "frequency": "Quarterly where tagged"
+  },
+  {
+   "series": "lease_liability_usd",
+   "source": "SEC EDGAR company-facts (XBRL)",
+   "source_url": "https://data.sec.gov/api/xbrl/companyfacts/",
+   "series_id": "us-gaap:OperatingLeaseLiability + FinanceLeaseLiability (or current+noncurrent splits)",
+   "definition": "Discounted operating + finance lease liabilities recognised on the balance sheet (commenced leases only).",
+   "frequency": "Quarterly where tagged; annual for firms tagging finance leases annually"
+  },
+  {
+   "series": "commenced_lease_payments_undisc_usd",
+   "source": "SEC EDGAR company-facts (XBRL)",
+   "source_url": "https://data.sec.gov/api/xbrl/companyfacts/",
+   "series_id": "us-gaap:LesseeOperatingLeaseLiabilityPaymentsDue + FinanceLeaseLiabilityPaymentsDue",
+   "definition": "Undiscounted future payments on commenced leases. Undiscounted: not comparable with debt or with the discounted lease liability without the caveat.",
+   "frequency": "Quarterly where tagged"
+  },
+  {
+   "series": "leases_not_yet_commenced / purchase_take_or_pay / guarantees_max",
+   "source": "SEC filing footnotes (10-K / 10-Q / 424B4), curated extraction",
+   "source_url": "https://www.sec.gov/edgar/search/",
+   "series_id": "Filing accession number per record (see commitments table)",
+   "definition": "Undiscounted nominal commitments as disclosed: signed leases not yet commenced; unconditional/non-cancelable purchase and take-or-pay commitments; maximum guarantee/backstop exposure. Firm labels differ; each record carries its definition.",
+   "frequency": "Per filing; latest and 2026Q2 vintages carried"
+  }
+ ],
+ "aggregates": {
+  "latest_fed7": {
+   "leases_not_yet_commenced": 1328752000000.0,
+   "purchase_take_or_pay": 2338916000000.0,
+   "guarantees_max": 138205000000.0,
+   "off_balance_sheet_total_usd": 3805873000000.0,
+   "firms_covered": {
+    "leases_not_yet_commenced": [
+     "alphabet",
+     "amazon",
+     "meta",
+     "microsoft",
+     "nvidia",
+     "oracle"
+    ],
+    "purchase_take_or_pay": [
+     "alphabet",
+     "amazon",
+     "meta",
+     "microsoft",
+     "nvidia",
+     "oracle",
+     "broadcom"
+    ],
+    "guarantees_max": [
+     "alphabet",
+     "meta",
+     "nvidia",
+     "broadcom"
+    ]
+   },
+   "firms_in_universe": [
+    "alphabet",
+    "amazon",
+    "meta",
+    "microsoft",
+    "nvidia",
+    "oracle",
+    "broadcom"
+   ],
+   "debt_usd": 643342000000.0,
+   "lease_liability_usd": 314472000000.0,
+   "ocf_ttm_usd": 898769000000.0,
+   "capex_ttm_usd": 699619000000.0
+  },
+  "latest_ecb8": {
+   "leases_not_yet_commenced": 1328752000000.0,
+   "purchase_take_or_pay": 2652735000000.0,
+   "guarantees_max": 138205000000.0,
+   "off_balance_sheet_total_usd": 4119692000000.0,
+   "firms_covered": {
+    "leases_not_yet_commenced": [
+     "alphabet",
+     "amazon",
+     "meta",
+     "microsoft",
+     "nvidia",
+     "oracle"
+    ],
+    "purchase_take_or_pay": [
+     "alphabet",
+     "amazon",
+     "meta",
+     "microsoft",
+     "nvidia",
+     "oracle",
+     "broadcom",
+     "anthropic"
+    ],
+    "guarantees_max": [
+     "alphabet",
+     "meta",
+     "nvidia",
+     "broadcom"
+    ]
+   },
+   "firms_in_universe": [
+    "alphabet",
+    "amazon",
+    "meta",
+    "microsoft",
+    "nvidia",
+    "oracle",
+    "broadcom",
+    "anthropic"
+   ],
+   "debt_usd": 643342000000.0,
+   "lease_liability_usd": 318956000000.0,
+   "ocf_ttm_usd": 898769000000.0,
+   "capex_ttm_usd": 699619000000.0
+  },
+  "vintage_2026q2_fed7": {
+   "leases_not_yet_commenced": 1115504000000.0,
+   "purchase_take_or_pay": 1976420000000.0,
+   "guarantees_max": 115200000000.0,
+   "off_balance_sheet_total_usd": 3207124000000.0,
+   "firms_covered": {
+    "leases_not_yet_commenced": [
+     "alphabet",
+     "amazon",
+     "meta",
+     "microsoft",
+     "nvidia",
+     "oracle"
+    ],
+    "purchase_take_or_pay": [
+     "alphabet",
+     "amazon",
+     "meta",
+     "microsoft",
+     "nvidia",
+     "oracle",
+     "broadcom"
+    ],
+    "guarantees_max": [
+     "alphabet",
+     "meta",
+     "nvidia",
+     "oracle",
+     "broadcom"
+    ]
+   },
+   "firms_in_universe": [
+    "alphabet",
+    "amazon",
+    "meta",
+    "microsoft",
+    "nvidia",
+    "oracle",
+    "broadcom"
+   ]
+  }
+ },
+ "cross_checks": [
+  {
+   "source": "Federal Reserve, Financial Stability Report, November 2026, Box 2.2",
+   "url": "https://www.federalreserve.gov/publications/files/financial-stability-report-20261113.pdf",
+   "claim": "Seven firms: leases not yet commenced more than $1 trillion; take-or-pay contracts and residual value guarantees more than $2 trillion, undiscounted and not directly comparable with on-balance-sheet debt (through 2026Q2).",
+   "rebuild_leases_not_yet_commenced_usd": 1115504000000.0,
+   "rebuild_purchase_plus_guarantees_usd": 2091620000000.0,
+   "verdict": "Rebuild from the filing nearest 2026-06-30 per firm clears both published thresholds; exact equality is not expected because the Fed does not publish its firm-level split or precise inclusion rules."
+  },
+  {
+   "source": "ECB, Financial Stability Review, November 2026, box on AI debt financing",
+   "url": "https://www.ecb.europa.eu/press/financial-stability-publications/fsr/focus/2026/html/ecb.fsrbox202611_03~4fd1449eaa.en.html",
+   "claim": "Eight firms (fed7 plus Anthropic): total off-balance-sheet commitments more than $4 trillion as of 2026Q2, well in excess of on-balance-sheet liabilities.",
+   "rebuild_fed7_off_balance_sheet_usd": 3207124000000.0,
+   "anthropic_note": "Anthropic had no public filing at 2026Q2; its S-1 (filed 2026-10-26) and final prospectus disclose purchase commitments of $313.8bn as of 2026-09-30 and aggregate committed spend of approximately $900.9bn including subsequent agreements. Adding the subsequent-events aggregate to the fed7 rebuild exceeds $4 trillion; adding only the as-of purchase table does not. The ECB's extraction rules are not published at firm level, so this is a consistency check, not a replication."
+  }
+ ],
+ "latest_stack_as_of": {
+  "alphabet": "2026-09-30",
+  "amazon": "2026-09-30",
+  "meta": "2026-09-30",
+  "microsoft": "2026-09-30",
+  "nvidia": "2026-07-26",
+  "oracle": "2026-08-31",
+  "broadcom": "2026-08-02",
+  "anthropic": "2026-09-30"
+ }
+}
