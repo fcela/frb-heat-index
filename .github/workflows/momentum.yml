@@ -12,6 +12,11 @@
 # daily closes exactly as defined — only the refresh cadence is
 # weekly.
 #
+# The concentration block additionally reads the State Street SPY
+# holdings file and per-constituent Yahoo closes back to listing
+# (~500 symbols, 8-way concurrent, a few minutes); breadth history
+# restates in full from the current roster each run.
+#
 # Failure policy (the pulse policy): a series that fails marks its
 # entry "error" in _meta.json but does not fail the run; last good
 # archived data is kept and the states read the archive. The run is

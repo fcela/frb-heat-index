@@ -368,6 +368,69 @@ function renderRotation(data, builtD) {
   }
 }
 
+function renderConcentration(data, builtD) {
+  const host = document.getElementById("concentration");
+  const c = data.concentration || {};
+  const pairs = c.pairs || [];
+  if (pairs.length) {
+    const cell = v => v == null
+      ? `<td class="num">n/a</td>`
+      : `<td class="num ${cls(v)}">${fmtSigned(v, 1)}</td>`;
+    const rows = pairs.map(r => `
+      <tr>
+        <td><strong>${esc(r.title)}</strong></td>
+        <td class="num">${fmt(r.ratio_rebased, 1)}</td>
+        ${cell(r.spread_21_pp)}${cell(r.spread_63_pp)}
+        ${cell(r.spread_252_pp)}${cell(r.spread_756_pp)}
+        ${cell(r.spread_since_2024_pp)}
+      </tr>`).join("");
+    const base = pairs[0].ratio_base_date;
+    const asOf = pairs[0].as_of;
+    const table = document.createElement("div");
+    table.innerHTML = `
+      <table class="pulse-table">
+        <thead><tr><th>Relative strength vs SPY</th>
+          <th class="num">Ratio (100 = ${esc(base || "archive start")})</th>
+          <th class="num">21s spread (pp)</th><th class="num">63s (pp)</th>
+          <th class="num">252s (pp)</th><th class="num">756s (pp)</th>
+          <th class="num">Since Jan 2024 (pp)</th></tr></thead>
+        <tbody>${rows}</tbody></table>
+      <p class="blurb">Return spreads against SPY as of ${esc(asOf || "n/a")}, from
+        unadjusted closes. A negative RSP/SPY spread is the average stock lagging
+        the cap-weighted index; QQQ/SPY and SOXX/SPY are proxies for mega-cap and
+        semiconductor leadership.</p>`;
+    host.appendChild(table);
+  }
+  const b = c.breadth || {};
+  const breadthLine = (label, entry) => {
+    if (!entry || entry.share_pct == null) return "";
+    const counts = entry.eligible != null && entry.count != null
+      ? ` (${entry.count} of ${entry.eligible} eligible constituents)` : "";
+    return `<li>${esc(label)}: <b>${fmt(entry.share_pct, 1)}%</b>${counts}, as of ${esc(entry.date || "n/a")}</li>`;
+  };
+  const lines = [
+    breadthLine("Beating SPY over 252 sessions", b.outperform_252),
+    breadthLine("Beating SPY over 756 sessions", b.outperform_756),
+    breadthLine("At least 20% below highest fetched close", b.down20),
+    c.top10 ? `<li>Top-10 weight in SPY: <b>${fmt(c.top10.value, 1)}%</b>, holdings as of ${esc(c.top10.date)}</li>` : "",
+  ].filter(Boolean);
+  if (lines.length) {
+    const roster = c.constituents_as_of
+      ? `<p class="blurb">Constituent roster: State Street SPY holdings as of
+          ${esc(c.constituents_as_of)} (${c.n_constituents} constituents` +
+          (c.n_priced != null ? `, ${c.n_priced} priced` : "") +
+          `), applied to all of history — survivorship-biased by construction.</p>`
+      : "";
+    const div = document.createElement("div");
+    div.innerHTML = `<ul>${lines.join("")}</ul>${roster}`;
+    host.appendChild(div);
+  }
+  const seg = data.segments.find(sg => sg.key === "concentration");
+  if (seg) {
+    for (const ind of seg.indicators) host.appendChild(indicatorCard(ind, builtD));
+  }
+}
+
 function renderGrid(data) {
   const el = document.getElementById("grid");
   // Shared y domain across panels: the small-multiples rule.
@@ -478,6 +541,7 @@ async function boot() {
   renderLeading(data, builtD);
   renderInflections(data);
   renderRotation(data, builtD);
+  renderConcentration(data, builtD);
   renderGrid(data);
   renderMovers(data);
   renderVolPanel(data);
@@ -497,6 +561,7 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
   if (window.__momentumBooted) {
     document.getElementById("leading").innerHTML = "";
     document.getElementById("rotation-spread").innerHTML = "";
+    document.getElementById("concentration").innerHTML = "";
     document.getElementById("grid").innerHTML = "";
     document.getElementById("volpanel").innerHTML = "";
     boot().catch(fail);
