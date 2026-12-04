@@ -2,8 +2,9 @@
 
 A public-data replication and ongoing extension of the Federal Reserve's
 *Mapping Heat in the U.S. Financial System* (FEDS 2015-059). The static site
-also tracks market conditions, prediction markets, bank revenue, and an
-experimental heat index for Spain.
+also tracks market conditions, prediction markets, bank revenue, an
+experimental heat index for Spain, and the financing stack of the large
+AI-buildout firms from SEC filings.
 
 ## Original replication and current release
 
@@ -84,6 +85,19 @@ excess bond premium file. Convert the long-run earnings/price workbook
 to `work/raw/ie_data_ep.csv` with columns `date,ep` for the panel builder.
 `build_panel.py --end 2014Q4` selects the last quarter in the output.
 The input files can still contain later revisions to earlier quarters.
+
+## AI financing stack
+
+`docs/ai-financing/` accounts for how the eight large AI-buildout firms
+(Alphabet, Amazon, Meta, Microsoft, Nvidia, Oracle, Broadcom, Anthropic)
+finance capital expenditure: operating cash flow, capex and free cash
+flow; debt and lease liabilities on balance sheets; and undiscounted
+lease, purchase/take-or-pay and guarantee commitments off them. The
+panel is built from SEC EDGAR company-facts (XBRL); commitments are
+curated footnote extractions with accession numbers in
+`src/ai_financing/commitments.py`. Rebuild with
+`python3 -m src.ai_financing.build_ai_financing`. Construction rules,
+definitions and limits are in `docs/ai-financing/methodology.md`.
 
 ## Repository layout
 

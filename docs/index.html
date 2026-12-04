@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>frb-heat-index — U.S. Financial-System Vulnerabilities from Public Data</title>
-<meta name="description" content="Four views of U.S. financial-system risk, rebuilt from public data: the quarterly FRB heat-index replication, the higher-frequency Early Warning layer, the weekly Pulse of the Market momentum tracker, and market-implied macro expectations from prediction markets.">
+<meta name="description" content="Five views of U.S. financial-system risk, rebuilt from public data: the quarterly FRB heat-index replication, the higher-frequency Early Warning layer, the weekly Pulse of the Market momentum tracker, market-implied macro expectations from prediction markets, and the AI financing stack from SEC filings.">
 <meta property="og:title" content="frb-heat-index">
 <meta property="og:description" content="The quarterly FRB heat-index replication and the higher-frequency Early Warning layer — U.S. financial-system vulnerabilities from public data.">
 <meta property="og:type" content="website">
@@ -88,6 +88,7 @@
       <a href="pulse/">Early Warning</a>
       <a href="momentum/">Pulse of the Market</a>
       <a href="predmarkets/">Prediction Markets</a>
+      <a href="ai-financing/">AI Financing Stack</a>
     </div>
     <button class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
   </div>
@@ -96,11 +97,11 @@
 <header class="hero landing-hero">
   <div class="hero-inner">
     <p class="kicker">U.S. financial-system vulnerabilities · public data only</p>
-    <h1>Four views of <span class="hot">financial-system risk</span></h1>
+    <h1>Five views of <span class="hot">financial-system risk</span></h1>
     <p class="lede">A slow-moving quarterly vulnerability map, a higher-frequency
-      early-warning layer, a weekly momentum tracker, and market-implied macro
-      expectations — all rebuilt from public data sources, all refreshed by automated
-      pipelines.</p>
+      early-warning layer, a weekly momentum tracker, market-implied macro
+      expectations, and a filings-based account of AI-buildout financing — all rebuilt
+      from public data sources, all refreshed by automated pipelines.</p>
   </div>
 </header>
 
@@ -179,6 +180,22 @@
         <dt>Coverage</dt><dd>From each market's listing date</dd>
       </dl>
       <a class="open" href="predmarkets/">Open prediction markets →</a>
+    </section>
+
+    <section class="card product-card">
+      <p class="kicker">Quarterly filings · SEC</p>
+      <h2>AI Financing Stack</h2>
+      <p class="desc">How the AI buildout is financed, rebuilt from SEC filings: capital
+        expenditure against operating cash flow, debt and lease liabilities on balance
+        sheets, and the undiscounted lease, purchase and guarantee commitments off them,
+        for the eight large AI-buildout firms. Off-balance-sheet amounts are labelled
+        undiscounted and never presented as debt equivalents.</p>
+      <dl class="specs">
+        <dt>Universe</dt><dd>8 firms (ECB box); 7-firm panel history (Fed box)</dd>
+        <dt>Frequency</dt><dd>Per filing; XBRL panel refreshed weekly</dd>
+        <dt>Coverage</dt><dd>Panel from 2019; commitments latest + 2026Q2 vintage</dd>
+      </dl>
+      <a class="open" href="ai-financing/">Open the AI financing stack →</a>
     </section>
 
   </div>

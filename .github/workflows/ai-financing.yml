@@ -1,0 +1,76 @@
+# Weekly refresh of the AI financing stack XBRL panel.
+#
+# The panel (operating cash flow, capex, debt, lease liabilities) is
+# rebuilt from SEC EDGAR company-facts. Curated footnote commitments
+# in src/ai_financing/commitments.py change only when a new filing is
+# extracted by hand; their report dates stay visible on the page, so a
+# weekly panel refresh never presents stale commitments as fresh.
+# Mondays 09:00 UTC, after pulse (07:00) and momentum (08:00), so the
+# data commits do not race.
+
+name: Weekly AI financing stack update
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: data-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update-ai-financing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Refresh AI financing stack data
+        run: python3 -m src.ai_financing.build_ai_financing
+
+      - name: Run AI financing tests
+        run: python -m pytest -q tests/test_ai_financing.py
+
+      - name: Commit and push data changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/ai_financing/ docs/data/ai_financing.json
+          if git diff --staged --quiet; then
+            echo "no changes"
+          else
+            git commit -m "Weekly AI financing stack update: $(date -u +%Y-%m-%d)"
+            git push
+          fi
+
+      - name: Log run as issue
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let body = 'Weekly AI financing stack refresh completed.';
+            try {
+              const meta = JSON.parse(fs.readFileSync('data/ai_financing/_meta.json', 'utf8'));
+              const agg = meta.aggregates.latest_ecb8;
+              body = `Off-balance-sheet commitments (8 firms, undiscounted): $${(agg.off_balance_sheet_total_usd/1e12).toFixed(2)}tn. Stack as-of: ${JSON.stringify(meta.latest_stack_as_of)}`;
+            } catch (e) { body = 'Could not read _meta.json: ' + e.message; }
+            await github.rest.issues.create({
+              owner: context.repo.owner, repo: context.repo.repo,
+              title: `Weekly AI financing stack update ${new Date().toISOString().slice(0, 10)}`,
+              body,
+            });
