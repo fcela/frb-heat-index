@@ -163,6 +163,56 @@ from its own archived closes.
   construction ("Deviations from Covered Interest Rate Parity", J. Finance
   2018) from CME Euro FX futures + FRED inputs.
 
+## Segment: Sovereign & Fiscal
+
+- **Fiscal crossover, actual** — CBO Historical Budget Data (latest
+  vintage, via the CBO Open Data Repository CSVs at
+  `cbo.gov/data/budget-economic-data`): (Social Security + major health
+  care programs net of Medicare offsetting receipts + net interest) /
+  total revenues, by fiscal year. 83.4% in fiscal 2025. The block
+  excludes other mandatory programs; total mandatory spending plus
+  interest already exceeds revenue.
+- **Fiscal crossover, projection** — CBO 10-Year Budget Projections
+  (February 2026 vintage at first build), same formula, charted as a
+  separate card and never spliced into the actuals. In the projection
+  file major health care is gross, so Medicare offsetting receipts are
+  added back; omitting that adjustment double-counts premiums and
+  overstates the ratio by roughly 4-5 percentage points. On this
+  vintage the ratio is 87.5% in fiscal 2030, 88.9% in 2031, and 96.5%
+  in 2036: it does not reach 100% by 2030-2031, or inside the 10-year
+  window. Each new CBO baseline replaces the whole projected path.
+- **Debt held by the public / GDP** — FRED `FYGFGDQ188S`, quarterly.
+  CBO's fiscal-year figure (101% of GDP in fiscal 2026, 120% in 2036)
+  differs slightly from the quarterly ratio.
+- **Bill share of marketable debt** — Treasury Fiscal Data, Monthly
+  Statement of the Public Debt (MSPD) Table 1: bills held by the public
+  / total marketable held by the public, monthly. 23.0% in October
+  2026.
+- **Weighted-average maturity of marketable debt** — constructed from
+  MSPD Table 3 security-level rows (quarter-end months from 2010):
+  amount-weighted years to maturity across bills, notes, bonds, TIPS,
+  and floating-rate notes, deduplicated by CUSIP because Table 3
+  repeats a CUSIP's total outstanding on each reopening row. The
+  deduplicated sum reconciles to the Table 1 total-marketable figure
+  within about 1%. Labelled a proxy construction; it is maturity of
+  the stock, not duration of new issuance. 5.81 years at September
+  2026.
+- **Indirect-bidder share / auction dispersion** — TreasuryDirect
+  auction results (TA_WS), nominal notes and bonds, amount-weighted by
+  auction month from August 2021 (the first full month the capped
+  per-type feed covers both notes and bonds; earlier bond-only months
+  are excluded). Indirect share is indirect competitive par awarded /
+  competitive par awarded inside the offering amount. Dispersion is
+  high yield minus median yield in basis points, labelled a proxy: the
+  official auction record publishes no when-issued yield, so a true
+  auction tail cannot be built from primary public data and is carried
+  as a pending-sourcing card instead of being approximated silently.
+- **Foreign-held share of debt held by the public** — FRED `FDHBFIN`
+  (foreign and international investors) over `FYGFDPUN` (debt held by
+  the public), quarterly; about 29.7% in early 2026. Labelled a proxy
+  for foreign official demand: the numerator covers all foreign
+  holders, official and private, attributed by residence.
+
 ## Segment: Positioning & Microstructure
 
 - **Rate-futures z-scores** — CFTC Traders in Financial Futures

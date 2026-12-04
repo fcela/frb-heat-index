@@ -299,7 +299,8 @@ KNOWN_SOURCE_DOMAINS = (
     "newyorkfed.org", "fhlb-of.com", "finance.yahoo.com", "openinsider.com",
     "fool.com", "sifma.org", "pitchbook.com", "ici.org", "cboe.com",
     "federalreserve.gov", "multpl.com", "nacm.org", "frbsf.org",
-    "matteoiacoviello.com", "fuqua.duke.edu",
+    "matteoiacoviello.com", "fuqua.duke.edu", "cbo.gov",
+    "fiscaldata.treasury.gov", "treasurydirect.gov",
 )
 
 
@@ -336,7 +337,7 @@ def test_commentary_bar():
             assert any(dom in src for dom in KNOWN_SOURCE_DOMAINS), \
                 f"{seg_key}/{k}: source has no verifiable pointer: {src}"
             n += 1
-    assert n == 56, n
+    assert n == 64, n
     print(f"ok test_commentary_bar ({n} fetchable cards)")
 
 

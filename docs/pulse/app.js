@@ -68,8 +68,8 @@ function singleLine(series, unit) {
     x: { type: "time", label: null, grid: true, tickSize: 0, ticks: 8 },
     y: { label: unit || null, grid: true, nice: true },
     marks: [
-      Plot.areaY(pts, { x: "date", y: "v", fill: T().accent, fillOpacity: 0.08, curve: "monotone-x" }),
-      Plot.line(pts, { x: "date", y: "v", stroke: T().accent, strokeWidth: 1.8, curve: "monotone-x" }),
+      Plot.areaY(pts, { x: "date", y: "v", fill: T().accent, fillOpacity: 0.08, curve: "linear" }),
+      Plot.line(pts, { x: "date", y: "v", stroke: T().accent, strokeWidth: 1.8, curve: "linear" }),
       Plot.dot([last], { x: "date", y: "v", fill: T().accent, stroke: T().card, strokeWidth: 1.5, r: 4 }),
       Plot.tip(pts, Plot.pointer({
         x: "date", y: "v",
@@ -89,7 +89,7 @@ function multiLine(series, unit, groupBy, subseries) {
   const marks = subseries.map(s => {
     const sp = pts.filter(d => d.g === s);
     return Plot.line(sp, {
-      x: "date", y: "v", stroke: colors[s], strokeWidth: 1.8, curve: "monotone-x",
+      x: "date", y: "v", stroke: colors[s], strokeWidth: 1.8, curve: "linear",
       title: d => `${s} · ${d.date.toISOString().slice(0, 10)}\n${fmt(d.v)}${unit ? " " + unit : ""}`,
     });
   });
