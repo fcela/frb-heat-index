@@ -1,0 +1,32 @@
+<html><head><title>Synthetic BDC schedule fixture</title></head><body>
+<div style="display:none">
+<xbrli:context id="c-total"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:context id="c-good"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier><xbrli:segment><xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis"><us-gaap:limitedToken.domain>Good Borrower LLC | First lien senior secured loan</us-gaap:limitedToken.domain></xbrldi:typedMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:context id="c-na"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier><xbrli:segment><xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis"><us-gaap:limitedToken.domain>Stuck Borrower LLC | First lien senior secured loan</us-gaap:limitedToken.domain></xbrldi:typedMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:context id="c-pik"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier><xbrli:segment><xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis"><us-gaap:limitedToken.domain>PIK Borrower LLC | Senior secured loan</us-gaap:limitedToken.domain></xbrldi:typedMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:context id="c-deep"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier><xbrli:segment><xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis"><us-gaap:limitedToken.domain>Deep Borrower LLC | Second lien senior secured loan</us-gaap:limitedToken.domain></xbrldi:typedMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:context id="c-eq"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier><xbrli:segment><xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis"><us-gaap:limitedToken.domain>Equity Co LLC | Common units</us-gaap:limitedToken.domain></xbrldi:typedMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:context id="c-sub"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier><xbrli:segment><xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis"><us-gaap:limitedToken.domain>Good Borrower LLC | Affiliated Issuer</us-gaap:limitedToken.domain></xbrldi:typedMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:context id="c-bare"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier><xbrli:segment><xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis"><us-gaap:limitedToken.domain>Good Borrower LLC</us-gaap:limitedToken.domain></xbrldi:typedMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:context id="c-dup"><xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier><xbrli:segment><xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis"><us-gaap:limitedToken.domain>Good Borrower LLC | Secured Debt 1.1</us-gaap:limitedToken.domain></xbrldi:typedMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-09-30</xbrli:instant></xbrli:period></xbrli:context>
+<ix:relationship arcrole="http://www.xbrl.org/2003/arcrole/fact-footnote" fromRefs="f-na-p f-na-fv" linkRole="http://www.xbrl.org/2003/role/link" toRefs="fn-1" order="1"/>
+<ix:footnote id="fn-1">Loan was on non-accrual status as of September 30, 2026.</ix:footnote>
+</div>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-total" unitRef="usd" scale="6" decimals="-6">340</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedBalancePrincipalAmount" contextRef="c-good" unitRef="usd" scale="6">100</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-good" unitRef="usd" scale="6">99</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedBalancePrincipalAmount" contextRef="c-na" unitRef="usd" scale="6" id="f-na-p">50</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-na" unitRef="usd" scale="6" id="f-na-fv">30</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentInterestRatePaidInKind" contextRef="c-na" unitRef="pure" scale="-2">5.0</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedBalancePrincipalAmount" contextRef="c-pik" unitRef="usd" scale="6">100</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-pik" unitRef="usd" scale="6">85</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentInterestRatePaidInKind" contextRef="c-pik" unitRef="pure" scale="-2">4.0</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedBalancePrincipalAmount" contextRef="c-deep" unitRef="usd" scale="6">100</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-deep" unitRef="usd" scale="6">70</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtCost" contextRef="c-eq" unitRef="usd" scale="6">35</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-eq" unitRef="usd" scale="6">40</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedBalancePrincipalAmount" contextRef="c-sub" unitRef="usd" scale="6">100</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-sub" unitRef="usd" scale="6">99</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-bare" unitRef="usd" scale="6">99</ix:nonFraction>
+<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" contextRef="c-dup" unitRef="usd" scale="6">99</ix:nonFraction>
+</body></html>
