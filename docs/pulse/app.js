@@ -241,10 +241,16 @@ function renderPulse(pulse) {
   el.innerHTML = "";
   const builtD = pulse.meta && pulse.meta.built_at_utc
     ? pulse.meta.built_at_utc.slice(0, 10) : null;
+  // Data-through is the freshest observation that exists as of the
+  // bundle build. Projection series carry future-dated points (the CBO
+  // fiscal-crossover projection runs to 2036); counting those would
+  // render a data-through date in the future.
+  const cap = builtD || new Date().toISOString().slice(0, 10);
   let latest = null;
   for (const seg of pulse.segments)
     for (const ind of seg.indicators)
-      if (ind.last_observation && (!latest || ind.last_observation > latest.last_observation))
+      if (ind.last_observation && ind.last_observation <= cap &&
+          (!latest || ind.last_observation > latest.last_observation))
         latest = ind;
   const banner = builtD
     ? `<div class="fresh-banner">Page last updated: <strong>${esc(builtD)}</strong>` +

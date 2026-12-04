@@ -198,11 +198,15 @@ def test_app_renders_provenance(tmp_path=None):
     # derivation took the oldest, so the annual M&A series' 2025-12-31
     # period-end rendered as the page's data-through while the section's
     # series ran through 2026-11-25.
+    # Projection series carry future-dated points (CBO fiscal crossover
+    # to 2036); data-through counts only observations that exist as of
+    # the bundle build date.
+    built_d = site["meta"]["built_at_utc"][:10]
     freshest = max(
         i["last_observation"]
         for s in site["segments"]
         for i in s["indicators"]
-        if i.get("last_observation")
+        if i.get("last_observation") and i["last_observation"] <= built_d
     )
     assert res.get("dataThrough") == freshest, res
     print("ok test_app_renders_provenance")
