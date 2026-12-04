@@ -133,8 +133,11 @@ if (results.tocAnchors !== bundle.segments.length)
 
 // Freshness banner: "Data through" must be the freshest observation across
 // the shipped indicators, not the oldest (an annual or quarterly
-// period-end read as staleness — issue #132). The banner lives in the
-// pulse root's innerHTML; sections are appended as children afterwards.
+// period-end read as staleness — issue #132), and not a future-dated
+// projection point (the CBO fiscal-crossover projection runs to 2036):
+// only observations that exist as of the bundle build date count. The
+// banner lives in the pulse root's innerHTML; sections are appended as
+// children afterwards.
 const bannerMatch = byId["pulse"]._html.match(
   /Data through: <strong>([^<]+)<\/strong> — freshest series: ([^<]+)/);
 if (!bannerMatch) {
@@ -142,8 +145,9 @@ if (!bannerMatch) {
 } else {
   results.dataThrough = bannerMatch[1];
   results.dataThroughSeries = bannerMatch[2];
+  const cap = (bundle.meta.built_at_utc || "").slice(0, 10);
   const freshest = flat
-    .filter(i => i.last_observation)
+    .filter(i => i.last_observation && (!cap || i.last_observation <= cap))
     .reduce((a, b) => (a.last_observation > b.last_observation ? a : b));
   if (results.dataThrough !== freshest.last_observation)
     results.errors.push(
