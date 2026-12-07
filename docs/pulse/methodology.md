@@ -136,6 +136,18 @@ from its own archived closes.
   the credit subindex above; same weekly full-history revision caveat.
   The leverage subindex is the family's vulnerability gauge (positive in
   late 2026 while risk and credit sit below average).
+- **OFR Financial Stress Index** — Office of Financial Research
+  (`financialresearch.gov/financial-stress-index/`), daily, two-business-day
+  publication lag. A weighted average of 33 financial market variables
+  relative to history (0 = average stress, positive = above average), the
+  daily counterpart to the weekly NFCI; the pulse carries the headline and
+  the United States regional contribution (the three regional contributions
+  sum to the headline). OFR working paper "The OFR Financial Stress
+  Index"; the five category contributions and the other two regional
+  contributions are published decompositions of the same CSV. OFR
+  corrected a CEMBI Strip Spread feed error affecting 2026-05-15, 18, 21
+  and 22; the published CSV carries the corrected values, and OFR's FSI
+  Revision History page is the source for restatements.
 - **Bank loans to nondepository financial institutions** — FRED
   `LNFACBW027NBOG` (H.8, weekly, from 2015); the bank-to-nonbank channel
   the Fed FSR and IMF GFSR flag first. ~$2.13T in November 2026, +19% y/y.

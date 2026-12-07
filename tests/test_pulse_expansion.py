@@ -291,7 +291,7 @@ def test_pipeline_reads_manual_feeds_without_network():
 NEW_WIRING = {
     "sentiment": ("epu_daily", "news_sentiment", "gpr_threats", "cfo_optimism"),
     "ficc": ("sloos_tightening", "cmi"),
-    "firmwide": ("nfci_credit",),
+    "firmwide": ("nfci_credit", "ofr_fsi"),
 }
 
 KNOWN_SOURCE_DOMAINS = (
@@ -301,6 +301,7 @@ KNOWN_SOURCE_DOMAINS = (
     "federalreserve.gov", "multpl.com", "nacm.org", "frbsf.org",
     "matteoiacoviello.com", "fuqua.duke.edu", "cbo.gov",
     "fiscaldata.treasury.gov", "treasurydirect.gov",
+    "financialresearch.gov",
 )
 
 
@@ -337,7 +338,7 @@ def test_commentary_bar():
             assert any(dom in src for dom in KNOWN_SOURCE_DOMAINS), \
                 f"{seg_key}/{k}: source has no verifiable pointer: {src}"
             n += 1
-    assert n == 65, n
+    assert n == 66, n
     print(f"ok test_commentary_bar ({n} fetchable cards)")
 
 

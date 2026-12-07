@@ -436,6 +436,18 @@ SEGMENTS = {
                 "unit": "index (0 = historical average)",
                 "note": "Principal-components construction: the entire history is recomputed and revised every week — compare vintages with care (the pipeline merges by date, keeping the latest vintage). A contemporaneous stress thermometer, not a forecast; read it with its three subindexes, which separate risk, credit and leverage.",
             },
+            "ofr_fsi": {
+                "title": "OFR Financial Stress Index — headline and US contribution",
+                "why": "The Office of Financial Research's daily market-based snapshot of stress in global financial markets, built from 33 financial market variables (yield spreads, valuation measures, interest rates). It is the daily counterpart to the weekly Chicago Fed NFCI beside it: where the NFCI family gives the weekly one-number summary of U.S. conditions, the FSI gives a daily one, and its US contribution shows how much of global stress is American. The headline was near -1.8 in early December 2026 — stress well below average — while the NFCI sat near -0.4; the two agree on calm but the FSI moves daily, so a turn shows up here a week before the NFCI prints it.",
+                "source": "Office of Financial Research, Financial Stress Index — financialresearch.gov/financial-stress-index",
+                "definition": "OFR Financial Stress Index — weighted average of 33 financial market variables relative to history (0 = average stress, positive = above average), plus the United States regional contribution (the three regional contributions sum to the headline); daily, in index units.",
+                "source_url": "https://www.financialresearch.gov/financial-stress-index/",
+                "series_id": "OFR FSI",
+                "frequency": "Daily (two-business-day publication lag)",
+                "status": "live",
+                "unit": "index (0 = average stress)",
+                "note": "Publishes with data current from two business days prior, so the latest point is never today's date. The five category contributions (credit, equity valuation, funding, safe assets, volatility) and the other two regional contributions are OFR-published decompositions of the same CSV, not proxies — the fetcher downloads the complete file each run but publishes only the headline and the US contribution here. OFR corrected a data-feed error in the CEMBI Strip Spread affecting 2026-05-15, 18, 21 and 22; the published CSV carries the corrected values, and OFR's FSI Revision History page is the source for restatements. A statistical composite, not a market price: weights come from the co-movement of the 33 inputs, so a move can reflect a reweighting as well as a market move.",
+            },
             "nfci_risk": {
                 "title": "Chicago Fed NFCI — risk subindex",
                 "why": "The risk block of the NFCI — volatility and risk-premium measures across equity, credit and rates markets. Risk reprices first in a stress episode: the risk subindex led the headline into both the 2008 and March 2020 tightenings, and it separates a market-pricing event from a credit-supply event when the headline moves.",
