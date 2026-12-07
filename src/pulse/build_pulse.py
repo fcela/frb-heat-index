@@ -55,6 +55,7 @@ from src.pulse import (
     cpi_yoy,
     sovereign,
     bdc_stress,
+    ofr_fsi,
 )
 from src.pulse.segments import SEGMENTS, FETCHABLE_STATUSES, all_indicators
 
@@ -238,6 +239,8 @@ def fetch_indicator(ind_key: str, ind: dict) -> pl.DataFrame:
         return cp_ois.fetch_cp_ois()
     if ind_key == "fra_ois":
         return fra_ois.fetch_fra_ois()
+    if ind_key == "ofr_fsi":
+        return ofr_fsi.fetch_ofr_fsi()
     if ind_key == "dealer_cds":
         return dealer_cds.fetch_dealer_cds()
     if ind_key == "ma_announced":
