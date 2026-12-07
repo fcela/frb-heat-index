@@ -1,0 +1,111 @@
+{
+ "schema_version": 1,
+ "key": "ipo_pipeline",
+ "series_ticker": "KXIPO",
+ "vintage_date": "2026-12-07",
+ "snapshot_at_utc": "2026-12-07T18:56:50+00:00",
+ "events": [
+  {
+   "event_ticker": "KXIPO-26",
+   "title": "Which companies will officially announce an IPO this year?",
+   "close_time": "2027-01-01T04:59:00+00:00",
+   "ladder_date": "2026-12-06",
+   "markets": [
+    {
+     "ticker": "KXIPO-26-AINTUITION",
+     "strike": "",
+     "level": null,
+     "price": 0.04,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-CELONIS",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-DEEL",
+     "strike": "",
+     "level": null,
+     "price": 0.05,
+     "volume": 1.0
+    },
+    {
+     "ticker": "KXIPO-26-DISCORD",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-26-OPENAI",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 0.0
+    }
+   ],
+   "distribution": null
+  },
+  {
+   "event_ticker": "KXIPO-27",
+   "title": "Which companies will official announce an IPO before 2028?",
+   "close_time": "2028-01-01T04:59:00+00:00",
+   "ladder_date": "2026-12-06",
+   "markets": [
+    {
+     "ticker": "KXIPO-27-AIRWALLEX",
+     "strike": "",
+     "level": null,
+     "price": 0.13,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-ANDURIL",
+     "strike": "",
+     "level": null,
+     "price": 0.16,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-BMBG",
+     "strike": "",
+     "level": null,
+     "price": 0.21,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-DISCORD",
+     "strike": "",
+     "level": null,
+     "price": 0.49,
+     "volume": 560.46
+    },
+    {
+     "ticker": "KXIPO-27-KRAKEN",
+     "strike": "",
+     "level": null,
+     "price": 0.2,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-PLAID",
+     "strike": "",
+     "level": null,
+     "price": 0.36,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-STRIPE",
+     "strike": "",
+     "level": null,
+     "price": 0.11,
+     "volume": 0.0
+    }
+   ],
+   "distribution": null
+  }
+ ]
+}
