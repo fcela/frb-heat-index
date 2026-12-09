@@ -16,6 +16,16 @@ the heat _meta files, src/pulse/build_pulse.py for the pulse _meta,
 src/hf_nowcast.py for the vintage log), and the weekly workflows
 commit them. These tests assert the invariant on the tree, so a
 workflow that regenerates one side without the other fails here.
+
+Follow-up: the same invariant extends to the two further _meta files
+the methodology pages cite — `data/momentum/_meta.json` (Pulse of the
+Market methodology) and `data/ai_financing/_meta.json` (AI financing
+methodology) — published by their own producers
+(src/momentum/build_momentum.py, src/ai_financing/build_ai_financing.py).
+The remaining _meta files are deliberately NOT published: predmarkets
+and revenue are build inputs no live page cites, and Spain's pages
+cite `docs/data/spain_meta.json` instead of `data/spain/_meta.json`,
+which is an internal build snapshot.
 """
 
 import csv
@@ -29,6 +39,8 @@ PUBLISHED_COPIES = [
     ("data/_meta.json", "docs/data/_meta.json"),
     ("data/pulse/_meta.json", "docs/data/pulse/_meta.json"),
     ("data/hf_nowcast_vintages.csv", "docs/data/hf_nowcast_vintages.csv"),
+    ("data/momentum/_meta.json", "docs/data/momentum/_meta.json"),
+    ("data/ai_financing/_meta.json", "docs/data/ai_financing/_meta.json"),
 ]
 
 KNOWN_PULSE_STATUSES = {
@@ -39,6 +51,10 @@ KNOWN_PULSE_STATUSES = {
     "pending-sourcing",
     "error",
 }
+
+# Pulse of the Market shares the pulse status vocabulary
+# (src/momentum/series.py FETCHABLE_STATUSES plus pending-sourcing/error).
+KNOWN_MOMENTUM_STATUSES = KNOWN_PULSE_STATUSES
 
 
 def test_nojekyll_present():
@@ -62,7 +78,8 @@ def test_published_copies_match_sources():
             f"{pub_rel} is stale: it differs from {src_rel}; "
             "regenerate it from its producer "
             "(src/make_site.py, src/pulse/build_pulse.py, "
-            "src/hf_nowcast.py)"
+            "src/hf_nowcast.py, src/momentum/build_momentum.py, "
+            "src/ai_financing/build_ai_financing.py)"
         )
 
 
@@ -77,6 +94,29 @@ def test_published_pulse_meta_carries_error_statuses():
     for key, ind in meta["indicators"].items():
         assert ind["status"] in KNOWN_PULSE_STATUSES, (
             f"pulse indicator {key} has unknown status {ind['status']!r}"
+        )
+    n_error = sum(
+        1 for ind in meta["indicators"].values() if ind["status"] == "error"
+    )
+    assert meta["n_error"] == n_error, (
+        f"n_error={meta['n_error']} but {n_error} indicators carry "
+        "status 'error'"
+    )
+
+
+def test_published_momentum_meta_carries_error_statuses():
+    # Same invariant as the pulse _meta: the methodology's failure
+    # policy ("a failed source marks the series `error` in
+    # `data/momentum/_meta.json` and keeps its last archived data")
+    # is only checkable on the live site if the published _meta
+    # records the statuses.
+    meta = json.loads(
+        (REPO / "docs" / "data" / "momentum" / "_meta.json").read_text()
+    )
+    assert "indicators" in meta
+    for key, ind in meta["indicators"].items():
+        assert ind["status"] in KNOWN_MOMENTUM_STATUSES, (
+            f"momentum indicator {key} has unknown status {ind['status']!r}"
         )
     n_error = sum(
         1 for ind in meta["indicators"].values() if ind["status"] == "error"
@@ -118,3 +158,13 @@ def test_methodology_citations_resolve_to_published_files():
     hf_page = (REPO / "docs" / "hf" / "index.html").read_text()
     assert "data/hf_nowcast_vintages.csv" in hf_page
     assert (REPO / "docs" / "data" / "hf_nowcast_vintages.csv").exists()
+    momentum_methodology = (
+        REPO / "docs" / "momentum" / "methodology.md"
+    ).read_text()
+    assert "data/momentum/_meta.json" in momentum_methodology
+    assert (REPO / "docs" / "data" / "momentum" / "_meta.json").exists()
+    ai_methodology = (
+        REPO / "docs" / "ai-financing" / "methodology.md"
+    ).read_text()
+    assert "data/ai_financing/_meta.json" in ai_methodology
+    assert (REPO / "docs" / "data" / "ai_financing" / "_meta.json").exists()

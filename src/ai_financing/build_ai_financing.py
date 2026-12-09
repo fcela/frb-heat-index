@@ -44,6 +44,7 @@ from src.ai_financing.sec_facts import (
 REPO = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO / "data" / "ai_financing"
 SITE_JSON = REPO / "docs" / "data" / "ai_financing.json"
+SITE_META = REPO / "docs" / "data" / "ai_financing" / "_meta.json"
 PANEL_START = "2019-01-01"
 BN = 1_000_000_000
 
@@ -343,6 +344,11 @@ def write_outputs(bundle: dict) -> None:
                                for r in bundle["latest_stack"]},
     }
     (DATA_DIR / "_meta.json").write_text(
+        json.dumps(sanitize(meta), indent=1, allow_nan=False) + "\n")
+    # Publish the same file under the site tree, so the methodology's
+    # provenance reference resolves on the live site.
+    SITE_META.parent.mkdir(parents=True, exist_ok=True)
+    SITE_META.write_text(
         json.dumps(sanitize(meta), indent=1, allow_nan=False) + "\n")
     SITE_JSON.write_text(
         json.dumps(sanitize(bundle), allow_nan=False) + "\n")
