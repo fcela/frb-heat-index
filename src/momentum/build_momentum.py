@@ -43,6 +43,7 @@ from src.pulse.cds_bond_basis import fetch_ebp
 REPO = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO / "data" / "momentum"
 SITE_JSON = REPO / "docs" / "data" / "momentum.json"
+SITE_META = REPO / "docs" / "data" / "momentum" / "_meta.json"
 
 CHART_WINDOW = 252  # observations shipped per charted series (~1 year daily)
 
@@ -429,6 +430,10 @@ def build(incremental: bool = False, transports=None) -> dict:
         }
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         (DATA_DIR / "_meta.json").write_text(strict_json(_round(meta)) + "\n")
+        # Publish the same file under the site tree, so the methodology's
+        # failure-policy reference resolves on the live site.
+        SITE_META.parent.mkdir(parents=True, exist_ok=True)
+        SITE_META.write_text(strict_json(_round(meta)) + "\n")
         SITE_JSON.write_text(strict_json(_round(site)) + "\n")
         json.loads(SITE_JSON.read_text())
         return meta
@@ -511,6 +516,10 @@ def build(incremental: bool = False, transports=None) -> dict:
     }
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     (DATA_DIR / "_meta.json").write_text(strict_json(_round(meta)) + "\n")
+    # Publish the same file under the site tree, so the methodology's
+    # provenance reference resolves on the live site.
+    SITE_META.parent.mkdir(parents=True, exist_ok=True)
+    SITE_META.write_text(strict_json(_round(meta)) + "\n")
 
     # Concentration summary: measured spreads and latest breadth
     # counts, read from the archived frames so a failed fetch still
