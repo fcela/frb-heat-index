@@ -829,7 +829,7 @@ SEGMENTS = {
                 "frequency": "Quarterly (~2-month lag)",
                 "status": "live",
                 "unit": "USD billions",
-                "note": "Balance-sheet row 'Held to maturity on non-equity securities unrealized gain/loss', sign-flipped so positive values are losses. Aggregate level, not risk-weighted — pair with deposit outflows for the run-risk read.",
+                "note": "Balance-sheet row 'Held to maturity on non-equity securities unrealized gain/loss', sign-flipped so positive values are losses. Aggregate level, not risk-weighted — pair with deposit outflows for the run-risk read. The Q3 2026 workbook restated the pre-2012 history (e.g. 1994Q1 $1.1B → $158.5B of losses; 2011Q4 flips from a $3.4B gain to a $55.4B loss); history agrees with the prior vintage from 2012Q1 onward, and the break lines up with the quarter thrift filers moved from OTS reports onto Call Reports. The current FDIC vintage is carried, with the rewrite recorded in the metadata.",
             },
             "n_mfp": {
                 "title": "MMF repo counterparty concentration",

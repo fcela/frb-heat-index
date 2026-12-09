@@ -33,29 +33,53 @@ def _get(url: str, timeout: int = 90) -> bytes:
     return r.stdout
 
 
+def discover_report_page(html: str) -> str:
+    """Pick the latest QBP report page linked from the landing page.
+
+    FDIC has used two URL schemes for report pages: the legacy
+    ``quarterly-banking-profile-2q-2026`` form and the current
+    ``quarterly-banking-profile-q3-2026`` form. The old code took the
+    first legacy-scheme match, which silently pinned discovery to the
+    Q2 2026 report once the Q3 report moved to the new scheme. Collect
+    every linked report page under either scheme and take the latest
+    (year, quarter) instead of trusting document order.
+    """
+    found = {}
+    for m in re.finditer(
+        r'href="(/quarterly-banking-profile/quarterly-banking-profile-'
+        r"(?:([1-4])q|q([1-4]))-(\d{4}))\"",
+        html,
+    ):
+        q = int(m.group(2) or m.group(3))
+        y = int(m.group(4))
+        found[(y, q)] = m.group(1)
+    if not found:
+        raise RuntimeError("FDIC: could not find latest QBP report page")
+    return found[max(found)]
+
+
 def discover_workbook_url() -> str:
     """Find the current QBP time-series spreadsheet URL from the FDIC site."""
     landing = _get(QBP_URL).decode("utf-8", errors="replace")
-    m = re.search(
-        r'href="(/quarterly-banking-profile/quarterly-banking-profile-[0-9]q-\d{4})"',
-        landing,
+    report = _get(urljoin(QBP_URL, discover_report_page(landing))).decode(
+        "utf-8", errors="replace"
     )
-    if not m:
-        raise RuntimeError("FDIC: could not find latest QBP report page")
-    report = _get(urljoin(QBP_URL, m.group(1))).decode("utf-8", errors="replace")
     m2 = re.search(r'href="([^"]*time-series-spreadsheets[^"]*\.xlsx?)"', report)
     if not m2:
         raise RuntimeError("FDIC: could not find time-series spreadsheet link")
     return urljoin(QBP_URL, m2.group(1))
 
 
-def fetch_htm_unrealized(timeout: int = 120) -> pl.DataFrame:
-    """Fetch bank HTM unrealized losses. Returns date (quarter-start)/value."""
-    url = discover_workbook_url()
+def parse_workbook(xlsx_bytes: bytes) -> pl.DataFrame:
+    """Parse the HTM unrealized row out of a QBP time-series workbook.
+
+    Separated from the download so tests can run it against a synthetic
+    workbook with no network. Returns date (quarter-start)/value, sorted.
+    """
     import openpyxl
 
     wb = openpyxl.load_workbook(
-        io.BytesIO(_get(url, timeout=timeout)), read_only=True, data_only=True
+        io.BytesIO(xlsx_bytes), read_only=True, data_only=True
     )
     if "Balance Sheet" not in wb.sheetnames:
         raise RuntimeError("FDIC: 'Balance Sheet' sheet missing")
@@ -73,7 +97,6 @@ def fetch_htm_unrealized(timeout: int = 120) -> pl.DataFrame:
             break
     if header_row is None:
         raise RuntimeError("FDIC: quarter header row not found")
-    label_idx = quarters.index(next(q for q in quarters if q))
     htm_row = None
     for rn in range(header_row, header_row + 60):
         v = ws[rn][1].value
@@ -108,3 +131,9 @@ def fetch_htm_unrealized(timeout: int = 120) -> pl.DataFrame:
         pl.col("date").str.to_date(), pl.col("value").cast(pl.Float64)
     ).sort("date")
     return df.select("date", "value")
+
+
+def fetch_htm_unrealized(timeout: int = 120) -> pl.DataFrame:
+    """Fetch bank HTM unrealized losses. Returns date (quarter-start)/value."""
+    url = discover_workbook_url()
+    return parse_workbook(_get(url, timeout=timeout))
