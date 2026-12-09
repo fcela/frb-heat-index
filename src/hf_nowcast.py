@@ -28,6 +28,10 @@ Outputs:
   data/hf_nowcast_vintages.csv  one row per (vintage, target quarter),
                                 upserted — a rerun for the same vintage
                                 replaces, never duplicates
+  docs/data/hf_nowcast_vintages.csv  verbatim copy of the vintage log,
+                                for the live site — data/ at the repo
+                                root is not published, so the log the
+                                HF page cites is what the site serves
 
 The SCOOS companion series (FRED EXHE2C1Q8NP, net percent of dealers
 reporting increased use of leverage) is displayed alongside as a timely
@@ -59,6 +63,7 @@ import polars as pl
 HERE = Path(__file__).resolve().parent.parent
 BUNDLE = HERE / "docs" / "data" / "hf_nowcast.json"
 VINTAGES = HERE / "data" / "hf_nowcast_vintages.csv"
+BUNDLE_VINTAGES = HERE / "docs" / "data" / "hf_nowcast_vintages.csv"
 
 OFR_API = "https://data.financialresearch.gov/hf/v1/series/timeseries"
 OFR_GAV = "FPF-ALLQHF_GAV_SUM"
@@ -402,6 +407,10 @@ def main() -> int:
     BUNDLE.parent.mkdir(parents=True, exist_ok=True)
     BUNDLE.write_text(json.dumps(bundle, indent=1) + "\n")
     n = upsert_vintages(VINTAGES, bundle)
+    # Publish the vintage log under the site tree, so the archive the
+    # HF page cites resolves on the live site.
+    BUNDLE_VINTAGES.parent.mkdir(parents=True, exist_ok=True)
+    BUNDLE_VINTAGES.write_bytes(VINTAGES.read_bytes())
     for nc in bundle["nowcasts"]:
         print(f"  {nc['target_quarter']}: nowcast {nc['value']:.2f} "
               f"(carry-forward {nc['carry_forward']:.2f}, "
@@ -409,7 +418,7 @@ def main() -> int:
     print(f"  SCOOS {bundle['scoos']['latest_quarter']}: "
           f"{bundle['scoos']['latest_value']} "
           f"({bundle['scoos']['status']})")
-    print(f"wrote {BUNDLE} and upserted {n} rows into {VINTAGES}")
+    print(f"wrote {BUNDLE} and upserted {n} rows into {VINTAGES} (also {BUNDLE_VINTAGES})")
     return 0
 
 

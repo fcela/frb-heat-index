@@ -4,6 +4,9 @@ Fetches every live indicator (status live / live-proxy / live-experimental),
 validates, and writes:
   data/pulse/<segment>/<indicator>.csv   (date,value[,contract|bank])
   data/pulse/_meta.json                  (per-indicator sourcing metadata)
+  docs/data/pulse/_meta.json             (verbatim copy of the above, for
+                                          the live site — data/ at the repo
+                                          root is not published)
   docs/data/pulse.json                   (site bundle)
 
 Indicators with multiple sub-series (cftc_cot, etf_dislocation,
@@ -62,6 +65,7 @@ from src.pulse.segments import SEGMENTS, FETCHABLE_STATUSES, all_indicators
 REPO = Path(__file__).resolve().parents[2]
 PULSE_DIR = REPO / "data" / "pulse"
 SITE_JSON = REPO / "docs" / "data" / "pulse.json"
+SITE_META = REPO / "docs" / "data" / "pulse" / "_meta.json"
 
 
 def sanitize_records(records: list[dict]) -> list[dict]:
@@ -408,6 +412,10 @@ def build(incremental: bool = False) -> dict:
         "indicators": meta_indicators,
     }
     (PULSE_DIR / "_meta.json").write_text(strict_json(meta) + "\n")
+    # Publish the same file under the site tree, so the methodology's
+    # failure-policy reference resolves on the live site.
+    SITE_META.parent.mkdir(parents=True, exist_ok=True)
+    SITE_META.write_text(strict_json(meta) + "\n")
 
     site = {"meta": {"built_at_utc": now}, "segments": site_segments}
     SITE_JSON.write_text(strict_json(site) + "\n")
