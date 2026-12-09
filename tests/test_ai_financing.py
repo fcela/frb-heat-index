@@ -18,7 +18,9 @@ from src.ai_financing.commitments import COMMITMENTS
 from src.ai_financing.firms import ECB8, FED7
 from src.ai_financing.sec_facts import (
     OCF_TAG,
+    USER_AGENT,
     debt_series,
+    fetch_company_facts,
     instant_series,
     lease_liability_series,
     load_company_facts,
@@ -117,3 +119,66 @@ def test_panel_has_no_interpolated_lease_points_for_meta():
             and r["lease_liability_usd"] is not None and r["date"] >= "2024-01-01"]
     assert meta, "expected some Meta lease points"
     assert all(r["date"].endswith("-12-31") for r in meta)
+
+
+def test_sec_user_agent_passes_edgar_waf_rules():
+    # Regression: the Dec 2026 weekly refresh failed on its first fetch
+    # because the agent named a GitHub URL as its contact and carried no
+    # "@" token; EDGAR's WAF rejects both shapes with 403 (see
+    # src/revenue/download.py, verified 2026-10-16). The agent must
+    # carry an "@" contact token and contain no URL.
+    assert "@" in USER_AGENT, USER_AGENT
+    for fragment in ("http://", "https://", "www.", "github.com"):
+        assert fragment not in USER_AGENT, USER_AGENT
+
+
+def test_fetch_company_facts_403_names_the_user_agent_cause():
+    # A 403 from EDGAR must name the User-Agent filtering as the likely
+    # cause instead of surfacing a bare status line, so the next failed
+    # weekly refresh is diagnosable from its log alone. Offline: the
+    # fetcher takes an injectable session.
+    class _Resp:
+        status_code = 403
+
+        def raise_for_status(self):
+            import requests
+            raise requests.HTTPError(
+                "403 Client Error: Forbidden for url: "
+                "https://data.sec.gov/api/xbrl/companyfacts/CIK0001652044.json")
+
+        def json(self):
+            raise AssertionError("must not parse a 403 body")
+
+    class _Session:
+        def get(self, url, headers, timeout):
+            assert headers["User-Agent"] == USER_AGENT
+            return _Resp()
+
+    try:
+        fetch_company_facts("0001652044", session=_Session())
+    except RuntimeError as e:
+        assert "User-Agent" in str(e) and "@" in str(e)
+    else:
+        raise AssertionError("expected RuntimeError on HTTP 403")
+
+
+def test_latest_stack_ratios_match_latest_panel_points():
+    # The stack table is the page headline: each firm's capex/OCF must
+    # be the ratio at its latest panel point, never an older vintage.
+    # (Oracle's superseded FY2026 10-K ratio 1.74x is a panel-history
+    # point at 2026-05-31; the headline must read the 2026-08-31
+    # Q1 FY2027 value, 1.61x.)
+    bundle = json.loads((REPO / "docs" / "data" / "ai_financing.json").read_text())
+    panel = {}
+    for r in bundle["panel"]:
+        if r["capex_ocf"] is not None:
+            panel.setdefault(r["firm"], []).append(r)
+    for row in bundle["latest_stack"]:
+        if row["capex_ocf"] is None:
+            continue
+        pts = sorted(panel[row["firm"]], key=lambda r: r["date"])
+        latest = pts[-1]
+        assert row["flow_as_of"] == latest["date"], row["firm"]
+        assert row["capex_ocf"] == latest["capex_ocf"], row["firm"]
+        assert row["ocf_ttm_usd"] == latest["ocf_ttm_usd"], row["firm"]
+        assert row["capex_ttm_usd"] == latest["capex_ttm_usd"], row["firm"]
