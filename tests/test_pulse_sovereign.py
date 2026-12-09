@@ -70,6 +70,93 @@ def test_cbo_catalog_latest_vintage():
     print("ok test_cbo_catalog_latest_vintage")
 
 
+def test_fiscal_data_rows_retries_transient_failures():
+    # Dec 7, 2026: the MSPD fetch failed on a single non-JSON error
+    # payload ("Expecting value: line 1 column 1 (char 0)"). A transient
+    # bad response must be retried, not fatal.
+    calls = {"n": 0}
+    good = {
+        "data": [
+            {
+                "record_date": "2026-10-31",
+                "security_type_desc": "Total Marketable",
+                "security_class_desc": "",
+                "debt_held_public_mil_amt": "1000",
+            }
+        ],
+        "meta": {"total-pages": 1},
+    }
+
+    def flaky(url, timeout=90):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return "<!doctype html><html>503 Service Unavailable</html>"
+        if calls["n"] == 2:
+            raise RuntimeError("curl fetch failed: rc=28")
+        return json.dumps(good)
+
+    rows = sovereign.fiscal_data_rows(
+        "v1/debt/mspd/mspd_table_1", {"fields": "record_date"},
+        transport=flaky, _sleep=lambda s: None,
+    )
+    assert len(rows) == 1 and calls["n"] == 3, (rows, calls)
+    print("ok test_fiscal_data_rows_retries_transient_failures")
+
+
+def test_fiscal_data_rows_gives_up_after_retries():
+    # A persistently bad payload still fails — but loudly, naming the
+    # endpoint and page, after exactly 3 attempts.
+    calls = {"n": 0}
+
+    def always_html(url, timeout=90):
+        calls["n"] += 1
+        return "<!doctype html><html>503 Service Unavailable</html>"
+
+    try:
+        sovereign.fiscal_data_rows(
+            "v1/debt/mspd/mspd_table_1", {"fields": "record_date"},
+            transport=always_html, _sleep=lambda s: None,
+        )
+    except RuntimeError as e:
+        assert "mspd_table_1" in str(e) and "3 attempts" in str(e), e
+        assert calls["n"] == 3, calls
+    else:
+        raise AssertionError("persistent non-JSON payload must raise")
+    print("ok test_fiscal_data_rows_gives_up_after_retries")
+
+
+def test_curl_transport_rejects_http_error():
+    # curl -sL exits 0 on HTTP errors; without -f an error page would
+    # reach the JSON parser as if it were data. Serve a 503 locally
+    # and require a clear transport failure instead.
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(503)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<html>503 Service Unavailable</html>")
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.handle_request, daemon=True).start()
+    try:
+        sovereign.curl_transport(
+            f"http://127.0.0.1:{server.server_address[1]}/x", timeout=30
+        )
+    except RuntimeError as e:
+        assert "rc=" in str(e), e
+    else:
+        raise AssertionError("HTTP 503 must fail the transport")
+    finally:
+        server.server_close()
+    print("ok test_curl_transport_rejects_http_error")
+
+
 def test_mspd_bill_share_fixture():
     rows = json.loads(load("mspd_table_1.json"))["data"]
     df = sovereign.parse_mspd_bill_share(rows)
@@ -143,6 +230,9 @@ if __name__ == "__main__":
     test_cbo_crossover_actual_fixture()
     test_cbo_crossover_projection_fixture()
     test_cbo_catalog_latest_vintage()
+    test_fiscal_data_rows_retries_transient_failures()
+    test_fiscal_data_rows_gives_up_after_retries()
+    test_curl_transport_rejects_http_error()
     test_mspd_bill_share_fixture()
     test_mspd_wam_fixture_dedupes_reopenings()
     test_auction_monthly_fixture()

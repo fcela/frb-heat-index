@@ -27,6 +27,7 @@ import datetime as dt
 import io
 import json
 import subprocess
+import time
 import urllib.parse
 
 import polars as pl
@@ -42,8 +43,15 @@ TREASURYDIRECT_AUCTIONED = (
 
 
 def curl_transport(url: str, timeout: int = 90) -> str:
+    # -f: an HTTP error status (429/5xx, or an error page served with one)
+    # must fail here with a clear message, never reach a JSON/CSV parser
+    # as if it were data. Without it curl exits 0 on HTTP errors and a
+    # transient error page surfaces downstream as a misleading parse
+    # error (Dec 7, 2026: MSPD fetch failed with "Expecting value:
+    # line 1 column 1 (char 0)" because the API returned a non-JSON
+    # error payload).
     r = subprocess.run(
-        ["curl", "-sL", "--max-time", str(timeout), "-A", "curl", url],
+        ["curl", "-sL", "-f", "--max-time", str(timeout), "-A", "curl", url],
         capture_output=True,
         text=True,
     )
@@ -168,8 +176,17 @@ def fetch_cbo_crossover(kind: str, transport=None) -> pl.DataFrame:
 # ------------------------------------------------------- Treasury Fiscal Data
 
 
-def fiscal_data_rows(endpoint: str, params: dict, transport=None) -> list[dict]:
-    """All rows of a Fiscal Data API endpoint, following pagination."""
+def fiscal_data_rows(endpoint: str, params: dict, transport=None,
+                     _sleep=time.sleep) -> list[dict]:
+    """All rows of a Fiscal Data API endpoint, following pagination.
+
+    Each page fetch is retried up to 3 times on transient failures
+    (transport errors, or a non-JSON error payload from the API) with
+    exponential backoff. A single bad response must not fail an
+    indicator that has years of good history behind it. A payload that
+    parses but carries no ``data`` field is a schema error, not a
+    transient one, and still fails fast.
+    """
     transport = transport or curl_transport
     rows: list[dict] = []
     page = 1
@@ -178,7 +195,18 @@ def fiscal_data_rows(endpoint: str, params: dict, transport=None) -> list[dict]:
         q["page[size]"] = "10000"
         q["page[number]"] = str(page)
         url = FISCAL_DATA_BASE + endpoint + "?" + urllib.parse.urlencode(q)
-        payload = json.loads(transport(url))
+        payload = None
+        for attempt in range(3):
+            try:
+                payload = json.loads(transport(url))
+                break
+            except (RuntimeError, json.JSONDecodeError) as e:
+                if attempt == 2:
+                    raise RuntimeError(
+                        f"Fiscal Data {endpoint} page {page}: fetch failed "
+                        f"after 3 attempts: {e}"
+                    ) from e
+                _sleep(2 ** attempt)
         batch = payload.get("data")
         if batch is None:
             raise RuntimeError(f"Fiscal Data {endpoint}: no data field")
