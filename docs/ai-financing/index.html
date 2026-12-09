@@ -76,7 +76,9 @@
       <h3>The stack, latest filing per firm</h3>
       <p class="blurb">On-balance-sheet debt and lease liabilities beside the
         off-balance-sheet commitments, with each firm's own report date. Fiscal calendars
-        differ, so "latest" is not a single date. Ratios use trailing-twelve-month
+        differ, so "latest" is not a single date. The row date is the debt / cash-flow
+        date; the lease-liability cell carries its own date wherever it differs, so no
+        lease total is read as of a date it is not. Ratios use trailing-twelve-month
         operating cash flow where a full year is observed.</p>
       <div id="stack"></div>
     </section>
@@ -111,7 +113,9 @@
       <h3>Debt and lease liabilities on the balance sheet</h3>
       <p class="blurb">Period-end balances, USD billions, shared scale. Lease liabilities
         are discounted and cover commenced leases only; firms that tag finance leases
-        annually contribute annual points, with no interpolation.</p>
+        annually contribute annual points, with no interpolation. A point is plotted
+        only where both debt and lease liabilities are observed, so the last point is
+        the latest date with both on the books rather than a debt-only row.</p>
       <div id="balance" class="ai-grid"></div>
     </section>
 

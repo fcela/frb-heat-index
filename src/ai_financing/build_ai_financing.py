@@ -27,7 +27,8 @@ from pathlib import Path
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from src.ai_financing.commitments import ANTHROPIC_SNAPSHOT, COMMITMENTS, CURATED_DEBT
+from src.ai_financing.commitments import (
+    ANTHROPIC_SNAPSHOT, COMMITMENTS, CURATED_DEBT, CURATED_LEASES)
 from src.ai_financing.firms import ECB8, FED7, FIRMS, FIRM_BY_KEY
 from src.ai_financing.sec_facts import (
     OCF_TAG,
@@ -53,12 +54,12 @@ ECB_URL = ("https://www.ecb.europa.eu/press/financial-stability-publications/"
 FED_URL = "https://www.federalreserve.gov/publications/files/financial-stability-report-20261113.pdf"
 
 
-def firm_panel(firm: dict, facts: dict) -> list[dict]:
+def firm_panel(firm: dict, facts: dict, curated_leases: list[dict] | None = None) -> list[dict]:
     """Quarterly rows for one firm: TTM flows + balance-sheet stocks."""
     ocf_ttm = ttm_series(quarterly_flows(facts, OCF_TAG))
     capex_ttm = ttm_series(quarterly_flows(facts, firm["capex_tag"]))
     debt = debt_series(facts)
-    leases = lease_liability_series(facts)
+    leases = lease_liability_series(facts, curated_leases)
     commenced = commenced_lease_payments_series(facts)
     dates = sorted(set(ocf_ttm) | set(capex_ttm) | set(debt) | set(leases))
     rows = []
@@ -123,6 +124,8 @@ def build(facts_by_firm: dict[str, dict], generated_at: str) -> dict:
                 "debt_usd": None,
                 "convertible_notes_usd": snap["convertible_notes_payable_usd"],
                 "lease_liability_usd": lease,
+                "lease_liability_as_of": snap["report_date"],
+                "lease_liability_curated": False,
                 "commenced_lease_payments_undisc_usd": None,
                 "ocf_ttm_usd": None, "capex_ttm_usd": None,
                 "fcf_ttm_usd": None, "capex_ocf": None,
@@ -136,12 +139,13 @@ def build(facts_by_firm: dict[str, dict], generated_at: str) -> dict:
             })
             continue
         facts = facts_by_firm[key]
-        rows = firm_panel(firm, facts)
+        curated = [r for r in CURATED_LEASES if r["firm"] == key]
+        rows = firm_panel(firm, facts, curated)
         panel.extend(rows)
         ocf_ttm = ttm_series(quarterly_flows(facts, OCF_TAG))
         capex_ttm = ttm_series(quarterly_flows(facts, firm["capex_tag"]))
         debt = debt_series(facts)
-        leases = lease_liability_series(facts)
+        leases = lease_liability_series(facts, curated)
         commenced = commenced_lease_payments_series(facts)
         # Stack as-of: latest date with a debt observation; flows are
         # the latest TTM at or before that date (fiscal calendars
@@ -167,6 +171,8 @@ def build(facts_by_firm: dict[str, dict], generated_at: str) -> dict:
             "convertible_notes_usd": None,
             "lease_liability_usd": leases[lease_date]["value"] if lease_date else None,
             "lease_liability_as_of": lease_date,
+            "lease_liability_curated": bool(
+                lease_date and leases[lease_date].get("curated_finance")),
             "commenced_lease_payments_undisc_usd":
                 commenced[comm_date]["value"] if comm_date else None,
             "ocf_ttm_usd": ocf, "capex_ttm_usd": capex,
@@ -297,7 +303,7 @@ def provenance() -> list[dict]:
         {"series": "lease_liability_usd", "source": "SEC EDGAR company-facts (XBRL)",
          "source_url": "https://data.sec.gov/api/xbrl/companyfacts/",
          "series_id": "us-gaap:OperatingLeaseLiability + FinanceLeaseLiability (or current+noncurrent splits)",
-         "definition": "Discounted operating + finance lease liabilities recognised on the balance sheet (commenced leases only).",
+         "definition": "Discounted operating + finance lease liabilities recognised on the balance sheet (commenced leases only). One finance component is curated from filing text because XBRL does not tag it: Broadcom finance leases $0 at 2025-11-02 (FY2025 10-K debt note, accession 0001730168-25-000121); that point is flagged lease_liability_curated in the bundle.",
          "frequency": "Quarterly where tagged; annual for firms tagging finance leases annually"},
         {"series": "commenced_lease_payments_undisc_usd",
          "source": "SEC EDGAR company-facts (XBRL)",
