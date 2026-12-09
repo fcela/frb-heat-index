@@ -286,6 +286,7 @@ def _stub_build_env(tmp, seed_csv=True, seed_meta=True):
     saved = (
         build_pulse.SEGMENTS, build_pulse.fetch_indicator,
         build_pulse.PULSE_DIR, build_pulse.SITE_JSON,
+        build_pulse.SITE_META,
     )
     build_pulse.SEGMENTS = {
         "sovereign": {
@@ -301,10 +302,15 @@ def _stub_build_env(tmp, seed_csv=True, seed_meta=True):
     build_pulse.fetch_indicator = _boom
     build_pulse.PULSE_DIR = pulse_dir
     build_pulse.SITE_JSON = site_path
+    # build() also writes the published copy of _meta.json (SITE_META);
+    # point it at the scratch tree too, or the test overwrites the
+    # repo's real docs/data/pulse/_meta.json with a one-indicator stub.
+    build_pulse.SITE_META = tmp / "site" / "pulse" / "_meta.json"
 
     def restore():
         (build_pulse.SEGMENTS, build_pulse.fetch_indicator,
-         build_pulse.PULSE_DIR, build_pulse.SITE_JSON) = saved
+         build_pulse.PULSE_DIR, build_pulse.SITE_JSON,
+         build_pulse.SITE_META) = saved
 
     return restore, pulse_dir, site_path
 
@@ -363,6 +369,29 @@ def test_build_error_without_stored_data_yields_nulls():
     site = json.loads(site_path.read_text())
     assert site["segments"][0]["indicators"][0]["series"] == [], site
     print("ok test_build_error_without_stored_data_yields_nulls")
+
+
+def test_stub_build_does_not_touch_published_meta():
+    # The stub redirects PULSE_DIR and SITE_JSON at a scratch tree; the
+    # build also writes the published copy of _meta.json (SITE_META),
+    # which must be redirected too. Before this was stubbed, running
+    # the suite overwrote the repo's real docs/data/pulse/_meta.json
+    # with the one-indicator stub meta.
+    published = (
+        Path(__file__).resolve().parents[1]
+        / "docs" / "data" / "pulse" / "_meta.json"
+    )
+    before = published.read_bytes()
+    tmp = Path(tempfile.mkdtemp())
+    restore, pulse_dir, site_path = _stub_build_env(tmp)
+    try:
+        build_pulse.build(incremental=False)
+    finally:
+        restore()
+    assert published.read_bytes() == before, (
+        "stubbed build overwrote the real docs/data/pulse/_meta.json"
+    )
+    print("ok test_stub_build_does_not_touch_published_meta")
 
 
 def test_merge_incremental_new_wins():
