@@ -83,9 +83,11 @@ def test_2026q2_rebuild_clears_fed_thresholds():
 
 
 def test_subsequent_events_never_enter_totals():
-    # Nvidia's $105bn SB Energy guarantees and Anthropic's $900.9bn
-    # aggregate committed spend are subsequent-event records; the
-    # headline totals must exclude them (double-counting guard).
+    # Anthropic's $900.9bn aggregate committed spend is a
+    # subsequent-event record; the headline totals must exclude it
+    # (double-counting guard). Nvidia's $105bn SB Energy guarantees
+    # were the same kind of record in the July 2026 vintage and moved
+    # into the period-end guarantee total with the October 2026 10-Q.
     latest = commitment_totals("latest", ECB8)
     manual = sum(r["value_usd"] for r in COMMITMENTS
                  if r["vintage"] == "latest" and r["firm"] in ECB8
@@ -160,6 +162,77 @@ def test_fetch_company_facts_403_names_the_user_agent_cause():
         assert "User-Agent" in str(e) and "@" in str(e)
     else:
         raise AssertionError("expected RuntimeError on HTTP 403")
+
+
+def test_nvidia_q3_fy2027_refresh():
+    """Regression: Nvidia row refreshed to the 10-Q for the quarter
+    ended 2026-10-25 (filed 2026-12-09, accession
+    0001045810-26-000101). Panel values recomputed from EDGAR
+    company-facts; footnote records re-extracted from the filing's
+    Note 10 future-commitments table and guarantees table."""
+    accn = "0001045810-26-000101"
+    nv_latest = [r for r in COMMITMENTS
+                 if r["firm"] == "nvidia" and r["vintage"] == "latest"]
+    by_cat = {r["category"]: r for r in nv_latest}
+    for cat in ("leases_not_yet_commenced", "purchase_take_or_pay",
+                "guarantees_max", "additional_commitments_neocloud"):
+        assert cat in by_cat, f"missing Nvidia latest {cat}"
+        assert by_cat[cat]["accn"] == accn, cat
+        assert by_cat[cat]["report_date"] == "2026-10-25", cat
+        assert by_cat[cat]["filed"] == "2026-12-09", cat
+    assert by_cat["leases_not_yet_commenced"]["value_usd"] == 74.0 * BN
+    assert by_cat["purchase_take_or_pay"]["value_usd"] == 424.0 * BN
+    assert by_cat["guarantees_max"]["value_usd"] == 118.0 * BN
+    assert by_cat["additional_commitments_neocloud"]["value_usd"] == 32.0 * BN
+    # SB Energy reclassification: the $105bn guarantees were signed in
+    # Q3 FY2027, inside this reporting period, so they are a period-end
+    # guarantee now — no subsequent-event record remains for Nvidia.
+    assert not [r for r in nv_latest
+                if r["category"] == "guarantees_subsequent"], \
+        "SB Energy guarantees must not still be carried as a subsequent event"
+    # The $32bn neocloud agreements are excluded from the headline
+    # purchase total (conditional, substantial majority not yet in
+    # effect) and carried only as a visible record.
+    fed7 = commitment_totals("latest", FED7)
+    assert abs(fed7["leases_not_yet_commenced"] / BN - 1377.752) < 0.001
+    assert abs(fed7["purchase_take_or_pay"] / BN - 2446.916) < 0.001
+    assert abs(fed7["guarantees_max"] / BN - 252.705) < 0.001
+    assert abs(fed7["off_balance_sheet_total_usd"] / BN - 4077.373) < 0.001
+    ecb8 = commitment_totals("latest", ECB8)
+    assert abs(ecb8["off_balance_sheet_total_usd"] / BN - 4391.192) < 0.001
+    # The 2026Q2 vintage is a frozen cross-check snapshot and must not
+    # move with this refresh.
+    q2 = commitment_totals("2026q2", FED7)
+    assert abs(q2["off_balance_sheet_total_usd"] / BN - 3207.1) < 0.05
+
+
+def test_nvidia_q3_fy2027_stack_row_and_panel():
+    """The built bundle carries the new Nvidia quarter end to end:
+    stack row, panel point, and no other firm's as-of date moves."""
+    bundle = json.loads((REPO / "docs" / "data" / "ai_financing.json").read_text())
+    nv = next(r for r in bundle["latest_stack"] if r["firm"] == "nvidia")
+    assert nv["as_of"] == "2026-10-25"
+    assert nv["accn"] == "0001045810-26-000101"
+    assert abs(nv["ocf_ttm_usd"] / BN - 158.863) < 0.001
+    assert abs(nv["capex_ttm_usd"] / BN - 10.140) < 0.001
+    assert abs(nv["fcf_ttm_usd"] / BN - 148.723) < 0.001
+    assert abs(nv["debt_usd"] / BN - 32.371) < 0.001
+    assert abs(nv["lease_liability_usd"] / BN - 6.342) < 0.001
+    assert abs(nv["off_balance_sheet_usd"] / BN - 616.0) < 0.001
+    assert sorted(c["category"] for c in nv["commitments"]) == [
+        "additional_commitments_neocloud", "guarantees_max",
+        "leases_not_yet_commenced", "purchase_take_or_pay"]
+    panel_nv = [r for r in bundle["panel"]
+                if r["firm"] == "nvidia" and r["date"] == "2026-10-25"]
+    assert len(panel_nv) == 1
+    assert abs(panel_nv[0]["ocf_ttm_usd"] / BN - 158.863) < 0.001
+    assert panel_nv[0]["debt_usd"] == nv["debt_usd"]
+    assert panel_nv[0]["lease_liability_usd"] == nv["lease_liability_usd"]
+    as_of = {r["firm"]: r["as_of"] for r in bundle["latest_stack"]}
+    assert as_of == {"alphabet": "2026-09-30", "amazon": "2026-09-30",
+                     "meta": "2026-09-30", "microsoft": "2026-09-30",
+                     "nvidia": "2026-10-25", "oracle": "2026-08-31",
+                     "broadcom": "2026-08-02", "anthropic": "2026-09-30"}
 
 
 def test_latest_stack_ratios_match_latest_panel_points():

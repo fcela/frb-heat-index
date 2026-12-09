@@ -217,6 +217,7 @@ function render(bundle) {
     guarantees_max: "Guarantee cap",
     guarantees_subsequent: "Guarantees (subsequent event, excluded from totals)",
     aggregate_committed_spend: "Aggregate committed spend (subsequent incl., excluded from totals)",
+    additional_commitments_neocloud: "Neocloud cloud service agreements (additional commitments, excluded from totals)",
   };
   const commRows = bundle.commitments
     .filter(r => r.vintage === "latest")

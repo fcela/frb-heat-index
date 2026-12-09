@@ -73,10 +73,10 @@
  ],
  "aggregates": {
   "latest_fed7": {
-   "leases_not_yet_commenced": 1328752000000.0,
-   "purchase_take_or_pay": 2338916000000.0,
-   "guarantees_max": 138205000000.0,
-   "off_balance_sheet_total_usd": 3805873000000.0,
+   "leases_not_yet_commenced": 1377752000000.0,
+   "purchase_take_or_pay": 2446916000000.0,
+   "guarantees_max": 252705000000.0,
+   "off_balance_sheet_total_usd": 4077373000000.0,
    "firms_covered": {
     "leases_not_yet_commenced": [
      "alphabet",
@@ -111,16 +111,16 @@
     "oracle",
     "broadcom"
    ],
-   "debt_usd": 643342000000.0,
-   "lease_liability_usd": 314472000000.0,
-   "ocf_ttm_usd": 898769000000.0,
-   "capex_ttm_usd": 699619000000.0
+   "debt_usd": 642347000000.0,
+   "lease_liability_usd": 315320000000.0,
+   "ocf_ttm_usd": 923272000000.0,
+   "capex_ttm_usd": 702405000000.0
   },
   "latest_ecb8": {
-   "leases_not_yet_commenced": 1328752000000.0,
-   "purchase_take_or_pay": 2652735000000.0,
-   "guarantees_max": 138205000000.0,
-   "off_balance_sheet_total_usd": 4119692000000.0,
+   "leases_not_yet_commenced": 1377752000000.0,
+   "purchase_take_or_pay": 2760735000000.0,
+   "guarantees_max": 252705000000.0,
+   "off_balance_sheet_total_usd": 4391192000000.0,
    "firms_covered": {
     "leases_not_yet_commenced": [
      "alphabet",
@@ -157,10 +157,10 @@
     "broadcom",
     "anthropic"
    ],
-   "debt_usd": 643342000000.0,
-   "lease_liability_usd": 318956000000.0,
-   "ocf_ttm_usd": 898769000000.0,
-   "capex_ttm_usd": 699619000000.0
+   "debt_usd": 642347000000.0,
+   "lease_liability_usd": 319804000000.0,
+   "ocf_ttm_usd": 923272000000.0,
+   "capex_ttm_usd": 702405000000.0
   },
   "vintage_2026q2_fed7": {
    "leases_not_yet_commenced": 1115504000000.0,
@@ -226,7 +226,7 @@
   "amazon": "2026-09-30",
   "meta": "2026-09-30",
   "microsoft": "2026-09-30",
-  "nvidia": "2026-07-26",
+  "nvidia": "2026-10-25",
   "oracle": "2026-08-31",
   "broadcom": "2026-08-02",
   "anthropic": "2026-09-30"
