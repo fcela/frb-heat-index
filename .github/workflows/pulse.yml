@@ -55,7 +55,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/pulse/ docs/data/pulse.json docs/index.html
+          git add data/pulse/ docs/data/pulse.json docs/data/pulse/_meta.json docs/index.html
           if git diff --staged --quiet; then
             echo "no changes"
           else

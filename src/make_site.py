@@ -10,6 +10,13 @@ Outputs (under --out, default <repo>/docs/data):
   clustered.json   row order + dendrogram structure for the clustered
                    heat-map view (src/cluster_indicators.py computes it)
   meta.json        data/_meta.json + site-contract fields
+  _meta.json       verbatim copy of data/_meta.json
+  pulse/_meta.json verbatim copy of data/pulse/_meta.json
+                   (the raw build metadata the methodology pages cite;
+                   data/ at the repo root is not published, so these
+                   copies are what the live site serves — and
+                   docs/.nojekyll keeps Jekyll from dropping the
+                   underscore-prefixed files)
 
 Also rewrites, in place, the data-derived spec lines on the landing
 page's product cards (docs/index.html, when it sits beside --out): the
@@ -604,6 +611,17 @@ def build(data: Path, out: Path) -> dict:
             "unextended": unextended,
         }
     (out / "meta.json").write_text(dumps_strict(meta, indent=1))
+
+    # Publish the raw _meta files verbatim under the site tree, so the
+    # paths the methodology pages cite resolve on the live site (Pages
+    # serves docs/; data/ at the repo root is never published).
+    for rel in ("_meta.json", "pulse/_meta.json"):
+        src_p = data / rel
+        if src_p.exists():
+            dst_p = out / rel
+            dst_p.parent.mkdir(parents=True, exist_ok=True)
+            dst_p.write_bytes(src_p.read_bytes())
+            print(f"Wrote {dst_p} (verbatim copy of {src_p})")
 
     # Indicator provenance metadata (Pulse-parity bundle)
     if (data / "panel_complete.csv").exists():
