@@ -237,6 +237,16 @@ def _landing_fixture_pulse(**overrides):
     return meta
 
 
+def _landing_fixture_crises(**overrides):
+    meta = {
+        "n_crises": 18,
+        "n_gdp_episodes": 12,
+        "n_historical_episodes": 22,
+    }
+    meta.update(overrides)
+    return meta
+
+
 def test_landing_lines_from_metas():
     """The three spec lines derive from the metas: counts verbatim, the
     coverage end at the nowcast quarter with its qualifier only when the
@@ -249,6 +259,14 @@ def test_landing_lines_from_metas():
     assert lines["heat_coverage"] == "1990Q1 – 2026Q3 (2026Q3 nowcast)"
     assert lines["pulse_indicators"] == \
         "5 across 3 segments · 4 live from public sources"
+    # The crises line appears only when the caller passes the crises
+    # layer's meta (built by its own monthly pipeline).
+    assert "crises_indicators" not in lines
+    lines = make_site.landing_spec_lines(
+        _landing_fixture_heat(), _landing_fixture_pulse(), "1990Q1",
+        crises_meta=_landing_fixture_crises())
+    assert lines["crises_indicators"] == \
+        "18 market crises · 12 BEA GDP episodes · 22 historical"
 
     # No extension past the built quarter: no nowcast qualifier.
     lines = make_site.landing_spec_lines(
@@ -361,14 +379,17 @@ def test_shipped_landing_page_matches_metas():
     generator exists to remove."""
     heat_p = HERE / "data" / "_meta.json"
     pulse_p = HERE / "data" / "pulse" / "_meta.json"
+    crises_p = HERE / "data" / "crises" / "_meta.json"
     page_p = HERE / "docs" / "index.html"
     comp_p = HERE / "data" / "components.csv"
     if not all(p.exists() for p in (heat_p, pulse_p, page_p, comp_p)):
         print("skip test_shipped_landing_page: data files absent")
         return
+    crises_meta = (json.loads(crises_p.read_text())
+                   if crises_p.exists() else None)
     lines = make_site.landing_spec_lines(
         json.loads(heat_p.read_text()), json.loads(pulse_p.read_text()),
-        pl.read_csv(comp_p)["quarter"][0])
+        pl.read_csv(comp_p)["quarter"][0], crises_meta=crises_meta)
     text = page_p.read_text()
     for key, line in lines.items():
         assert line in text, f"{key}: landing page lacks {line!r}"

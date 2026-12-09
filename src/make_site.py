@@ -193,7 +193,8 @@ def quarter_key(q: str) -> tuple[int, int]:
 
 def landing_spec_lines(heat_meta: dict, pulse_meta: dict,
                        start_quarter: str,
-                       momentum_meta: dict | None = None) -> dict[str, str]:
+                       momentum_meta: dict | None = None,
+                       crises_meta: dict | None = None) -> dict[str, str]:
     """The landing page's data-derived spec lines.
 
     Every number and date comes from the build metas and the panel's
@@ -205,7 +206,9 @@ def landing_spec_lines(heat_meta: dict, pulse_meta: dict,
     count is the number of distinct key prefixes in the pulse meta's
     indicator map. The momentum line is included only when the caller
     passes the momentum layer's meta (that layer is built by its own
-    weekly pipeline, after this one historically ran).
+    weekly pipeline, after this one historically ran). The crises line
+    is included only when the caller passes the crises layer's meta
+    (built by its own monthly pipeline).
     """
     lines = {
         "heat_indicators": (
@@ -231,6 +234,12 @@ def landing_spec_lines(heat_meta: dict, pulse_meta: dict,
             f"{momentum_meta['n_indicators']} archived series across "
             f"{len(groups)} groups "
             f"· {momentum_meta['n_live']} live from free public sources"
+        )
+    if crises_meta is not None:
+        lines["crises_indicators"] = (
+            f"{crises_meta['n_crises']} market crises "
+            f"· {crises_meta['n_gdp_episodes']} BEA GDP episodes "
+            f"· {crises_meta['n_historical_episodes']} historical"
         )
     return lines
 
@@ -267,6 +276,7 @@ LANDING_SECTIONS = (
                         "Coverage": "heat_coverage"}),
     ("Early Warning", {"Indicators": "pulse_indicators"}),
     ("Pulse of the Market", {"Indicators": "momentum_indicators"}),
+    ("Comparing Crises", {"Indicators": "crises_indicators"}),
 )
 
 
@@ -661,9 +671,12 @@ def apply_landing_updates(landing: Path, meta: dict, agg_rows: list,
     momentum_meta_path = data / "momentum" / "_meta.json"
     momentum_meta = (json.loads(momentum_meta_path.read_text())
                      if momentum_meta_path.exists() else None)
+    crises_meta_path = data / "crises" / "_meta.json"
+    crises_meta = (json.loads(crises_meta_path.read_text())
+                   if crises_meta_path.exists() else None)
     changed = False
     spec_lines = landing_spec_lines(meta, pulse_meta, start_quarter,
-                                    momentum_meta)
+                                    momentum_meta, crises_meta)
     if update_landing_page(landing, spec_lines):
         print(f"Wrote {landing} (spec lines from data/_meta.json, "
               f"data/pulse/_meta.json and data/momentum/_meta.json)")

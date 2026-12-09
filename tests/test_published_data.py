@@ -41,6 +41,7 @@ PUBLISHED_COPIES = [
     ("data/hf_nowcast_vintages.csv", "docs/data/hf_nowcast_vintages.csv"),
     ("data/momentum/_meta.json", "docs/data/momentum/_meta.json"),
     ("data/ai_financing/_meta.json", "docs/data/ai_financing/_meta.json"),
+    ("data/crises/_meta.json", "docs/data/crises/_meta.json"),
 ]
 
 KNOWN_PULSE_STATUSES = {
@@ -168,3 +169,8 @@ def test_methodology_citations_resolve_to_published_files():
     ).read_text()
     assert "data/ai_financing/_meta.json" in ai_methodology
     assert (REPO / "docs" / "data" / "ai_financing" / "_meta.json").exists()
+    crises_methodology = (
+        REPO / "docs" / "crises" / "methodology.md"
+    ).read_text()
+    assert "data/crises/_meta.json" in crises_methodology
+    assert (REPO / "docs" / "data" / "crises" / "_meta.json").exists()

@@ -1,0 +1,362 @@
+# Comparing Crises — methodology & sources
+
+What this section computes, from what data, under which definitions.
+The section exists because the heat map, Early Warning, and Pulse of the
+Market all look at the present: this layer looks backwards. Every 20%+
+fall in the monthly-average S&P 500 since 1871, on the same rebased scale,
+plus what GDP per capita did in every NBER recession — in two panels that
+are deliberately not joined.
+
+Series are fetched by `src/crises/build_crises.py` (monthly, on the 5th;
+a failed source marks its entry `error` in `data/crises/_meta.json` and
+keeps its last archived data — never fabricated, never silently spliced).
+All sources are free: Shiller's Yale file, the multpl by-month tables,
+the arestockscheap republication, Yahoo Finance's chart API, the BLS
+public API, FRED fredgraph CSVs, the Maddison Project Database, and
+MeasuringWorth. No paid feed is used anywhere in the build.
+
+The crisis list is recomputed from the archived monthly series at every
+build. The page states the build date and the data as-of date (the latest
+complete month; an in-progress month is dropped at fetch time).
+
+## The rule
+
+A local peak is a month whose monthly-average price is the maximum over
+±6 months. For each peak, the trough is the minimum price after the peak
+before the price regains the peak (or the series end). A crisis is a
+peak-to-trough fall of at least 20%. Peaks inside an already-recorded
+peak-to-trough span are skipped; peaks after the trough start a new
+episode even before the old peak is regained.
+
+Result: 17 crises + the current episode (18 rows). The current episode
+(peak October 2026) is the latest high to date, labelled incomplete —
+not a confirmed peak, and never extrapolated: its window contains only
+the data that exists.
+
+Consequences of the definition, stated rather than smoothed over:
+
+- Where the market never regained a prior peak, the rule folds later
+  declines into one long episode: 1872–77 (Panic of 1873 and the Long
+  Depression), 1881–96 (spans the Depression of 1882–85 and the Panics
+  of 1893 and 1896), 1909–21 (spans 1913–14 and the post-World War I
+  slump), 1937–42 (spans the 1937–38 recession and the 1939–42 decline).
+- The rule finds small intra-Depression episodes the expected list did
+  not include: 1932-09 (24.58%) and 1934-02 (25.71%), brief rally highs
+  inside the Great Depression that fell back within months. It also finds
+  1902-09 → 1903-10, 29.27% ("Rich Man's Panic").
+- The 2000 peak is 2000-08 (monthly average 1,485.46), not 2000-03: the
+  March 2000 daily peak was higher, but the August 2000 monthly average
+  was higher.
+- 1987 **is** captured (26.84%) — monthly averaging did not push it
+  below 20%.
+
+## What the rule misses
+
+Four well-known falls do not meet the 20% bar on monthly-average data
+(they are listed on the page, not plotted as crises):
+
+- **2020 (COVID)** — Feb 2020 monthly average ≈ 3,137 vs Mar 2020
+  ≈ 2,583, about −17.7% on monthly averages; the −34% daily
+  peak-to-trough fall is invisible to a monthly-average rule.
+- **1990** — about −14% on monthly averages (intraday peak-to-trough
+  was −19.9%).
+- **1980–82** — about −14% on monthly averages (daily closes fell ~−27%
+  peak-to-trough, but the monthly averaging smooths it below the line).
+- **1966** — monthly-average peak-to-trough was about −16%, below the
+  20% line.
+
+## Conventions
+
+- **Prices are monthly averages** (Shiller P; multpl republication;
+  Yahoo-derived for the latest month). A crash inside a month is
+  smoothed; the month-end close would show deeper falls. This is the
+  section's central caveat and is stated on the page.
+- **Price-only.** Dividends are not reinvested. Total-return falls would
+  be shallower and regain times shorter.
+- **The index is not the same basket across history.** Before 1957 the
+  series is the S&P composite (Cowles/Shiller), not the S&P 500.
+- **Windows are ±120 months** around the peak month for market crises
+  (nominal and real prices rebased to 100 at the peak, drawdown, CAPE,
+  trailing P/E, unemployment, federal funds rate, CPI inflation),
+  **±40 quarters** around the peak quarter for BEA GDP episodes, and
+  **±10 years** around the peak year for historical GDP episodes. Nulls
+  where a series had not started, or a window runs past the data edge,
+  are never backfilled.
+- **Normalization is exactly 100.0 at the peak offset** for every
+  window (asserted at every build, along with depths recomputed from
+  the series).
+
+## Price source: the splice and its proof
+
+Shiller's `ie_data.xls` is frozen: its final month (2023-09) is
+provisional by its own footnote ("Sept price is Sept 1st close",
+"Aug/Sept CPI estimated"), so the package uses Shiller through 2023-08
+(the builder drops the file's final data month on every fetch). The
+continuation is the multpl by-month tables (2023-09 to the latest
+complete month), and the latest month the multpl table has not yet
+published comes from the Yahoo monthly average of daily closes.
+
+Overlap checks (all computed on the 2026-12-09 build; the numbers are
+in `data/crises/EVIDENCE.md`):
+
+- **multpl Jan sample vs Shiller P, Jan 1994–2023 (n=30):** max abs
+  diff 0.005 — the splice is proven identical to rounding.
+- **multpl price extension vs Yahoo monthly average, 2023-09–2026-10
+  (n=38):** mean abs diff 1.61, max abs diff 23.96, max abs pct 0.44%.
+  33/38 months match to the cent; the five differing months are multpl-side
+  quirks (its published monthly averages differ slightly from the
+  Yahoo-derived mean in those months); ≤0.44%, immaterial for the rule,
+  and the published multpl values are kept.
+- **Yahoo monthly average vs Shiller P, 1970-01–2023-08 (n=644):**
+  mean abs diff 0.034, max abs diff 6.53, max abs pct 4.42%, corr
+  1.0000. 487/644 months match to the cent; 639/644 within 0.5. In 4
+  months Shiller's P equals Yahoo's month-end close to the cent
+  (1974-07, 1978-12, 1984-09, 2016-08) — Shiller's file has occasional
+  months where the published value is the month-end close rather than
+  the monthly average. Immaterial for the crisis rule.
+- **multpl CAPE vs Shiller CAPE, Jun–Jul 2023:** 29.94 = 29.94 and
+  30.89 = 30.89 exactly.
+- **November 2026 multpl row is a partial-month average:** multpl's Nov 1
+  row (7,599.65) equals the Yahoo mean of Nov 2–4 closes exactly, while
+  the Yahoo mean through Nov 18 is 7,496.51. The row was a month-to-date
+  average through Nov 4 only, so it is provisional and dropped; Nov 2026
+  price = Yahoo full-month average 7,390.20 (20 trading days).
+- **August 2023:** Shiller 4,457.36 vs multpl 4,426.24 (+0.7%). Yahoo's
+  monthly average adjudicates for Shiller (4,457.36); the kept value is
+  Shiller's. The 0.7% difference does not move any crisis.
+
+## CAPE and trailing P/E
+
+- **CAPE: Shiller through 2023-08 + multpl 2023-09–2026-10; Nov 2026
+  null.** multpl had not published a complete Nov 2026 CAPE in
+  fetchable form. The arestockscheap Nov 2026 CAPE estimate (38.37) is
+  recorded in EVIDENCE.md only, not used. arestockscheap CAPE is a
+  cross-check only (its Oct 2026 value 40.27 differs from multpl's 40.60
+  by 0.33 — it computes its own CAPE). Cross-check: arestockscheap CAPE
+  vs Shiller CAPE (n=1,712): mean abs diff 0.0026, max abs diff 0.17,
+  corr 1.0000.
+- **Trailing P/E: Shiller-computed (P/E) through 2023-06 + arestockscheap
+  (multpl-collected) 2023-07–2026-09; Oct/Nov 2026 are the publisher's
+  estimates, flagged `pe_estimated=1`** in `monthly.csv` and
+  `pe_at_peak_estimated` in `crises.json`. Dec 2026 dropped
+  (in-progress). The builder flags the last two complete months of the
+  arestockscheap extension as estimates, following the publisher's
+  convention that the most recent months are estimates while trailing
+  earnings are incomplete. Cross-check: arestockscheap PE vs Shiller P/E,
+  through 2023-06 (n=1,830): mean abs diff 0.0026, max abs diff 0.065,
+  corr 1.0000.
+- **The multpl trailing-P/E table itself was never directly fetched**
+  (one failed fetch, network error, not repeated). Its definition and
+  values rest on the arestockscheap republication and its page text,
+  cross-validated as above and against an independent figure (implied TTM
+  earnings Sep 2026 $295.55 vs $295.52 from Shiller data).
+
+## Real price and CPI
+
+Real price = nominal / NSA CPI × 100. CPI is NSA throughout, to match
+Shiller: Shiller CPI through 2023-08, then BLS CPI-U NSA (CUUR0000SA0)
+via the BLS public API v2. FRED CPIAUCSL is seasonally adjusted, **not**
+NSA — the build does not use it as NSA. Proof: BLS SA Jun 2026 = 332.568
+exactly equals vendored CPIAUCSL Jun 2026 (and May 2026 SA 333.979
+matches too). Shiller CPI vs FRED CPIAUCSL-SA differs by a
+seasonal-scale 0.249 mean abs (n=920, 1947–2023), consistent with a
+seasonal-adjustment gap, confirming Shiller's CPI is NSA.
+
+**Oct 2025 CPI is null — never published** (2025 government shutdown;
+BLS returns "-", and the vendored FRED series is also null for Oct 2025).
+Real price therefore has a 1-month gap in Oct 2025, and CPI YoY is null
+for Oct 2025 and Oct 2026 (each needs the Oct 2025 value). No
+interpolation. UNRATE Oct 2025 is likewise null. **Nov 2026 CPI is not
+yet available** (released Dec 10, 2026), so Nov 2026 has no CPI, no real
+price, and no CAPE. Price and P/E are the only Nov 2026 values.
+
+## Current episode
+
+Latest high to date: October 2026, monthly-average price 7,726.69; CAPE
+40.60 at the peak; trailing P/E 25.4 at the peak (estimated — see above).
+Daily record close: Oct 6, 2026 = 7,818.93. Nov 20, 2026 low = 6,910.39
+(−11.62% from the record close). Latest complete close Dec 8, 2026 =
+7,257.08. Nov 2026 monthly average 7,390.20, a 4.35% drawdown from the
+October monthly average. Labelled "latest high to date", not a confirmed
+peak; the window contains only the data that exists. The daily facts are
+computed from the Yahoo daily closes at each build (record close, low
+since the peak, latest complete close) and stored in the bundle meta.
+
+## GDP panels
+
+### BEA quarterly (12 episodes)
+
+NBER peaks derived from FRED USREC (peak = month before USREC first
+turns 1). 35 episodes found in USREC 1854-12–2026-06 plus the live tail;
+the first is a file-start fragment (the file begins mid-recession in Dec
+1854; the derived "peak 1854-11" is spurious — the real peak was ~Jul
+1853) and is dropped, leaving 34. **Cross-check against NBER's published
+dates (via the published recession list, since nber.org was down):
+zero disagreements**, including all 12 expected post-1947 peaks.
+
+| peak qtr | trough qtr | depth % (real GDP pc) |
+| --- | --- | --- |
+| 1948-Q4 | 1949-Q4 | 3.20 |
+| 1953-Q3 | 1954-Q2 | 3.16 |
+| 1957-Q3 | 1958-Q2 | 4.17 |
+| 1960-Q2 | 1961-Q1 | 1.44 |
+| 1969-Q4 | 1970-Q4 | 1.34 |
+| 1973-Q4 | 1975-Q1 | 4.27 |
+| 1980-Q1 | 1980-Q3 | 2.74 |
+| 1981-Q3 | 1982-Q4 | 3.66 |
+| 1990-Q3 | 1991-Q1 | 2.03 |
+| 2001-Q1 | 2001-Q4 | 0.24 |
+| 2007-Q4 | 2009-Q2 | 5.12 |
+| 2020-Q1 | 2020-Q2 | 7.97 |
+
+2001 per-capita depth is only 0.24% — the 2001 recession barely dented
+real GDP per capita. 2020 depth 7.97% is the COVID quarter. All 12
+episodes regained their peak. **No current GDP episode:** USREC = 0 for
+Jul–Nov 2026.
+
+**Real GDP per capita is computed, not the FRED series:** GDPC1 × 1e9 /
+population, population = MeasuringWorth annual (July 1) linearly
+interpolated to quarters; 2026 quarters extrapolate the 2024→2025 growth
+rate (+0.539%/yr) and are flagged `pop_estimated=1` in `quarterly.csv`
+(2026-Q3 population 343,787,879; gdpc1_pc 2026-Q3 = 71,745.41 in 2017
+dollars). Validation against FRED A939RC1Q052SBEA was not possible (its
+fredgraph CSV 404s). Per capita leads on the page because it is the
+better welfare read: a growing population can lift aggregate GDP while
+the average person's output falls.
+
+**GDPC1 vintage:** vendored (2026-08-03) vs live (2026-12-09) agree
+exactly at all grid points 1950–2020 (diff 0.0%), but differ from 2021-Q1
+onward: 2021-Q1 +0.116%, 2025-Q2 +0.48%, 2026-Q2 +0.566% (vendored
+24,270.599 vs live 24,408.011); max abs pct diff 0.566% over the 22
+overlapping quarters. The package uses vendored ≤2020 and live ≥2021-Q1.
+GDP is revised and vintages move.
+
+### Historical annual (22 episodes)
+
+Separate panel using Maddison GDP per capita (2011 international dollars),
+annual, 1870–2022 (Maddison US gdppc is non-null from 1650, but the panel
+starts with the 1857 recession). It covers all 22 pre-1947 NBER recessions
+— the episodes BEA data alone would miss, including 1929 (depth 32.67%
+per capita, 1929→1933, 11 years to regain), 1937 (6.81%), and the
+19th-century episodes back to the Panic of 1857. Windows: −10/+10 years
+around the peak year, Maddison gdppc plus the MeasuringWorth aggregate
+real-GDP series as a cross-check line (both 100 at peak year).
+
+**Annual-data limitations, recorded in each episode's `note`:**
+
+- Depth is the calendar-year change from peak year to trough year; it
+  understates intra-year depth. In eight episodes the trough-year value
+  is *above* the peak-year value (negative `depth_pct_pc`): seven small
+  ones — 1857 −0.49%, 1865 −2.47%, 1890 −2.20%, 1895 −3.45%, 1899 −0.99%,
+  1910 −3.53%, 1923 −0.50% — plus 1873 at −11.71% despite a 65-month
+  recession — because calendar-year averaging includes the recovery and,
+  for the 1870s, underlying growth. The annual series cannot show the
+  within-period low.
+- **1945 is degenerate:** peak Feb 1945, trough Oct 1945 fall in the same
+  calendar year, so the annual depth is 0.0 by construction and
+  years-to-trough is 0. Kept with this note rather than dropped.
+- Maddison's pre-1929 US estimates rest on benchmark-year estimates with
+  interpolation between benchmarks; MeasuringWorth warns its pre-1909
+  values "should not be used for sophisticated time-series analysis".
+  These are historical estimates, not BEA accounts.
+
+Cross-check: Maddison vs MeasuringWorth per-capita annual growth, overlap
+n=222: mean abs diff 1.44 pp, corr 0.8437. Level ratio Maddison/MW: 1.349
+in 1870, 0.886 in 2022 — the two series are in different units (2011
+international dollars vs 2017 dollars) and rest on different historical
+reconstructions, so levels are not comparable; growth rates agree
+moderately. Maddison is the panel series; MW is the cross-check column in
+`annual_gdp.csv`.
+
+### The 1947 join
+
+Two panels, not a splice. The BEA quarterly panel (chained 2017 dollars,
+1947+) and the Maddison annual panel (2011 international dollars,
+pre-1947) differ in units, method, and frequency; the package keeps them
+separate and the page marks the 1947 break clearly. `annual_gdp.csv`
+carries both series side by side for audit.
+
+## Macro windows
+
+UNRATE (1948+, BLS tail Jul–Nov 2026, verified identical to FRED on the
+18-month overlap — max abs diff 0.0), FEDFUNDS (1954-07+, live tail
+Jul–Nov 2026: 3.63, 3.63, 3.75, 3.88, 3.88), CPI YoY (computed from NSA
+CPI). Nulls where a series had not started or the window runs past the
+data edge; never backfilled. When a live macro fetch fails, the builder
+rebuilds the macro frames from the archived windows (each window is
+indexed by month offset from its peak, so peak + offset recovers the
+absolute month; post-1946 peaks are spaced under 240 months apart, so the
+union covers the macro era continuously).
+
+## Sources and known gaps
+
+- **Price (Shiller)** — Robert Shiller, Yale, `ie_data.xls`,
+  http://www.econ.yale.edu/~shiller/data/ie_data.xls — monthly average
+  S&P composite price, 1871-01 to 2023-08 (file frozen; final month
+  provisional, dropped). D and E end 2023-06. CAPE first non-null 1881-01.
+- **Price / CAPE (multpl)** — https://www.multpl.com/s-p-500-historical-prices/table/by-month
+  and https://www.multpl.com/shiller-pe/table/by-month — 2023-09 to the
+  latest complete month. Rows are monthly averages dated the 1st; the
+  current month's row is a partial-month average and is dropped.
+- **Trailing P/E (arestockscheap)** — https://arestockscheap.com/api/metrics/us-pe-ratio.csv
+  (and `us-cape.csv` as a cross-check) — the multpl-collected Shiller
+  series, 2023-07 to the latest complete month; the last two complete
+  months are the publisher's estimates.
+- **Price (Yahoo)** — Yahoo Finance ^GSPC v8 chart API,
+  https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC — daily
+  closes, averaged to complete months; the latest month the multpl table
+  has not yet published.
+- **CPI / unemployment (BLS)** — BLS public API v2,
+  https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0 and
+  .../LNS14000000 — NSA CPI and unemployment, no key, one decade query
+  per run (the API throttles after bursts).
+- **GDPC1 / FEDFUNDS / UNRATE / USREC (FRED)** — fredgraph CSVs,
+  https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDPC1 (etc.) —
+  live full series; GDPC1 live from 2021-Q1, vendored snapshot through
+  2020 (see the vintage note above).
+- **Population / real GDP (MeasuringWorth)** — Johnston & Williamson,
+  "What Was the U.S. GDP Then?" (2026),
+  https://www.measuringworth.com/datasets/usgdp/export.php — annual,
+  July-1 population and real GDP in millions of 2017 dollars, 1790 to
+  the latest year.
+- **GDP per capita, historical (Maddison)** — Maddison Project Database
+  2023 (Bolt & van Zanden 2024), DOI 10.34894/INZBF2,
+  https://dataverse.nl/api/access/datafile/421302 — sheet "Full data",
+  USA GDP per capita in 2011 international dollars, 1650–2022.
+- **NBER dates** — FRED USREC (which republishes the NBER dates),
+  cross-checked against the published recession list (nber.org was down
+  on the build date): zero disagreements.
+
+Not sourced, deliberately:
+
+- **Balke & Gordon (1989) quarterly real GNP 1869–1938** — checked,
+  unavailable on the build date (NBER site down; the URL returned the
+  maintenance page, not data). No third (GNP) panel.
+- **Historical Statistics of the United States** — checked, rejected:
+  paywalled (subscription). It carries a real per-capita gross product
+  series 1790–2000 and the Balke–Gordon "Standard Series" 1869–1909, but
+  no data tables are freely downloadable.
+- **FRED A939RC1Q052SBEA (real GDP per capita)** — not used: its
+  fredgraph CSV 404s. Per-capita is computed instead (see above).
+- **December 2026** — excluded everywhere (in-progress month).
+
+## Fetch routes untestable from the build VM
+
+The build VM's egress blocks multpl.com (empty replies) and
+fred.stlouisfed.org (TLS handshake completes, then 0 bytes) — both
+verified on the 2026-12-09 build. Those two routes are implemented the
+same way as the repo's existing fetchers (curl `-f -L`, browser
+user-agent, injectable transports, fixture-tested parsers) and are
+retried on every monthly run from CI's network; the archive-first design
+(committed data + keep-last-good) is what makes that safe. The parsers
+for both routes are tested on fixtures in `tests/test_crises.py`; the
+live multpl and FRED routes themselves could not be exercised from this
+environment.
+
+## Cadence
+
+Monthly, on the 5th (`crises.yml`, ~08:00 UTC). The underlying series are
+monthly, quarterly, and annual; a monthly refresh keeps every window
+current without chasing daily noise. The workflow runs the builder, the
+crises tests, the landing refresh, commits data + bundle + landing
+changes, and logs the run as an issue.
