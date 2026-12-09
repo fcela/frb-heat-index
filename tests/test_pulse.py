@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import src.pulse.build_pulse as build_pulse
 from src.pulse.build_pulse import (
     detect_history_rewrites,
     merge_incremental,
@@ -240,6 +241,130 @@ def test_detect_rewrites_ignores_routine_revisions():
     print("ok test_detect_rewrites_ignores_routine_revisions")
 
 
+def _stub_build_env(tmp, seed_csv=True, seed_meta=True):
+    """Point build_pulse at a scratch tree with a one-indicator registry.
+
+    Returns (restore, pulse_dir, site_path). The stub fetcher always
+    raises, so the build exercises the error path only.
+    """
+    pulse_dir = tmp / "pulse"
+    (pulse_dir / "sovereign").mkdir(parents=True)
+    site_path = tmp / "site" / "pulse.json"
+    site_path.parent.mkdir(parents=True)
+    if seed_csv:
+        (pulse_dir / "sovereign" / "bill_share_marketable.csv").write_text(
+            "date,value\n2026-09-30,22.37332086308832\n"
+            "2026-10-31,22.973629968747737\n"
+        )
+    if seed_meta:
+        (pulse_dir / "_meta.json").write_text(json.dumps({
+            "built_at_utc": "2026-12-03T14:15:19+00:00",
+            "indicators": {
+                "sovereign/bill_share_marketable": {
+                    "key": "bill_share_marketable",
+                    "status": "live",
+                    "last_observation": "2026-10-31",
+                    "last_value": 22.973629968747737,
+                    "n_observations": 2,
+                    "first_observation": "2026-09-30",
+                    "fetched_at_utc": "2026-12-03T14:15:19+00:00",
+                }
+            },
+        }))
+    ind = {
+        "title": "Bill share of marketable debt held by the public",
+        "why": "test",
+        "source": "Treasury Fiscal Data, MSPD Table 1",
+        "source_url": "https://fiscaldata.treasury.gov/datasets/monthly-statement-public-debt/",
+        "series_id": "MSPD Table 1",
+        "definition": "Bills / total marketable, held by the public.",
+        "frequency": "Monthly",
+        "status": "live",
+        "note": "",
+        "unit": "percent",
+    }
+    saved = (
+        build_pulse.SEGMENTS, build_pulse.fetch_indicator,
+        build_pulse.PULSE_DIR, build_pulse.SITE_JSON,
+    )
+    build_pulse.SEGMENTS = {
+        "sovereign": {
+            "title": "Sovereign & Fiscal",
+            "subtitle": "test",
+            "indicators": {"bill_share_marketable": ind},
+        }
+    }
+
+    def _boom(ind_key, ind):
+        raise RuntimeError("simulated MSPD fetch failure")
+
+    build_pulse.fetch_indicator = _boom
+    build_pulse.PULSE_DIR = pulse_dir
+    build_pulse.SITE_JSON = site_path
+
+    def restore():
+        (build_pulse.SEGMENTS, build_pulse.fetch_indicator,
+         build_pulse.PULSE_DIR, build_pulse.SITE_JSON) = saved
+
+    return restore, pulse_dir, site_path
+
+
+def test_build_error_keeps_last_good_data():
+    # Dec 7, 2026 defect: the MSPD fetch failed and the build shipped
+    # nulls + an empty series although the stored CSV still held
+    # verified-correct values. Methodology promises failures "keep the
+    # last good data — never silently dropped or spliced".
+    tmp = Path(tempfile.mkdtemp())
+    restore, pulse_dir, site_path = _stub_build_env(tmp)
+    try:
+        meta = build_pulse.build(incremental=False)
+    finally:
+        restore()
+    entry = meta["indicators"]["sovereign/bill_share_marketable"]
+    assert entry["status"] == "error", entry
+    assert "simulated MSPD fetch failure" in entry["error"], entry
+    assert entry["last_observation"] == "2026-10-31", entry
+    assert entry["last_value"] == 22.973629968747737, entry
+    assert entry["n_observations"] == 2, entry
+    assert entry["first_observation"] == "2026-09-30", entry
+    # fetched_at_utc stays the honest time the carried data was fetched.
+    assert entry["fetched_at_utc"] == "2026-12-03T14:15:19+00:00", entry
+    assert meta["n_error"] == 1 and meta["n_live"] == 0, meta
+    site = json.loads(site_path.read_text())
+    served = site["segments"][0]["indicators"][0]
+    assert served["status"] == "error", served
+    assert served["series"] == [
+        {"date": "2026-09-30", "value": 22.37332086308832},
+        {"date": "2026-10-31", "value": 22.973629968747737},
+    ], served
+    # The stored CSV is untouched by the failed fetch.
+    assert (pulse_dir / "sovereign" / "bill_share_marketable.csv").read_text() == (
+        "date,value\n2026-09-30,22.37332086308832\n"
+        "2026-10-31,22.973629968747737\n"
+    )
+    print("ok test_build_error_keeps_last_good_data")
+
+
+def test_build_error_without_stored_data_yields_nulls():
+    # No stored history: there is nothing to carry forward, so the
+    # indicator still ships empty — the pre-existing behaviour.
+    tmp = Path(tempfile.mkdtemp())
+    restore, pulse_dir, site_path = _stub_build_env(
+        tmp, seed_csv=False, seed_meta=False)
+    try:
+        meta = build_pulse.build(incremental=False)
+    finally:
+        restore()
+    entry = meta["indicators"]["sovereign/bill_share_marketable"]
+    assert entry["status"] == "error", entry
+    assert entry["last_observation"] is None, entry
+    assert entry["n_observations"] == 0, entry
+    assert "last_value" not in entry, entry
+    site = json.loads(site_path.read_text())
+    assert site["segments"][0]["indicators"][0]["series"] == [], site
+    print("ok test_build_error_without_stored_data_yields_nulls")
+
+
 def test_merge_incremental_new_wins():
     # The backfill mechanism: a fresh fetch overwrites stored values on
     # collision and appends genuinely new dates.
@@ -263,5 +388,7 @@ if __name__ == "__main__":
     test_app_renders_provenance()
     test_detect_rewrites_flags_large_move()
     test_detect_rewrites_ignores_routine_revisions()
+    test_build_error_keeps_last_good_data()
+    test_build_error_without_stored_data_yields_nulls()
     test_merge_incremental_new_wins()
     print("all pulse tests pass")

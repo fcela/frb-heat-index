@@ -297,10 +297,72 @@ def validate_frame(df: pl.DataFrame, ind_key: str) -> None:
         raise RuntimeError(f"{ind_key}: {bad.height} non-finite values")
 
 
+def _load_prev_meta() -> dict:
+    """Per-indicator entries of the previous build's _meta.json, or {}.
+
+    Used only to carry the honest fetched_at_utc of last good data when
+    a fetch fails; a missing or unreadable previous meta means the
+    carried-forward entry simply omits fetched_at_utc.
+    """
+    try:
+        prev = json.loads((PULSE_DIR / "_meta.json").read_text())
+        return prev.get("indicators", {})
+    except Exception:
+        return {}
+
+
+def frame_entry(df: pl.DataFrame, fetched_at: str | None) -> tuple[dict, list]:
+    """Meta fields + site records for a frame (fresh or carried-forward).
+
+    ``fetched_at`` is when the frame's data was fetched: the build time
+    for a fresh fetch, the previous build's fetched_at_utc for
+    carried-forward data, None when unknown (the key is then omitted
+    rather than fabricated).
+    """
+    group_cols = [c for c in df.columns if c not in ("date", "value")]
+    last_date = str(df["date"].max())
+    first_date = str(df["date"].min())
+    updates: dict = {}
+    if group_cols:
+        gcol = group_cols[0]
+        labels = sorted(df[gcol].unique().to_list())
+        last_rows = df.filter(pl.col("date") == df["date"].max())
+        updates.update({
+            "group_by": gcol,
+            "subseries": labels,
+            "last_observation": last_date,
+            "last_value": {
+                r[gcol]: r["value"] for r in
+                last_rows.select(gcol, "value").iter_rows(named=True)
+            },
+            "n_observations": df.height,
+            "first_observation": first_date,
+        })
+        records = sanitize_records([
+            {"date": str(r["date"]), gcol: r[gcol], "value": r["value"]}
+            for r in df.iter_rows(named=True)
+        ])
+    else:
+        last = df.tail(1).row(0)
+        updates.update({
+            "last_observation": str(last[0]),
+            "last_value": last[1],
+            "n_observations": df.height,
+            "first_observation": str(df.head(1).row(0)[0]),
+        })
+        records = sanitize_records(
+            [{"date": str(d), "value": v} for d, v in df.iter_rows()]
+        )
+    if fetched_at is not None:
+        updates["fetched_at_utc"] = fetched_at
+    return updates, records
+
+
 def build(incremental: bool = False) -> dict:
     meta_indicators = {}
     site_segments = []
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    prev_meta = _load_prev_meta()
 
     for seg_key, seg in SEGMENTS.items():
         site_inds = []
@@ -338,43 +400,8 @@ def build(incremental: bool = False) -> dict:
                     df = merge_incremental(old, df)
                     validate_frame(df, ind_key)
                 write_indicator_csv(seg_key, ind_key, df)
-
-                group_cols = [c for c in df.columns if c not in ("date", "value")]
-                last_date = str(df["date"].max())
-                first_date = str(df["date"].min())
-                if group_cols:
-                    gcol = group_cols[0]
-                    labels = sorted(df[gcol].unique().to_list())
-                    last_rows = df.filter(pl.col("date") == df["date"].max())
-                    last_value = {
-                        r[gcol]: r["value"] for r in
-                        last_rows.select(gcol, "value").iter_rows(named=True)
-                    }
-                    entry.update({
-                        "group_by": gcol,
-                        "subseries": labels,
-                        "last_observation": last_date,
-                        "last_value": last_value,
-                        "n_observations": df.height,
-                        "first_observation": first_date,
-                        "fetched_at_utc": now,
-                    })
-                    records = sanitize_records([
-                        {"date": str(r["date"]), gcol: r[gcol], "value": r["value"]}
-                        for r in df.iter_rows(named=True)
-                    ])
-                else:
-                    last = df.tail(1).row(0)
-                    entry.update({
-                        "last_observation": str(last[0]),
-                        "last_value": last[1],
-                        "n_observations": df.height,
-                        "first_observation": str(df.head(1).row(0)[0]),
-                        "fetched_at_utc": now,
-                    })
-                    records = sanitize_records(
-                        [{"date": str(d), "value": v} for d, v in df.iter_rows()]
-                    )
+                updates, records = frame_entry(df, fetched_at=now)
+                entry.update(updates)
                 # Strict check on the actual payload.
                 strict_json(records)
                 site_inds.append({**entry, "series": records})
@@ -382,10 +409,38 @@ def build(incremental: bool = False) -> dict:
                 entry.update({
                     "status": "error",
                     "error": str(e)[:200],
-                    "last_observation": None,
-                    "n_observations": 0,
                 })
-                site_inds.append({**entry, "series": []})
+                # Methodology: a failed fetch marks the indicator error
+                # and keeps the last good data — never silently dropped.
+                # The stored CSV is untouched by a failed fetch, so serve
+                # it with its honest fetched_at_utc from the previous
+                # meta; only an indicator with no stored history at all
+                # ships empty. (Dec 7, 2026: the MSPD fetch failed and
+                # both sovereign indicators shipped nulls although their
+                # CSVs still held verified-correct values.)
+                try:
+                    old = load_existing(seg_key, ind_key)
+                except Exception:
+                    old = None
+                carried = False
+                if old is not None and old.height > 0:
+                    try:
+                        validate_frame(old, ind_key)
+                        prev = prev_meta.get(f"{seg_key}/{ind_key}", {})
+                        updates, records = frame_entry(
+                            old, fetched_at=prev.get("fetched_at_utc"))
+                        entry.update(updates)
+                        strict_json(records)
+                        site_inds.append({**entry, "series": records})
+                        carried = True
+                    except Exception:
+                        pass
+                if not carried:
+                    entry.update({
+                        "last_observation": None,
+                        "n_observations": 0,
+                    })
+                    site_inds.append({**entry, "series": []})
             meta_indicators[f"{seg_key}/{ind_key}"] = entry
 
         site_segments.append({
