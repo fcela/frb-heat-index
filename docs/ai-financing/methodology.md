@@ -74,11 +74,22 @@ Primary sources only: SEC filings.
   comparable with on-balance-sheet debt." Ratios that place them
   beside operating cash flow or on-balance-sheet totals are scale
   comparisons and are labelled as such.
-- **Subsequent events are shown and excluded from totals.** Nvidia's
-  August 2026 SB Energy guarantees (cap $105bn, signed after its
-  July report date) and Anthropic's aggregate committed spend
-  including post-September agreements ($900.9bn) would double-count
-  or mix vintages if added to period-end categories.
+- **Subsequent events are shown and excluded from totals.** Anthropic's
+  aggregate committed spend including post-September agreements
+  ($900.9bn) would mix vintages if added to period-end categories.
+  Nvidia's SB Energy guarantees (cap $105bn) were carried as a
+  subsequent event in the July 2026 vintage and moved into the
+  period-end guarantee total when the October 2026 10-Q disclosed
+  them as signed in the quarter.
+- **Nvidia's neocloud cloud service agreements ($32bn) are excluded
+  from purchase / take-or-pay.** They sit in the filing's separate
+  "Additional Commitments" section, not its future-commitments
+  table, and take effect only if the neoclouds secure financing and
+  the capacity is deployed, made operational and accepted — the
+  substantial majority has not yet taken effect, and the neoclouds
+  may unilaterally stop providing the capacity and sell it to third
+  parties. The amount is carried as a separate record so the
+  exclusion is visible rather than silent.
 - **Missing means not disclosed separably, not zero.** Broadcom
   discloses no not-yet-commenced lease total; several firms disclose
   no guarantee cap. Aggregates state which firms are covered per
