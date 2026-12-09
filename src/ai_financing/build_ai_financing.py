@@ -242,17 +242,19 @@ def build(facts_by_firm: dict[str, dict], generated_at: str) -> dict:
             "anthropic_note": ("Anthropic had no public filing at "
                                "2026Q2; its S-1 (filed 2026-10-26) and "
                                "final prospectus disclose purchase "
-                               "commitments of $313.8bn as of "
-                               "2026-09-30 and aggregate committed "
-                               "spend of approximately $900.9bn "
+                               "commitments of $313.8bn and leases not "
+                               "yet commenced of approximately $451.2bn, "
+                               "both as of 2026-09-30, and aggregate "
+                               "committed spend of approximately $900.9bn "
                                "including subsequent agreements. "
                                "Adding the subsequent-events aggregate "
                                "to the fed7 rebuild exceeds $4 "
                                "trillion; adding only the as-of "
-                               "purchase table does not. The ECB's "
-                               "extraction rules are not published at "
-                               "firm level, so this is a consistency "
-                               "check, not a replication."),
+                               "purchase commitments and leases not yet "
+                               "commenced ($3,972.1bn in total) does not. "
+                               "The ECB's extraction rules are not "
+                               "published at firm level, so this is a "
+                               "consistency check, not a replication."),
         },
     ]
 

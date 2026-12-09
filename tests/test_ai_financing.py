@@ -86,6 +86,9 @@ def test_subsequent_events_never_enter_totals():
     # Nvidia's $105bn SB Energy guarantees and Anthropic's $900.9bn
     # aggregate committed spend are subsequent-event records; the
     # headline totals must exclude them (double-counting guard).
+    # The bound allows the $4,570.9bn total after the Anthropic
+    # leases record (issue #185) while still catching an accidental
+    # $900.9bn aggregate or $105bn subsequent guarantee slipping in.
     latest = commitment_totals("latest", ECB8)
     manual = sum(r["value_usd"] for r in COMMITMENTS
                  if r["vintage"] == "latest" and r["firm"] in ECB8
@@ -93,7 +96,69 @@ def test_subsequent_events_never_enter_totals():
                                        "purchase_take_or_pay",
                                        "guarantees_max"))
     assert latest["off_balance_sheet_total_usd"] == manual
-    assert latest["off_balance_sheet_total_usd"] < 4_500 * BN
+    assert latest["off_balance_sheet_total_usd"] < 4_600 * BN
+    excluded = {r["category"] for r in COMMITMENTS
+                if r["vintage"] == "latest"
+                and r["category"] not in ("leases_not_yet_commenced",
+                                          "purchase_take_or_pay",
+                                          "guarantees_max")}
+    assert "aggregate_committed_spend" in excluded
+    assert "guarantees_subsequent" in excluded
+
+
+def test_anthropic_leases_not_yet_commenced_record():
+    """Issue #185: Anthropic's final prospectus (424B4, filed
+    2026-11-19) discloses leases not yet commenced of approximately
+    $451.2bn as of 2026-09-30; the stack must carry it in the latest
+    vintage. No 2026Q2 record: Anthropic had no public filing then."""
+    recs = [r for r in COMMITMENTS
+            if r["firm"] == "anthropic"
+            and r["category"] == "leases_not_yet_commenced"]
+    assert len(recs) == 1
+    rec = recs[0]
+    assert rec["vintage"] == "latest"
+    assert abs(rec["value_usd"] / BN - 451.2) < 0.01
+    assert rec["report_date"] == "2026-09-30"
+    assert rec["form"] == "424B4"
+    assert rec["filed"] == "2026-11-19"
+    assert rec["accn"] == "0001628280-26-074944"
+    # Conditionality is in the definition, not silently dropped.
+    assert "termination rights" in rec["definition"]
+    assert "financing, facilities, or regulatory approvals" in rec["definition"]
+    assert "2026-2028" in rec["definition"]
+
+
+def test_latest_ecb8_totals_include_anthropic_leases():
+    """Issue #185: adding the $451.2bn Anthropic leases record moves
+    the ECB-eight leases total $1,328.8bn -> $1,780.0bn and the
+    off-balance-sheet total $4,119.7bn -> $4,570.9bn."""
+    latest = commitment_totals("latest", ECB8)
+    assert "anthropic" in latest["firms_covered"]["leases_not_yet_commenced"]
+    assert abs(latest["leases_not_yet_commenced"] / BN - 1779.952) < 0.05
+    assert abs(latest["off_balance_sheet_total_usd"] / BN - 4570.892) < 0.05
+    # The Fed-seven total is untouched: Anthropic is ECB-eight only.
+    fed7 = commitment_totals("latest", FED7)
+    assert abs(fed7["leases_not_yet_commenced"] / BN - 1328.752) < 0.05
+    # The 2026Q2 vintage is unaffected (no Anthropic filing then).
+    assert not [r for r in COMMITMENTS if r["firm"] == "anthropic"
+                and r["vintage"] == "2026q2"
+                and r["category"] == "leases_not_yet_commenced"]
+
+
+def test_site_bundle_carries_anthropic_leases_record():
+    """The committed bundle must reflect the curated records: the
+    Anthropic stack row carries the leases record and the ECB-eight
+    aggregates match a recomputation from commitments.py."""
+    bundle = json.loads((REPO / "docs" / "data" / "ai_financing.json").read_text())
+    latest = commitment_totals("latest", ECB8)
+    agg = bundle["aggregates"]["latest_ecb8"]
+    assert agg["leases_not_yet_commenced"] == latest["leases_not_yet_commenced"]
+    assert agg["off_balance_sheet_total_usd"] == latest["off_balance_sheet_total_usd"]
+    anth = [r for r in bundle["latest_stack"] if r["firm"] == "anthropic"][0]
+    assert abs(anth["off_balance_sheet_usd"] / BN - 765.019) < 0.05
+    cats = {r["category"] for r in anth["commitments"]}
+    assert "leases_not_yet_commenced" in cats
+    assert "aggregate_committed_spend" in cats  # shown, excluded from totals
 
 
 def test_site_bundle_provenance_and_no_nan():

@@ -117,10 +117,10 @@
    "capex_ttm_usd": 699619000000.0
   },
   "latest_ecb8": {
-   "leases_not_yet_commenced": 1328752000000.0,
+   "leases_not_yet_commenced": 1779952000000.0,
    "purchase_take_or_pay": 2652735000000.0,
    "guarantees_max": 138205000000.0,
-   "off_balance_sheet_total_usd": 4119692000000.0,
+   "off_balance_sheet_total_usd": 4570892000000.0,
    "firms_covered": {
     "leases_not_yet_commenced": [
      "alphabet",
@@ -128,7 +128,8 @@
      "meta",
      "microsoft",
      "nvidia",
-     "oracle"
+     "oracle",
+     "anthropic"
     ],
     "purchase_take_or_pay": [
      "alphabet",
@@ -218,7 +219,7 @@
    "url": "https://www.ecb.europa.eu/press/financial-stability-publications/fsr/focus/2026/html/ecb.fsrbox202611_03~4fd1449eaa.en.html",
    "claim": "Eight firms (fed7 plus Anthropic): total off-balance-sheet commitments more than $4 trillion as of 2026Q2, well in excess of on-balance-sheet liabilities.",
    "rebuild_fed7_off_balance_sheet_usd": 3207124000000.0,
-   "anthropic_note": "Anthropic had no public filing at 2026Q2; its S-1 (filed 2026-10-26) and final prospectus disclose purchase commitments of $313.8bn as of 2026-09-30 and aggregate committed spend of approximately $900.9bn including subsequent agreements. Adding the subsequent-events aggregate to the fed7 rebuild exceeds $4 trillion; adding only the as-of purchase table does not. The ECB's extraction rules are not published at firm level, so this is a consistency check, not a replication."
+   "anthropic_note": "Anthropic had no public filing at 2026Q2; its S-1 (filed 2026-10-26) and final prospectus disclose purchase commitments of $313.8bn and leases not yet commenced of approximately $451.2bn, both as of 2026-09-30, and aggregate committed spend of approximately $900.9bn including subsequent agreements. Adding the subsequent-events aggregate to the fed7 rebuild exceeds $4 trillion; adding only the as-of purchase commitments and leases not yet commenced ($3,972.1bn in total) does not. The ECB's extraction rules are not published at firm level, so this is a consistency check, not a replication."
   }
  ],
  "latest_stack_as_of": {

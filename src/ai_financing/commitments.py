@@ -162,6 +162,9 @@ _RECORDS = [
      "AI XPV backstop maximum exposure $29bn as disclosed in this filing."),
 
     # ---- Anthropic (ecb8 only; prospectus, no XBRL history) ----
+    ("anthropic", "latest", "leases_not_yet_commenced", 451.2 * BN,
+     "2026-09-30", "424B4", "2026-11-19", "0001628280-26-074944",
+     "Leases not yet commenced, primarily compute and infrastructure capacity; total estimated future undiscounted lease obligations approximately $451.2bn as of 2026-09-30 ($50.2bn as of 2025-12-31); some subject to exercisable termination rights or contingent conditions prior to commencement, such as the counterparty's ability to secure financing, facilities, or regulatory approvals — if those conditions are not met, the arrangement may be terminated; expected to commence 2026-2028, terms less than one year to 20 years; the company may elect to satisfy a portion of its obligations by issuing convertible promissory notes."),
     ("anthropic", "latest", "purchase_take_or_pay", 313.819 * BN,
      "2026-09-30", "424B4", "2026-11-19", "0001628280-26-074944",
      "Purchase commitments total in the contractual-obligations table as of 2026-09-30; expected future fixed or minimum guaranteed commitments under compute/infrastructure agreements approximately $313.8bn, terms 1-20 years. Commenced operating/finance lease payments in the same table ($4.224bn / $1.950bn undiscounted) are on-balance-sheet leases, not counted here."),
