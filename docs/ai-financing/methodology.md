@@ -112,6 +112,16 @@ published, so this is a consistency check, not a replication.
 - Guarantee caps are maximums under specified default or shortfall
   conditions. Expected payments are not disclosed and are not
   estimated here.
+- Anthropic's leases-not-yet-commenced figure ($451.2bn as of
+  2026-09-30) is carried with its conditionality in its definition:
+  some leases are subject to exercisable termination rights or to
+  conditions before commencement, such as the counterparty securing
+  financing, facilities, or regulatory approvals. The prospectus
+  does not split the total into unconditional vs conditional, so the
+  figure is carried as disclosed, as with the other firms'
+  conditional leases figures (Microsoft: some subject to contractual
+  conditions; Nvidia: start dates subject to construction
+  completion).
 - The latest stack mixes report dates (fiscal calendars differ;
   Microsoft's purchase-commitment table is updated only in its 10-K).
   Every row carries its own as-of date.
