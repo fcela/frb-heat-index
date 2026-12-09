@@ -10,9 +10,11 @@ direct USD), matching dealer-quote sign convention.
 
 Inputs (all public):
 - F: CME Euro FX futures, quarterly contracts via Yahoo Finance
-  ("{MON}{YY}.CME", e.g. 6EZ26.CME). Front contract, rolled 14 days before
-  expiry. Do NOT use Yahoo's 6E=F continuous series: it is back-adjusted and
-  sits 25-40 pips below the front contract, unusable for levels.
+  ("{MON}{YY}.CME", e.g. 6EZ26.CME). Front contract, rolled to the next
+  contract 14 days before expiry — or earlier, when its remaining tenor
+  falls below the 0.15-year floor (see "Tenor floor" below). Do NOT use
+  Yahoo's 6E=F continuous series: it is back-adjusted and sits 25-40
+  pips below the front contract, unusable for levels.
 - S: FRED DEXUSEU (USD per EUR, daily).
 - r_eur: FRED IR3TIB01EZM156N, 3-month Euribor (monthly; forward-filled to
   daily). NOTE: this FRED series is stale (last obs 2026-01-01, ~2.03%,
@@ -33,10 +35,19 @@ construction can support:
   pairing a frozen spot with a moving futures close manufactures basis
   moves that never happened (November 2026: daily prints of +669 to
   +1683 bp against a spot frozen at its 2026-11-06 value).
-- Tenor floor: prints with tau below 0.15 (about 54 days) are excluded.
-  At tau around 0.1 the annualization multiplies spot/futures
-  discrepancies roughly tenfold. A month whose front contract sits
-  inside the floor is no-data, not a funding-stress signal.
+- Tenor floor: when the front contract's remaining tenor falls below
+  0.15 (about 54 days), the series rolls to the next contract for those
+  days instead of printing the short-tenor contract. At tau around 0.1
+  the annualization multiplies spot/futures discrepancies roughly
+  tenfold, so short-tenor prints are never used. A month is no-data
+  only when no later contract is available (or the spot guard bites).
+  Roll rule changed December 2026: the previous rule dropped
+  short-tenor days outright, which left 2025-08, 2025-11 and 2026-02
+  with no print and skipped November 2026 entirely (front contract
+  6EZ26, expiry 2026-12-16, inside the floor from Oct 26 while the
+  roll to 6EH27 only happened Dec 2). Under the new rule those months
+  print from the next contract, and the historical series was
+  recomputed under it.
 
 Caveats:
 - Short history: Yahoo delists expired contracts (6EM25/6EM26/6EU26 already
@@ -78,8 +89,13 @@ CONTRACTS = {
 ROLL_DAYS_BEFORE_EXPIRY = 14
 START = datetime.date(2025, 4, 1)
 # Daily prints are kept only at tau >= TAU_MIN and with a spot observation
-# at most MAX_SPOT_AGE_BUSINESS_DAYS old (see module docstring).
+# at most MAX_SPOT_AGE_BUSINESS_DAYS old (see module docstring). The
+# front-contract roll uses the same floor in day terms: TAU_MIN_DAYS is
+# TAU_MIN * 360, so a contract with exactly TAU_MIN_DAYS left to expiry
+# (tau exactly 0.15) is still the front contract, matching the tau >=
+# TAU_MIN filter in fetch_xccy_basis.
 TAU_MIN = 0.15
+TAU_MIN_DAYS = int(round(TAU_MIN * 360))  # 54
 MAX_SPOT_AGE_BUSINESS_DAYS = 1
 
 
@@ -155,6 +171,33 @@ def _fred_daily(fred_id: str, timeout: int = 60) -> pl.DataFrame:
     return df
 
 
+def _select_front_contract(fut: pl.DataFrame) -> pl.DataFrame:
+    """Daily front-contract futures price with expiry, from START.
+
+    For each day the front contract is the earliest-expiry contract
+    that is neither within ROLL_DAYS_BEFORE_EXPIRY of expiry nor inside
+    the tenor floor (fewer than TAU_MIN_DAYS left, i.e. tau < TAU_MIN):
+    when the front contract breaches the floor, the series rolls to the
+    next contract for those days instead of dropping them. A day with
+    no contract satisfying both conditions has no front contract.
+    """
+    days = fut.filter(pl.col("date") >= START)["date"].unique().sort()
+    rows = []
+    for d in days:
+        cand = fut.filter(
+            (pl.col("date") == d)
+            & (pl.col("expiry") > d + datetime.timedelta(days=ROLL_DAYS_BEFORE_EXPIRY))
+            & (pl.col("expiry") >= d + datetime.timedelta(days=TAU_MIN_DAYS))
+        )
+        if cand.height == 0:
+            continue
+        r = cand.sort("expiry").head(1)
+        rows.append({"date": d, "F": r["F"][0], "expiry": r["expiry"][0]})
+    if not rows:
+        raise RuntimeError("xccy: no front-contract days")
+    return pl.DataFrame(rows).sort("date")
+
+
 def _front_contract_series() -> pl.DataFrame:
     """Daily front-contract futures price with expiry, from START."""
     frames = []
@@ -168,21 +211,7 @@ def _front_contract_series() -> pl.DataFrame:
         )
     if not frames:
         raise RuntimeError("xccy: no futures contracts available")
-    fut = pl.concat(frames)
-    days = fut.filter(pl.col("date") >= START)["date"].unique().sort()
-    rows = []
-    for d in days:
-        cand = fut.filter(
-            (pl.col("date") == d)
-            & (pl.col("expiry") > d + datetime.timedelta(days=ROLL_DAYS_BEFORE_EXPIRY))
-        )
-        if cand.height == 0:
-            continue
-        r = cand.sort("expiry").head(1)
-        rows.append({"date": d, "F": r["F"][0], "expiry": r["expiry"][0]})
-    if not rows:
-        raise RuntimeError("xccy: no front-contract days")
-    return pl.DataFrame(rows).sort("date")
+    return _select_front_contract(pl.concat(frames))
 
 
 def fetch_xccy_basis() -> pl.DataFrame:
@@ -212,6 +241,9 @@ def fetch_xccy_basis() -> pl.DataFrame:
             return_dtype=pl.Int64,
         ).alias("spot_age_bd"),
     )
+    # The tau filter is a safety net now: the front-contract roll in
+    # _select_front_contract normally keeps tau above the floor, and
+    # this only bites on days where no later contract is available.
     df = df.filter(
         pl.col("S").is_not_null()
         & pl.col("re").is_not_null()
