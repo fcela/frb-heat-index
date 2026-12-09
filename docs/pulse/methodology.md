@@ -205,7 +205,16 @@ from its own archived closes.
 - **Treasury basis proxy** — FRED DGS10 vs Yahoo ZN=F implied yield.
 - **EUR/USD xccy basis** — Du, Tepper & Verdelhan covered-interest-parity
   construction ("Deviations from Covered Interest Rate Parity", J. Finance
-  2018) from CME Euro FX futures + FRED inputs.
+  2018) from CME Euro FX futures + FRED inputs. Roll rule: the front
+  contract rolls to the next contract when its remaining tenor falls
+  below 0.15 years (about 54 days), instead of dropping those days; a
+  month is no-data only when no later contract is available or the spot
+  guard leaves fewer than three qualifying days. (December 2026: the
+  roll rule replaced the drop rule, which had left 2025-08, 2025-11 and
+  2026-02 blank and skipped November 2026. The historical series was
+  recomputed under the new rule: 2025-08, 2025-11, 2026-02, 2026-11 and
+  2026-12 gain prints; six earlier months move by 1.7–7.9 bp as dropped
+  days join the median; no daily print changes value.)
 
 ## Segment: Sovereign & Fiscal
 
