@@ -616,7 +616,7 @@ GROUPS = {
                 "source": "State Street SPY holdings file (constituent "
                           "list) and Yahoo Finance chart API closes "
                           "per constituent — ssga.com",
-                "source_url": "https://www.ssga.com/us/en/individual/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
+                "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
                 "series_id": "Share of current SPY constituents with "
                              "R252 above R252(SPY)",
                 "definition": "Percent of current S&P 500 "
@@ -649,7 +649,7 @@ GROUPS = {
                 "source": "State Street SPY holdings file (constituent "
                           "list) and Yahoo Finance chart API closes "
                           "per constituent — ssga.com",
-                "source_url": "https://www.ssga.com/us/en/individual/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
+                "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
                 "series_id": "Share of current SPY constituents with "
                              "R756 above R756(SPY)",
                 "definition": "Percent of current S&P 500 "
@@ -682,7 +682,7 @@ GROUPS = {
                 "source": "State Street SPY holdings file (constituent "
                           "list) and Yahoo Finance chart API closes "
                           "per constituent — ssga.com",
-                "source_url": "https://www.ssga.com/us/en/individual/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
+                "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
                 "series_id": "Share of current SPY constituents at "
                              "least 20% below highest fetched close",
                 "definition": "Percent of current S&P 500 "
@@ -715,7 +715,7 @@ GROUPS = {
                        "series from the first build that observes "
                        "it; no earlier history is backfilled.",
                 "source": "State Street SPY holdings file — ssga.com",
-                "source_url": "https://www.ssga.com/us/en/individual/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
+                "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx",
                 "series_id": "Sum of ten largest SPY holding weights",
                 "definition": "Sum of the ten largest holding "
                               "weights (percent of fund) in the State "

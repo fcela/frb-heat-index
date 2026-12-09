@@ -327,6 +327,82 @@ def test_spy_holdings_parser():
     print("ok holdings parser: roster, cash/contra exclusion, top-10")
 
 
+# The Dec 7, 2026 weekly build failed all four holdings-dependent
+# gauges with "File is not a zip file": the State Street holdings URL
+# had moved, the old URL 301-redirected, and the fetcher returned the
+# redirect HTML body as if it were the workbook.
+_REDIRECT_HTML = (
+    b"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" "
+    b"\"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head>\n"
+    b"<title>301 Moved Permanently</title>\n</head><body>\n"
+    b"<h1>Moved Permanently</h1>\n")
+
+
+def test_spy_holdings_rejects_non_workbook():
+    for bad in (_REDIRECT_HTML, b"", b"<html>not a workbook</html>"):
+        try:
+            concentration.parse_spy_holdings(bad)
+        except ValueError as e:
+            assert "not an xlsx workbook" in str(e), str(e)
+        else:
+            raise AssertionError(
+                f"parse_spy_holdings accepted non-workbook bytes: {bad[:40]!r}")
+    print("ok holdings parser: HTML/empty download rejected with a plain error")
+
+
+def test_holdings_url_is_current():
+    # The pre-Dec-2026 /us/en/individual/ path 301-redirects to the
+    # canonical library-content path; the configured URL must be the
+    # redirect target, not the moved path.
+    assert concentration.HOLDINGS_URL == (
+        "https://www.ssga.com/library-content/products/"
+        "fund-data/etfs/us/holdings-daily-us-en-spy.xlsx"), \
+        concentration.HOLDINGS_URL
+    assert "/us/en/individual/" not in concentration.HOLDINGS_URL
+    print("ok holdings URL: canonical State Street library-content path")
+
+
+def test_curl_follows_redirects_and_fails_on_http_error():
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/old":
+                self.send_response(301)
+                self.send_header("Location", "/new")
+                self.end_headers()
+            elif self.path == "/new":
+                body = b"PK\x03\x04redirected"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        assert yahoo._curl(f"{base}/old") == b"PK\x03\x04redirected"
+        try:
+            yahoo._curl(f"{base}/missing")
+        except RuntimeError as e:
+            assert "curl rc=" in str(e), str(e)
+        else:
+            raise AssertionError("_curl accepted an HTTP 404 body")
+    finally:
+        server.shutdown()
+        server.server_close()
+    print("ok curl: follows redirects, fails on HTTP error status")
+
+
 # ----------------------------------------------------------------------
 # fetch filter
 # ----------------------------------------------------------------------
@@ -437,6 +513,9 @@ if __name__ == "__main__":
     test_ratio_and_spreads()
     test_breadth_shares()
     test_spy_holdings_parser()
+    test_spy_holdings_rejects_non_workbook()
+    test_holdings_url_is_current()
+    test_curl_follows_redirects_and_fails_on_http_error()
     test_yahoo_drops_unfinished_sessions()
     test_site_bundle_shape()
     test_meta_matches_registry()
