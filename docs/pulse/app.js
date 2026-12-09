@@ -149,17 +149,28 @@ function staleBadge(st) {
 }
 
 /* Series whose upstream publisher has halted the source feed: the
-   chart is a frozen print, not a current reading. The freeze date is
-   the bundle's own last_observation; the halt is a fact about the
-   publisher that the bundle does not carry, so it is stated here and
-   rendered only while the series is in fact stale. */
+   chart is a frozen print, not a current reading. The freeze date and
+   value are the bundle's own last_observation / last_value; the halt
+   itself is a fact about the publisher that the bundle does not carry,
+   so it is stated here and rendered only while the series is in fact
+   stale. A halted series resumes automatically: the next weekly build
+   picks up new prints, the series stops being stale, and the note
+   clears with no code change. No leg has been substituted — switching
+   legs would change the definitions, so a frozen series stays frozen
+   until its own source prints again. */
 const KNOWN_HALTS = {
-  fra_ois: "Publisher halt: FRED discontinued the underlying DCPF1M commercial-paper series, so this series is frozen at its last print and does not read current funding conditions.",
+  fra_ois: "Source halt: the Federal Reserve has stopped publishing the 1-month financial commercial-paper rate (FRED DCPF1M), so this series is frozen at its last print and carries no current funding signal.",
+  cp_ois: "Source halt: the Federal Reserve has stopped publishing the 3-month nonfinancial commercial-paper rate (FRED DCPN3M), so this series is frozen at its last print and carries no current funding signal.",
 };
 
 function haltNoteHTML(ind, st) {
   if (!st || !st.stale || !KNOWN_HALTS[ind.key]) return "";
-  return `<p class="pulse-note">${esc(KNOWN_HALTS[ind.key])}</p>`;
+  const last = ind.last_observation ? String(ind.last_observation).slice(0, 10) : null;
+  const val = typeof ind.last_value === "number" ? fmt(ind.last_value) : null;
+  const frozen = last && val
+    ? ` Frozen at its last print: ${esc(last)} — ${val}${ind.unit ? " " + esc(ind.unit) : ""}.`
+    : "";
+  return `<p class="pulse-note pulse-halt">${esc(KNOWN_HALTS[ind.key])}${frozen} The series resumes automatically if prints return.</p>`;
 }
 
 /* Source text as a working link (provenance standard: institution +

@@ -117,7 +117,12 @@ from its own archived closes.
 - **CP–OIS / FRA–OIS proxies** — FRED `DCPN3M`/`DGS3MO` and forward
   constructions; CP spreads as funding-stress leads: the commercial-paper
   literature (e.g. Covitz, Downing & Luckett, "A Floating-Rate Index and
-  the CP Panic of 2008", Fed FEDS 2013).
+  the CP Panic of 2008", Fed FEDS 2013). Both underlying CP legs stopped
+  publishing in November 2026 — DCPF1M last printed Nov 18, DCPN3M last
+  printed Nov 24 — so both proxies are frozen at those prints; while
+  frozen, each card carries an explicit halt label stating the last
+  print, and both series resume automatically if prints return. No leg
+  has been substituted.
 - **Margin debt** — FINRA Margin Statistics (Rule 4521)
   (`finra.org/rules-guidance/key-topics/margin-accounts`), monthly.
 - **Dealer CDS proxy** — FRED `BAMLC0A3CA` (ICE BofA single-A); no free

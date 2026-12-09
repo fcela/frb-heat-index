@@ -67,7 +67,7 @@ await import(join(TMP, "app-test.mjs") + "?x=" + Date.now());
 await new Promise(r => setTimeout(r, 50));  // let the async boot() land
 
 const results = { cards: 0, figures: 0, sections: 0, provenanceCards: 0,
-                  tapeItems: 0, tocAnchors: 0, errors: [] };
+                  tapeItems: 0, tocAnchors: 0, haltNotes: {}, errors: [] };
 
 const root = byId["pulse"];
 results.sections = root._children.length;
@@ -123,6 +123,12 @@ flat.forEach((ind, i) => {
   } else if (figs.length) {
     results.errors.push(`${tag}: figure rendered without data`);
   }
+
+  // Halt label: a series whose publisher stopped printing must carry
+  // the halt note (class pulse-halt) while it is in fact stale, and no
+  // other card may carry one.
+  const haltMatch = html.match(/class="pulse-note pulse-halt">([^<]*)</);
+  if (haltMatch) results.haltNotes[tag] = haltMatch[1];
 });
 
 results.tapeItems = (byId["tape"]._html.match(/tape-item/g) || []).length;

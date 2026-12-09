@@ -5,10 +5,12 @@ Run: python3 tests/test_pulse.py (no pytest needed).
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -213,6 +215,56 @@ def test_app_renders_provenance(tmp_path=None):
     print("ok test_app_renders_provenance")
 
 
+def test_halted_cp_series_labelled():
+    """Issues #170/#177: the two halted CP legs carry an explicit halt
+    label on their Early Warning cards while stale — the source stopped
+    publishing, the last print date, and the last value — and no other
+    card carries one.
+
+    The expectation is computed from the committed bundle with the same
+    staleness rule app.js applies (daily cadence: stale past 1.5 periods
+    + 10 days), so the test stays green if prints resume: a resumed
+    series is no longer stale and its note clears automatically.
+    """
+    node = shutil.which("node")
+    if node is None:
+        print("skip test_halted_cp_series_labelled: node not installed")
+        return
+    app_js = (REPO / "docs" / "pulse" / "app.js").read_text()
+    m = re.search(r"const KNOWN_HALTS = \{(.*?)\};", app_js, re.S)
+    assert m, "KNOWN_HALTS map missing from docs/pulse/app.js"
+    halted = set(re.findall(r"^\s*(\w+):", m.group(1), re.M))
+    assert halted == {"fra_ois", "cp_ois"}, halted
+    assert m.group(1).count("stopped publishing") == 2, m.group(1)
+    tmp = Path(tempfile.mkdtemp())
+    r = subprocess.run(
+        [node, str(FIXTURES / "render-harness.mjs"), str(REPO), str(tmp)],
+        capture_output=True, text=True, timeout=120,
+    )
+    assert r.returncode == 0, f"render harness failed:\n{r.stdout}\n{r.stderr}"
+    res = json.loads(r.stdout)
+    assert res["errors"] == [], res["errors"]
+    site = json.loads((REPO / "docs" / "data" / "pulse.json").read_text())
+    built_d = date.fromisoformat(site["meta"]["built_at_utc"][:10])
+    expected = {}
+    for s in site["segments"]:
+        for ind in s["indicators"]:
+            if ind["key"] in halted:
+                last = ind.get("last_observation")
+                assert last, f"{ind['key']}: halted series with no last observation"
+                age = (built_d - date.fromisoformat(last[:10])).days
+                if age > 1.5 * 1 + 10:  # daily cadence, app.js staleness rule
+                    expected[ind["key"]] = (last[:10], ind["last_value"])
+    notes = res.get("haltNotes", {})
+    assert set(notes) == set(expected), (notes, expected)
+    for key, (last, value) in expected.items():
+        note = notes[key]
+        assert "stopped publishing" in note, note
+        assert last in note, note
+        assert f"{value:.2f}" in note, note
+    print(f"ok test_halted_cp_series_labelled ({len(expected)} halt notes)")
+
+
 def _frame(rows):
     return pl.DataFrame(
         {"date": [r[0] for r in rows], "value": [r[1] for r in rows]}
@@ -415,9 +467,11 @@ if __name__ == "__main__":
     test_site_json_parses_strictly()
     test_provenance_standard()
     test_app_renders_provenance()
+    test_halted_cp_series_labelled()
     test_detect_rewrites_flags_large_move()
     test_detect_rewrites_ignores_routine_revisions()
     test_build_error_keeps_last_good_data()
     test_build_error_without_stored_data_yields_nulls()
+    test_stub_build_does_not_touch_published_meta()
     test_merge_incremental_new_wins()
     print("all pulse tests pass")
