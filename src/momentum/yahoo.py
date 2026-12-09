@@ -27,12 +27,20 @@ _ET = ZoneInfo("America/New_York")
 
 
 def _curl(url: str, timeout: int = 60) -> bytes:
+    """Fetch url with curl. Follows redirects (-L) and fails on HTTP
+    error statuses (-f): without both, a 301 to a moved file (or an
+    error page) is silently returned as the body and parsed as data —
+    the Dec 7, 2026 failure, where the State Street holdings URL had
+    moved and the 301 HTML body reached the xlsx parser."""
     r = subprocess.run(
-        ["curl", "-s", "--max-time", str(timeout), "-A", _UA, url],
+        ["curl", "-sS", "-L", "-f", "--max-time", str(timeout),
+         "-A", _UA, url],
         capture_output=True,
     )
     if r.returncode != 0 or not r.stdout:
-        raise RuntimeError(f"fetch failed for {url}: curl rc={r.returncode}")
+        detail = r.stderr.decode(errors="replace").strip()[:200]
+        raise RuntimeError(f"fetch failed for {url}: curl rc={r.returncode}"
+                           + (f": {detail}" if detail else ""))
     return r.stdout
 
 

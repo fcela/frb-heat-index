@@ -46,9 +46,12 @@ from src.momentum import yahoo
 from src.momentum.states import align, ret
 
 HOLDINGS_URL = (
-    "https://www.ssga.com/us/en/individual/library-content/products/"
+    "https://www.ssga.com/library-content/products/"
     "fund-data/etfs/us/holdings-daily-us-en-spy.xlsx"
 )
+# The /us/en/individual/ path used until Dec 2026 now 301-redirects
+# to this canonical library-content path; the URL above is the
+# redirect target, so the fetch does not depend on redirect handling.
 
 PAIRS = [
     ("rsp_spy_ratio", "rsp", "Equal-weight vs cap-weight (RSP/SPY)"),
@@ -135,9 +138,22 @@ def parse_spy_holdings(raw: bytes):
     Returns (as_of date, polars DataFrame with ticker, yahoo_symbol,
     name, weight_pct), equity constituents only: the cash row and
     contra rows are excluded by the ticker pattern. Raises ValueError
-    on an unrecognised layout rather than guessing."""
+    on an unrecognised layout rather than guessing. A download that
+    is not a workbook at all (e.g. an HTML redirect or error page
+    returned instead of the file) is rejected here with a plain
+    message, rather than surfacing openpyxl's opaque
+    "File is not a zip file"."""
     import openpyxl
 
+    if not isinstance(raw, (bytes, bytearray)) or raw[:2] != b"PK":
+        preview = ""
+        if isinstance(raw, (bytes, bytearray)):
+            text = bytes(raw[:120]).decode(errors="replace").strip()
+            if text:
+                preview = f" (starts: {text[:80]!r})"
+        raise ValueError("SPY holdings download is not an xlsx workbook"
+                         f"{preview}; the source URL may have moved or "
+                         "returned an error page — check HOLDINGS_URL")
     wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True,
                                  data_only=True)
     if "holdings" not in wb.sheetnames:
