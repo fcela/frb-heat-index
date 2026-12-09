@@ -66,7 +66,23 @@ Primary sources only: SEC filings.
   liabilities for commenced leases. A panel point exists only when
   both components are observed at that date (or the firm never tags
   finance leases); firms tagging finance leases annually contribute
-  annual points.
+  annual points. One finance component is curated from filing text
+  because XBRL does not tag it: Broadcom's FY2025 10-K discloses
+  finance lease liabilities of $0 at 2025-11-02 (debt note: short-
+  and long-term finance lease liabilities "—", against $26m / $13m
+  a year earlier), so its lease total at that date is the tagged
+  operating $1,325m; the point is flagged as curated in the bundle.
+  The stack table shows the lease liability's own as-of date on the
+  cell wherever it differs from the row date (the row date is the
+  debt / cash-flow date). Meta's lease total is $26.337bn as of
+  2025-12-31: its Q3 2026 10-Q tags operating lease liabilities of
+  $31.173bn at 2026-09-30 but discloses no finance-lease total (the
+  finance liability sits inside "Other liabilities"), so no
+  2026-09-30 total is constructed and the annual point is shown with
+  its own vintage rather than under the row date. The balance chart
+  likewise plots a point only where both debt and lease liabilities
+  are observed, so its last point per firm is the latest date with
+  both, not a debt-only row.
 - **Off-balance-sheet amounts are undiscounted nominal commitments**
   as disclosed: maximums or fixed/minimum amounts. They are not
   present values, not expected payments, and not debt equivalents.
@@ -135,7 +151,9 @@ published, so this is a consistency check, not a replication.
   completion).
 - The latest stack mixes report dates (fiscal calendars differ;
   Microsoft's purchase-commitment table is updated only in its 10-K).
-  Every row carries its own as-of date.
+  Every row carries its own as-of date, and the lease-liability cell
+  carries its own vintage wherever it differs from the row date, so
+  no cell is read as of a date it is not.
 - Debt issuance flows are not charted: proceeds tags differ by firm
   (`ProceedsFromIssuanceOfLongTermDebt`,
   `ProceedsFromDebtNetOfIssuanceCosts`, senior-notes variants) and

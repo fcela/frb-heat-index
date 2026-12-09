@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from src.ai_financing.build_ai_financing import commitment_totals
-from src.ai_financing.commitments import COMMITMENTS
+from src.ai_financing.commitments import COMMITMENTS, CURATED_LEASES
 from src.ai_financing.firms import ECB8, FED7
 from src.ai_financing.sec_facts import (
     OCF_TAG,
@@ -65,6 +65,55 @@ def test_lease_liability_sums_operating_and_finance():
     leases = lease_liability_series(_facts())
     rec = leases["2026-09-30"]
     assert abs(rec["value"] / BN - (20.508 + 3.705)) < 0.05
+
+
+def _synthetic_facts(rows_by_tag):
+    """Minimal company-facts document from {tag: [(end, val), ...]}."""
+    usd = {}
+    for tag, rows in rows_by_tag.items():
+        usd[tag] = {"units": {"USD": [
+            {"end": end, "val": val, "form": "10-K",
+             "filed": "2025-12-18", "accn": "0000000000-25-000001"}
+            for (end, val) in rows]}}
+    return {"facts": {"us-gaap": usd}}
+
+
+def test_curated_finance_zero_adds_broadcom_annual_point():
+    # Broadcom's shape: operating tagged annually, finance tagged
+    # only through the prior year-end. Without the curated record the
+    # FY2025 point is missing entirely; with it, the total is the
+    # tagged operating $1,325m plus the filing-disclosed finance $0.
+    facts = _synthetic_facts({
+        "OperatingLeaseLiability": [("2024-11-03", 1_350_000_000),
+                                    ("2025-11-02", 1_325_000_000)],
+        "FinanceLeaseLiability": [("2024-11-03", 39_000_000)],
+    })
+    assert "2025-11-02" not in lease_liability_series(facts)
+    assert lease_liability_series(facts)["2024-11-03"]["value"] == 1_389_000_000
+    leases = lease_liability_series(facts, CURATED_LEASES)
+    rec = leases["2025-11-02"]
+    assert rec["value"] == 1_325_000_000
+    assert rec["operating"] == 1_325_000_000
+    assert rec["finance"] == 0.0
+    assert rec["curated_finance"] is True
+    assert rec["curated_finance_accn"] == "0001730168-25-000121"
+    # The tagged prior-year point is untouched by the curated record.
+    assert leases["2024-11-03"]["value"] == 1_389_000_000
+    assert "curated_finance" not in leases["2024-11-03"]
+    # A curated record at a date with no operating observation adds
+    # nothing — it fills a missing leg, never invents a point.
+    assert "2026-11-01" not in lease_liability_series(
+        facts, [{"report_date": "2026-11-01", "value_usd": 0.0,
+                 "accn": "0001730168-25-000121"}])
+
+
+def test_curated_lease_records_carry_provenance():
+    for rec in CURATED_LEASES:
+        assert rec["firm"] in ECB8
+        assert rec["component"] == "finance"
+        assert rec["accn"] and rec["report_date"] and rec["filed"]
+        assert rec["definition"]
+        assert rec["value_usd"] >= 0
 
 
 def test_commitment_records_carry_provenance():
@@ -303,6 +352,52 @@ def test_nvidia_q3_fy2027_stack_row_and_panel():
                      "meta": "2026-09-30", "microsoft": "2026-09-30",
                      "nvidia": "2026-10-25", "oracle": "2026-08-31",
                      "broadcom": "2026-08-02", "anthropic": "2026-09-30"}
+
+
+def test_broadcom_latest_lease_is_fy2025_point():
+    # Regression for the missed annual point: the FY2025 10-K
+    # discloses operating $1,325m and finance $0 at 2025-11-02, so
+    # the stack must show $1.325bn as of 2025-11-02 — not the
+    # 2024-11-03 $1.389bn the XBRL-only series produced.
+    bundle = json.loads((REPO / "docs" / "data" / "ai_financing.json").read_text())
+    row = next(r for r in bundle["latest_stack"] if r["firm"] == "broadcom")
+    assert row["lease_liability_usd"] == 1_325_000_000
+    assert row["lease_liability_as_of"] == "2025-11-02"
+    assert row["lease_liability_curated"] is True
+    panel = [r for r in bundle["panel"] if r["firm"] == "broadcom"
+             and r["lease_liability_usd"] is not None]
+    assert max(r["date"] for r in panel) == "2025-11-02"
+    assert next(r for r in panel if r["date"] == "2025-11-02")["lease_liability_usd"] == 1_325_000_000
+
+
+def test_stack_lease_vintage_is_labelled_on_the_page():
+    # Every stack row must carry the lease liability's own vintage in
+    # the bundle, and the page script must render it on the cell
+    # wherever it differs from the row date — otherwise a stale lease
+    # total is read as current. Meta is the live case: $26.337bn as
+    # of 2025-12-31 in a row dated 2026-09-30.
+    bundle = json.loads((REPO / "docs" / "data" / "ai_financing.json").read_text())
+    for row in bundle["latest_stack"]:
+        if row["lease_liability_usd"] is None:
+            continue
+        assert row.get("lease_liability_as_of"), row["firm"]
+        assert "lease_liability_curated" in row, row["firm"]
+    meta = next(r for r in bundle["latest_stack"] if r["firm"] == "meta")
+    assert meta["lease_liability_usd"] == 26_337_000_000
+    assert meta["lease_liability_as_of"] == "2025-12-31"
+    assert meta["as_of"] == "2026-09-30"
+    assert meta["lease_liability_curated"] is False
+    app_js = (REPO / "docs" / "ai-financing" / "app.js").read_text()
+    assert "lease_liability_as_of" in app_js
+    assert "as of ${esc(row.lease_liability_as_of)}" in app_js
+    # The balance chart must plot only dates with both components
+    # observed: Meta's 2026-09-30 panel row carries debt but no
+    # lease, and plotting it would silently drop the lease leg.
+    assert "r.debt_usd != null && r.lease_liability_usd != null" in app_js
+    assert any(r["firm"] == "meta" and r["date"] == "2026-09-30"
+               and r["debt_usd"] is not None
+               and r["lease_liability_usd"] is None
+               for r in bundle["panel"])
 
 
 def test_latest_stack_ratios_match_latest_panel_points():

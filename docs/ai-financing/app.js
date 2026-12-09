@@ -98,11 +98,21 @@ function render(bundle) {
     const rec = row.commitments.find(r => r.category === cat);
     return rec ? rec.value_usd : null;
   };
+  const leaseCell = row => {
+    // The row date is the debt / cash-flow date; the lease liability
+    // carries its own vintage on the cell wherever it differs, so a
+    // stale lease total is never read as of the row date.
+    const vintage = row.lease_liability_as_of && row.lease_liability_as_of !== row.as_of
+      ? `<br><small>as of ${esc(row.lease_liability_as_of)}</small>` : "";
+    const curated = row.lease_liability_curated
+      ? `<br><small>finance leg $0 per 10-K (untagged in XBRL)</small>` : "";
+    return `<td class="num">${bn(row.lease_liability_usd)}${vintage}${curated}</td>`;
+  };
   const rows = bundle.latest_stack.map(row => `<tr>
     <td>${esc(firmName[row.firm])}<br><small>as of ${esc(row.as_of)}</small></td>
     <td class="num">${bn(row.debt_usd)}${row.convertible_notes_usd != null
       ? `<br><small>converts ${bn(row.convertible_notes_usd)} (separate)</small>` : ""}</td>
-    <td class="num">${bn(row.lease_liability_usd)}</td>
+    ${leaseCell(row)}
     <td class="num">${bn(catVal(row, "leases_not_yet_commenced"))}</td>
     <td class="num">${bn(catVal(row, "purchase_take_or_pay"))}</td>
     <td class="num">${bn(catVal(row, "guarantees_max"))}</td>
@@ -130,7 +140,12 @@ function render(bundle) {
     2026-09-30; nine-month operating cash flow $6.6bn) and its convertible notes are
     shown separately from debt. Broadcom discloses no not-yet-commenced lease total.
     Microsoft purchase commitments are as of its June 2026 10-K, the latest disclosure
-    of that table.</p>`;
+    of that table. Lease liabilities carry their own date on the cell wherever it
+    differs from the row date: Meta's $26.3bn is as of 2025-12-31 — finance leases
+    are tagged annually, and the Q3 2026 10-Q discloses operating leases of $31.2bn
+    at 2026-09-30 but no finance-lease total, so no 2026-09-30 lease total is shown;
+    Broadcom's $1.3bn is as of 2025-11-02, its FY2025 10-K disclosing finance lease
+    liabilities of $0, which XBRL does not tag.</p>`;
 
   // ---- aggregates + cross-checks ----
   const aggRow = (label, a) => `<tr><td>${esc(label)}</td>
@@ -199,10 +214,15 @@ function render(bundle) {
     ((r.debt_usd ?? 0) + (r.lease_liability_usd ?? 0)) / BN));
   const balGrid = document.getElementById("balance");
   fed7.forEach((key, i) => {
-    const pts = (byFirm[key] || []).map(r => ({
+    // A balance point needs both components observed: plotting a
+    // debt-only row would silently drop the lease leg at the latest
+    // date (Meta, Broadcom), so the last point is the latest date
+    // with debt and leases both on the books.
+    const pts = (byFirm[key] || [])
+      .filter(r => r.debt_usd != null && r.lease_liability_usd != null)
+      .map(r => ({
       date: new Date(r.date + "T00:00:00"),
-      v: (r.debt_usd == null && r.lease_liability_usd == null) ? null
-        : ((r.debt_usd ?? 0) + (r.lease_liability_usd ?? 0)) / BN,
+      v: (r.debt_usd + r.lease_liability_usd) / BN,
       label: `debt ${bn(r.debt_usd)} + leases ${bn(r.lease_liability_usd)}`,
     }));
     balGrid.appendChild(card(firmName[key], "Debt + lease liabilities, $bn",

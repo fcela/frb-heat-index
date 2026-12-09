@@ -51,7 +51,7 @@
    "source": "SEC EDGAR company-facts (XBRL)",
    "source_url": "https://data.sec.gov/api/xbrl/companyfacts/",
    "series_id": "us-gaap:OperatingLeaseLiability + FinanceLeaseLiability (or current+noncurrent splits)",
-   "definition": "Discounted operating + finance lease liabilities recognised on the balance sheet (commenced leases only).",
+   "definition": "Discounted operating + finance lease liabilities recognised on the balance sheet (commenced leases only). One finance component is curated from filing text because XBRL does not tag it: Broadcom finance leases $0 at 2025-11-02 (FY2025 10-K debt note, accession 0001730168-25-000121); that point is flagged lease_liability_curated in the bundle.",
    "frequency": "Quarterly where tagged; annual for firms tagging finance leases annually"
   },
   {
@@ -112,7 +112,7 @@
     "broadcom"
    ],
    "debt_usd": 642347000000.0,
-   "lease_liability_usd": 315320000000.0,
+   "lease_liability_usd": 315256000000.0,
    "ocf_ttm_usd": 923272000000.0,
    "capex_ttm_usd": 702405000000.0
   },
@@ -159,7 +159,7 @@
     "anthropic"
    ],
    "debt_usd": 642347000000.0,
-   "lease_liability_usd": 319804000000.0,
+   "lease_liability_usd": 319740000000.0,
    "ocf_ttm_usd": 923272000000.0,
    "capex_ttm_usd": 702405000000.0
   },

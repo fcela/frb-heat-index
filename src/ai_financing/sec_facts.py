@@ -165,7 +165,7 @@ def _lease_total(facts: dict, total_tag: str, cur_tag: str,
     return out
 
 
-def lease_liability_series(facts: dict) -> dict[str, dict]:
+def lease_liability_series(facts: dict, curated_finance: list[dict] | None = None) -> dict[str, dict]:
     """Operating + finance lease liabilities (discounted, on balance sheet).
 
     A date is included only when the operating total is observed and
@@ -173,15 +173,32 @@ def lease_liability_series(facts: dict) -> dict[str, dict]:
     has never tagged a finance-lease liability (Nvidia). Firms that
     tag finance leases only annually (Meta) therefore contribute
     annual points, not interpolated quarters.
+
+    ``curated_finance`` supplies the finance component at dates where
+    the filing discloses it but XBRL does not tag it (see
+    ``CURATED_LEASES`` in commitments.py): each record is
+    ``{"report_date", "value_usd", "accn", ...}`` and the resulting
+    point is flagged ``"curated_finance": True`` so the bundle and
+    the page can say the finance leg came from the filing text, not
+    from a tagged fact. A curated record never invents a component:
+    it is used only where the filing's own table states the figure.
     """
     op = _lease_total(facts, OP_LEASE_TOTAL, OP_LEASE_CURRENT, OP_LEASE_NONCURRENT)
     fin = _lease_total(facts, FIN_LEASE_TOTAL, FIN_LEASE_CURRENT, FIN_LEASE_NONCURRENT)
+    curated = {r["report_date"]: r for r in (curated_finance or [])}
     out: dict[str, dict] = {}
     for date, rec in op.items():
         if date in fin:
             out[date] = {"value": rec["value"] + fin[date]["value"],
                          "accn": rec["accn"],
                          "operating": rec["value"], "finance": fin[date]["value"]}
+        elif date in curated:
+            cur = curated[date]
+            out[date] = {"value": rec["value"] + cur["value_usd"],
+                         "accn": rec["accn"],
+                         "operating": rec["value"], "finance": cur["value_usd"],
+                         "curated_finance": True,
+                         "curated_finance_accn": cur["accn"]}
         elif not fin:
             out[date] = {"value": rec["value"], "accn": rec["accn"],
                          "operating": rec["value"], "finance": 0.0}

@@ -225,3 +225,31 @@ CURATED_DEBT = [
                     "$7.625bn + non-current $117.712bn, condensed "
                     "consolidated balance sheet.")},
 ]
+
+# Curated finance-lease components where the filing discloses the
+# figure but XBRL does not tag it, so the lease-liability series
+# would otherwise skip the date entirely. Each record supplies only
+# the missing finance component at its report date; the operating
+# component at the same date comes from the tagged facts, and the
+# point is flagged as curated in the bundle. A record is added only
+# when the filing's own table states the figure explicitly — a dash
+# in a disclosed table is a stated zero, not an absence.
+# Broadcom FY2025 10-K (filed 2025-12-18): the debt note shows
+# short-term finance lease liabilities "—" ($26m a year earlier) and
+# long-term finance lease liabilities "—" ($13m a year earlier), so
+# finance leases are $0 at 2025-11-02 while operating leases total
+# $1,325m ($144m short-term + $1,181m long-term). Without this record
+# the series' latest Broadcom point stays at 2024-11-03 ($1,389m).
+CURATED_LEASES = [
+    {"firm": "broadcom", "component": "finance",
+     "value_usd": 0.0,
+     "report_date": "2025-11-02", "form": "10-K", "filed": "2025-12-18",
+     "accn": "0001730168-25-000121",
+     "definition": ("Finance lease liabilities $0 at 2025-11-02: the "
+                    "debt note shows short-term finance lease "
+                    "liabilities '—' (2024: $26m) and long-term "
+                    "finance lease liabilities '—' (2024: $13m). "
+                    "Operating lease liabilities at the same date are "
+                    "$1,325m ($144m short-term + $1,181m long-term), "
+                    "tagged in XBRL; total lease liability $1,325m.")},
+]
