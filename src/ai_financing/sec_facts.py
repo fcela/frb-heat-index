@@ -37,7 +37,18 @@ import requests
 
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
 # SEC fair-access policy asks for a declared user agent with contact.
-USER_AGENT = "frb-heat-index research (public-data replication; contact via github.com/fcela/frb-heat-index)"
+# Notes on EDGAR's request filtering (verified 2026-10-16, see
+# src/revenue/download.py; re-verified against the Dec 2026 failure):
+# - www.sec.gov's WAF rejects User-Agents without an "@" contact token.
+# - data.sec.gov's WAF rejects User-Agents containing URLs.
+# The previous agent named a GitHub URL as its contact and carried no
+# "@" token, so data.sec.gov answered every company-facts request with
+# 403 ("Your Request Originates from an Undeclared Automated Tool") and
+# the weekly refresh failed on its first fetch. example.com is a
+# reserved documentation domain (RFC 2606): the address is a
+# placeholder, not a real contact.
+USER_AGENT = ("frb-heat-index/1.0 (ai financing stack research; "
+              "contact frb-heat-index@example.com)")
 PERIODIC_FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A"}
 
 OCF_TAG = "NetCashProvidedByUsedInOperatingActivities"
@@ -60,7 +71,18 @@ def fetch_company_facts(cik: str, session: requests.Session | None = None) -> di
     r = s.get(FACTS_URL.format(cik=cik),
               headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"},
               timeout=60)
-    r.raise_for_status()
+    try:
+        r.raise_for_status()
+    except requests.HTTPError as e:
+        # EDGAR answers 403 both for throttling and for a User-Agent its
+        # WAF rejects (no "@" contact token, or a URL in the agent). Say
+        # so, so a failed weekly refresh names its cause instead of
+        # surfacing a bare status line.
+        raise RuntimeError(
+            f"GET {FACTS_URL.format(cik=cik)} -> HTTP {r.status_code}: "
+            "EDGAR rejects User-Agents without an '@' contact token or "
+            "containing a URL; see USER_AGENT in sec_facts.py"
+        ) from e
     return r.json()
 
 
