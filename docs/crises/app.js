@@ -151,17 +151,146 @@ function repLegend(data, eps) {
   return `<p class="blurb" style="margin-bottom:0.4rem">${items}</p>`;
 }
 
+/* ---------------- label placement ---------------- */
+/* Chart geometry, shared by repChart and the placement code below.
+   Every repChart is 1020x300 with margins 64/20/14/40, on the shared
+   x domain [-36, 36] months. */
+const GEOM = { width: 1020, height: 300, ml: 64, mr: 20, mt: 14, mb: 40 };
+const X_DOMAIN = [-36, 36];
+
+/* d3's tick step (d3-array tickStep, count 10), used to replicate the
+   y domain Plot's `nice: true` computes — made explicit here so
+   placement uses exactly the scale the chart draws. Verified
+   against the rendered tick labels on every chart on this page. */
+function tickStep(start, stop, count) {
+  const step0 = Math.abs(stop - start) / Math.max(0, count);
+  const step1 = Math.pow(10, Math.floor(Math.log(step0) / Math.LN10));
+  const error = step0 / step1;
+  if (error >= Math.sqrt(50)) return step1 * 10;
+  if (error >= Math.sqrt(10)) return step1 * 5;
+  if (error >= Math.sqrt(2)) return step1 * 2;
+  return step1;
+}
+
+function niceDomain(min, max) {
+  if (!(max > min)) return [min - 1, max + 1];
+  const step = tickStep(min, max, 10);
+  return [Math.floor(min / step) * step, Math.ceil(max / step) * step];
+}
+
+/* Label width estimate for 12px semibold text, deliberately
+   conservative: a label judged clear at this width is clear at its
+   real width. */
+function labelWidthPx(text) { return text.length * 7.5 + 6; }
+const LABEL_H_PX = 15;
+
+function boxesOverlap(a, b, pad) {
+  return a.x0 - pad < b.x1 && a.x1 + pad > b.x0
+    && a.y0 - pad < b.y1 && a.y1 + pad > b.y0;
+}
+
+/* Liang-Barsky clipping: does the segment pass through the padded
+   box? Segments, not points: monthly points are a month apart, and
+   a line can cross a small box between two points. */
+function segHitsBox(s, box, pad) {
+  const x0 = box.x0 - pad, x1 = box.x1 + pad;
+  const y0 = box.y0 - pad, y1 = box.y1 + pad;
+  let t0 = 0, t1 = 1;
+  const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+  const p = [-dx, dx, -dy, dy];
+  const q = [s.x1 - x0, x1 - s.x1, s.y1 - y0, y1 - s.y1];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) {
+      if (q[i] < 0) return false;
+    } else {
+      const t = q[i] / p[i];
+      if (p[i] < 0) {
+        if (t > t1) return false;
+        if (t > t0) t0 = t;
+      } else {
+        if (t < t0) return false;
+        if (t < t1) t1 = t;
+      }
+    }
+  }
+  return true;
+}
+
+/* Place one label near its dot. Tries offsets below/above the dot at
+   increasing distance; anchors the text in the middle unless the dot
+   is near a frame edge, where it anchors to the inside so nothing is
+   cut off. A candidate is accepted only if its box is inside the
+   frame, clears every already-placed label, and no plotted line
+   passes through it. Returns the placement with a leader-line
+   endpoint in data coords, or the least-bad candidate flagged as a
+   fallback when nothing clears (the test suite fails the build if
+   any fallback was needed on the shipped bundle). `ctx` carries the
+   pixel transforms, the line segments, the placed boxes, and the
+   frame. */
+function placeLabel(dot, text, color, ctx, offsets) {
+  const w = labelWidthPx(text);
+  const cx = ctx.px(dot.x), cy = ctx.py(dot.v);
+  /* Candidate (vertical, horizontal) offsets from the dot, in pixels.
+     Short vertical first; then the same heights shifted sideways, so
+     two troughs a month apart separate sideways instead of one of
+     them dropping far below its dot on a long leader; then longer
+     verticals. `offsets` overrides the ladder (the cap label uses
+     [0]: it sits exactly where it is put). */
+  const tries = offsets
+    ? offsets.map(dy => [dy, 0])
+    : [[18, 0], [-18, 0], [18, -34], [18, 34], [-18, -34], [-18, 34],
+       [36, 0], [-36, 0], [36, -34], [36, 34], [-36, -34], [-36, 34],
+       [54, 0], [-54, 0], [54, -34], [54, 34], [-54, -34], [-54, 34]];
+  let best = null, bestScore = Infinity;
+  for (const [dy, dxShift] of tries) {
+    let anchor = "middle", dx = dxShift;
+    let x0 = cx + dxShift - w / 2, x1 = cx + dxShift + w / 2;
+    if (x1 > ctx.frameRight - 2) { anchor = "end"; dx = -6; x1 = cx - 6; x0 = x1 - w; }
+    else if (x0 < ctx.frameLeft + 2) { anchor = "start"; dx = 6; x0 = cx + 6; x1 = x0 + w; }
+    const y0 = cy + dy - LABEL_H_PX / 2, y1 = cy + dy + LABEL_H_PX / 2;
+    const box = { x0, y0, x1, y1 };
+    if (box.y0 < ctx.frameTop + 1 || box.y1 > ctx.frameBottom - 1) continue;
+    if (box.x0 < ctx.frameLeft || box.x1 > ctx.frameRight) continue;
+    let score = 0;
+    for (const p of ctx.placed) if (boxesOverlap(p, box, 2)) score += 100;
+    for (const s of ctx.segs) if (segHitsBox(s, box, 3)) score += 1;
+    if (score === 0) {
+      ctx.placed.push(box);
+      return finishPlacement(dot, text, color, ctx, dy, dx, anchor, box, cx, false);
+    }
+    if (score < bestScore) { bestScore = score; best = { dy, dx, anchor, box }; }
+  }
+  if (best) {
+    ctx.placed.push(best.box);
+    return finishPlacement(dot, text, color, ctx, best.dy, best.dx, best.anchor, best.box, cx, true);
+  }
+  return null;
+}
+
+function finishPlacement(dot, text, color, ctx, dy, dx, anchor, box, cx, fallback) {
+  /* Screen offsets back to data coords: down on screen is down in
+     value, right on screen is later in months. The leader ends at
+     the box edge nearest the dot, so it stays short when the label
+     is shifted sideways. */
+  const dyData = -dy / ctx.plotH * ctx.ySpan;
+  const edgeX = anchor === "end" ? box.x1 : anchor === "start" ? box.x0
+    : dx < 0 ? box.x1 : dx > 0 ? box.x0 : cx;
+  const dxData = (edgeX - cx) / ctx.pxPerMonth;
+  return { x: dot.x, v: dot.v, label: text, color,
+    dy, dx, anchor, lx: dot.x + dxData, lv: dot.v + dyData, fallback };
+}
+
 /* Value annotations for completed episodes: the trough (lowest
    point after the peak, labelled with its percent change vs peak)
    where the series fell below the peak inside the window; the value
    at the last plotted point where it never did (e.g. GDP in 1987,
    which kept growing — a trough label there would be a lie). The
    current episode is never annotated here; it gets the callout.
-   Labels that would collide (two troughs close together in both x
-   and y, e.g. 1987 and 2020 near −34%) are flipped to opposite
-   sides of their dots. */
-function valueAnnotations(pts, episodes) {
-  const out = [];
+   Each label is placed by placeLabel, which keeps it off the lines,
+   clear of the other labels, and inside the frame, with a leader
+   line back to its dot. */
+function placeAnnotations(pts, episodes, ctx) {
+  const dots = [];
   for (const ep of episodes) {
     if (ep.status !== "complete") continue;
     const own = pts.filter(d => d.ep === ep.id);
@@ -169,23 +298,29 @@ function valueAnnotations(pts, episodes) {
     const after = own.filter(d => d.x > 0);
     if (!after.length) continue;
     const m = after.reduce((a, b) => (b.v < a.v ? b : a));
-    if (m.v < 0) {
-      out.push({ x: m.x, v: m.v, label: `${fmtSigned(m.v, 1)}%`,
-        color: REP_COLORS[ep.id], dy: 15 });
-    } else {
-      const last = own[own.length - 1];
-      out.push({ x: last.x, v: last.v, label: `${fmtSigned(last.v, 1)}%`,
-        color: REP_COLORS[ep.id], dy: 15 });
-    }
+    dots.push({ dot: m.v < 0 ? m : own[own.length - 1], color: REP_COLORS[ep.id] });
   }
-  out.sort((a, b) => a.x - b.x);
-  for (let i = 1; i < out.length; i++) {
-    if (Math.abs(out[i].x - out[i - 1].x) < 4
-        && Math.abs(out[i].v - out[i - 1].v) < 6) {
-      out[i].dy = -15;
-    }
+  dots.sort((a, b) => a.dot.x - b.dot.x);
+  const out = [];
+  for (const { dot, color } of dots) {
+    const p = placeLabel(dot, `${fmtSigned(dot.v, 1)}%`, color, ctx);
+    if (p) out.push(p);
   }
   return out;
+}
+
+/* A line that runs off the top of a capped scale: label its true
+   peak instead of clipping it silently. Returns the placement (no
+   leader — the peak itself is off scale) or null when nothing
+   exceeds the cap. */
+function placeCapLabel(pts, yHi, ctx) {
+  const over = pts.filter(d => d.v > yHi);
+  if (!over.length) return null;
+  const m = over.reduce((a, b) => (b.v > a.v ? b : a));
+  const p = placeLabel({ x: m.x, v: yHi - 12 },
+    `${m.label} +${fmt(m.v, 0)}% — off scale`, m.color, ctx, [0]);
+  if (p) p.noLeader = true;
+  return p;
 }
 
 /* One chart, one quantity: seven lines, one per representative
@@ -198,7 +333,7 @@ function valueAnnotations(pts, episodes) {
    for level charts, where a trough label means nothing. */
 function repChart(data, get, {
   width = 1020, height = 300, yLabel = null, yDomain = null,
-  callout = null, annotate = true, pct = true,
+  callout = null, annotate = true, pct = true, capLabel = false,
 } = {}) {
   const eps = data.representative.episodes;
   const pts = [];
@@ -212,15 +347,48 @@ function repChart(data, get, {
     }
   }
   if (!pts.length) return null;
-  const annotations = annotate ? valueAnnotations(pts, eps) : [];
+  /* The y domain, made explicit so label placement uses exactly the
+     scale the chart draws (see niceDomain). */
+  const vs = pts.map(d => d.v);
+  /* Plot's y scale extends the domain to zero when every value is
+     one-sided (its zero default); without this, an all-positive
+     chart such as unemployment would lose its 0 baseline and its
+     ticks would shift. */
+  const rawLo = Math.min(...vs), rawHi = Math.max(...vs);
+  const [yLo, yHi] = yDomain || niceDomain(
+    rawLo > 0 ? 0 : rawLo, rawHi < 0 ? 0 : rawHi);
+  /* Pixel transforms and line segments for placement. Segments are
+     built from consecutive plotted points per episode, in x order,
+     so the line-clear test sees the lines as drawn. */
+  const plotW = GEOM.width - GEOM.ml - GEOM.mr;
+  const plotH = GEOM.height - GEOM.mt - GEOM.mb;
+  const pxPerMonth = plotW / (X_DOMAIN[1] - X_DOMAIN[0]);
+  const px = x => GEOM.ml + (x - X_DOMAIN[0]) * pxPerMonth;
+  const py = v => GEOM.mt + (1 - (v - yLo) / (yHi - yLo)) * plotH;
+  const segs = [];
+  for (const ep of eps) {
+    const own = pts.filter(d => d.ep === ep.id).sort((a, b) => a.x - b.x);
+    for (let i = 1; i < own.length; i++) {
+      segs.push({ x1: px(own[i - 1].x), y1: py(own[i - 1].v),
+        x2: px(own[i].x), y2: py(own[i].v) });
+    }
+  }
+  const ctx = { px, py, segs, placed: [],
+    frameLeft: GEOM.ml, frameRight: GEOM.ml + plotW,
+    frameTop: GEOM.mt, frameBottom: GEOM.mt + plotH,
+    plotH, ySpan: yHi - yLo, pxPerMonth };
+  const annotations = annotate ? placeAnnotations(pts, eps, ctx) : [];
+  if (capLabel) {
+    const spike = placeCapLabel(pts, yHi, ctx);
+    if (spike) annotations.push(spike);
+  }
   let call = null;
   if (callout) {
     const cur = eps.find(e => e.status === "incomplete");
     const own = pts.filter(d => d.ep === (cur && cur.id));
     if (cur && own.length) {
       const last = own[own.length - 1];
-      call = { x: last.x, v: last.v, label: callout(last, cur),
-        color: CURRENT_COLOR };
+      call = placeLabel(last, callout(last, cur), CURRENT_COLOR, ctx);
     }
   }
   const marks = [
@@ -246,27 +414,62 @@ function repChart(data, get, {
       stroke: REP_COLORS[ep.id],
       strokeWidth: current ? 2.4 : 1.6,
       strokeDasharray: current ? "6,3" : null,
+      /* Clip to the frame: on a capped scale (trailing P/E) a line
+         that runs off the top would otherwise draw across the rest
+         of the page, since the svg allows overflow. */
+      clip: true,
     }));
   }
   if (annotations.length) {
-    marks.push(Plot.dot(annotations, {
+    /* The cap label marks no real point — its dot is a virtual
+       position below the top edge — so it gets no trough dot. */
+    marks.push(Plot.dot(annotations.filter(a => !a.noLeader), {
       x: "x", y: "v", r: 3.5, fill: d => d.color,
       stroke: T().card, strokeWidth: 1.5,
     }));
-    marks.push(Plot.text(annotations, {
-      x: "x", y: "v", text: d => d.label, dy: d => d.dy,
-      fontSize: 12, fontWeight: 600, fill: d => d.color,
-    }));
+    const links = annotations.filter(a => !a.noLeader);
+    if (links.length) {
+      marks.push(Plot.link(links, {
+        x1: "x", y1: "v", x2: "lx", y2: "lv",
+        stroke: d => d.color, strokeWidth: 0.8, strokeOpacity: 0.65,
+        /* Dashed, so a leader never reads as another data line. */
+        strokeDasharray: "2,2",
+      }));
+    }
+    /* Plot takes dy/dx as constants, not per-datum functions (a
+       function there is coerced to NaN and the offsets are lost —
+       the bug that put every trough label on its line). Group the
+       labels by their constant offset and anchor, one text mark
+       per group. */
+    const groups = new Map();
+    for (const a of annotations) {
+      const key = `${a.dy}|${a.dx}|${a.anchor}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(a);
+    }
+    for (const [key, items] of groups) {
+      const [dy, dx, anchor] = key.split("|");
+      marks.push(Plot.text(items, {
+        x: "x", y: "v", text: d => d.label,
+        dy: Number(dy), dx: Number(dx), textAnchor: anchor,
+        fontSize: 12, fontWeight: 600, fill: d => d.color,
+      }));
+    }
   }
   if (call) {
     marks.push(Plot.dot([call], {
       x: "x", y: "v", r: 4, fill: call.color,
       stroke: T().card, strokeWidth: 1.5,
     }));
+    marks.push(Plot.link([call], {
+      x1: "x", y1: "v", x2: "lx", y2: "lv",
+      stroke: call.color, strokeWidth: 0.8, strokeOpacity: 0.65,
+      strokeDasharray: "2,2",
+    }));
     marks.push(Plot.text([call], {
-      x: "x", y: "v", text: d => d.label, dx: 10, dy: -8,
-      textAnchor: "start", fontSize: 12, fontWeight: 600,
-      fill: call.color,
+      x: "x", y: "v", text: d => d.label,
+      dy: call.dy, dx: call.dx, textAnchor: call.anchor,
+      fontSize: 12, fontWeight: 600, fill: call.color,
     }));
   }
   marks.push(
@@ -277,9 +480,14 @@ function repChart(data, get, {
   );
   return basePlot({
     width, height,
-    marginLeft: 64, marginRight: 20, marginTop: 14, marginBottom: 40,
-    x: { label: "Months from peak", domain: [-36, 36], grid: true, tickSize: 0, tickValues: MONTH_TICKS },
-    y: { label: yLabel || null, grid: true, nice: true, domain: yDomain || undefined },
+    marginLeft: GEOM.ml, marginRight: GEOM.mr, marginTop: GEOM.mt, marginBottom: GEOM.mb,
+    /* The y label is centred on the axis, not across the top: at the
+       top it collided with the top tick label. `ticks`, not
+       `tickValues`, is Plot's option for explicit tick values —
+       the old name was silently ignored, which is why the axis
+       showed −35..+35 instead of the stated −36..+36. */
+    x: { label: "Months from peak", domain: X_DOMAIN, grid: true, tickSize: 0, ticks: MONTH_TICKS },
+    y: { label: yLabel || null, labelAnchor: "center", grid: true, domain: [yLo, yHi] },
     marks,
   });
 }
@@ -405,9 +613,12 @@ function renderMarket(data) {
     "publisher's estimates, flagged in the data — the October 2026 " +
     "peak P/E of 25.4 is an estimate, not a published reading. Note " +
     "the 2007 line rises after its peak: earnings collapsed faster " +
-    "than prices, so P/E went up while the market fell.",
+    "than prices, so P/E went up while the market fell. That rise is " +
+    "far larger than anything else on this chart, so the axis is " +
+    "capped at +100%: the 2007 line leaves the top of the scale and " +
+    "its true peak is labelled instead of being clipped silently.",
     repChart(data, (w) => w.monthly.months.map((x, i) => [x, w.monthly.pe[i]]),
-      { yLabel: "change vs peak (%)",
+      { yLabel: "change vs peak (%)", yDomain: [-100, 100], capLabel: true,
         callout: monthlyCallout(ep => ep.monthly_peak_months.pe) }),
     provenanceHTML(src, "pe_trailing")));
   renderCapeAtPeak(data);
@@ -430,19 +641,22 @@ function renderCapeAtPeak(data) {
     width: 1020, height: 340,
     marginLeft: 90, marginRight: 20, marginTop: 14, marginBottom: 40,
     x: { label: "CAPE at peak", grid: true, tickSize: 0 },
-    y: { label: null, grid: false, tickSize: 0 },
+    /* The y values are episode names — an ordinal scale. Say so
+       explicitly: otherwise Plot warns that "1929" and "1987" look
+       like numbers, and renders its warning badge on this chart. */
+    y: { label: null, grid: false, tickSize: 0, type: "point" },
     marks: [
-      Plot.dot(withLevels.filter(d => !d.current), {
-        x: "cape", y: "peak", r: 5,
-        fill: T().accent, stroke: T().card, strokeWidth: 1.5,
+      /* One dot mark for all seven episodes, not two marks split by
+         current/completed: with two marks, the first mark's sort
+         fixed the y domain to its six episodes and the current
+         episode's dot (41.00) was silently dropped from the chart
+         even though the text above it quotes the value. */
+      Plot.dot(withLevels, {
+        x: "cape", y: "peak", r: d => d.current ? 7 : 5,
+        fill: d => d.current ? CURRENT_COLOR : T().accent,
+        stroke: T().card, strokeWidth: 1.5,
         sort: { y: "x", reverse: true },
-        title: d => `${d.peak} (${d.date})\nCAPE at peak: ${fmt(d.cape, 2)}`,
-      }),
-      Plot.dot(withLevels.filter(d => d.current), {
-        x: "cape", y: "peak", r: 7,
-        fill: CURRENT_COLOR, stroke: T().card, strokeWidth: 1.5,
-        sort: { y: "x", reverse: true },
-        title: d => `${d.peak} (${d.date}, latest high)\nCAPE at peak: ${fmt(d.cape, 2)}`,
+        title: d => `${d.peak} (${d.date}${d.current ? ", latest high" : ""})\nCAPE at peak: ${fmt(d.cape, 2)}`,
       }),
       Plot.text(withLevels, {
         x: "cape", y: "peak", text: d => fmt(d.cape, 1),
@@ -509,12 +723,24 @@ function crisisTable(data) {
   for (const [id, month] of Object.entries(REP_TABLE_MONTH)) {
     repByMonth[month] = REP_COLORS[id];
   }
+  /* The table's depths are monthly-average falls; the charts plot
+     daily closes, so the same episode reads differently in the two
+     places. State the daily-close fall on the latest-high row so a
+     reader can see why the numbers differ. */
+  const cur = data.meta.current_episode || {};
+  const dailyPct = (cur.latest_daily_close != null && cur.record_daily_close)
+    ? (cur.latest_daily_close / cur.record_daily_close - 1) * 100 : null;
   const rows = data.crises.map(c => {
     const color = c.status === "incomplete" ? CURRENT_COLOR
       : (repByMonth[c.peak.slice(0, 7)] || UNCHARTED_COLOR);
     const regain = c.regain_status === "regained"
       ? String(c.months_to_regain_peak)
       : c.regain_status === "not yet" ? "not yet" : "incomplete";
+    const context = c.status === "incomplete" && dailyPct != null
+      ? `${c.context} Depth is on monthly averages — on daily closes ` +
+        `the fall to ${shortDate(cur.latest_daily_close_date)} is ` +
+        `${fmtSigned(dailyPct, 1)}%.`
+      : c.context;
     return `<tr>
       <td><span class="swatch" style="background:${color}"></span><strong>${esc(c.peak.slice(0, 7))}</strong>${c.status === "incomplete" ? " <span class='state-pill state-on'>latest high</span>" : ""}</td>
       <td>${c.trough ? esc(c.trough.slice(0, 7)) : "—"}</td>
@@ -523,7 +749,7 @@ function crisisTable(data) {
       <td class="num">${regain}</td>
       <td class="num">${c.cape_at_peak != null ? fmt(c.cape_at_peak, 2) : "n/a"}</td>
       <td class="num">${c.pe_at_peak != null ? fmt(c.pe_at_peak, 2) + (c.pe_at_peak_estimated ? " *" : "") : "n/a"}</td>
-      <td>${esc(c.context)}</td>
+      <td>${esc(context)}</td>
     </tr>`;
   }).join("");
   el.innerHTML = `<table class="pulse-table">
@@ -532,7 +758,10 @@ function crisisTable(data) {
     <th class="num">CAPE at peak</th><th class="num">P/E at peak</th><th>Context</th></tr></thead>
     <tbody>${rows}</tbody></table>
     <p class="blurb">* P/E at peak is the publisher's estimate. Depth is the
-    peak-to-trough fall in the monthly-average nominal price. "Months to
+    peak-to-trough fall in the monthly-average nominal price. The
+    latest-high row states its daily-close fall in its context column
+    — the charts above plot daily closes, so the same episode reads
+    differently there. "Months to
     regain peak" counts to the first month whose price is at or above the
     peak price. The color chip marks the seven charted episodes in their
     chart colors; the other rows are grey. The 2020 (COVID) episode has
