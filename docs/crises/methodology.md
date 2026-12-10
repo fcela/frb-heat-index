@@ -148,6 +148,117 @@ CAPE levels at each episode's CAPE peak month: 1929: 32.56; 1973:
 current: 2026-Q3 (latest published; the market-peak quarter 2026-Q4
 is not yet published).
 
+## Is this time different? (context section)
+
+The charts show the shape of each fall. The context section answers
+the question the current episode raises — is this the start of
+something like 2000 or 2007, or nothing like them — by comparing the
+current episode against the six completed ones on seven dimensions,
+one row per dimension: the current number, the closest historical
+analogue, and a verdict (similar / different / mixed / unknown).
+Every number is computed by the builder (`src/crises/build_crises.py`,
+`build_context`) from the assembled frames and the site's own AI
+financing and pulse bundles, at every daily build — the "where are
+we" numbers stay current, and the verdicts follow the rules below,
+not anyone's judgement. The section does not forecast a trough or a
+date; the recovery row states the range of what followed a fall of
+this size, and that is the honest statement.
+
+- **Valuation at the peak.** CAPE and trailing P/E at each episode's
+  market-peak month, from the monthly series (the current episode's
+  P/E is a publisher's estimate, flagged in the data). Verdict from
+  the current CAPE against the highest completed episode's CAPE
+  (dot-com, 43.22 at its market peak): 90% or more of it — similar;
+  75–90% — mixed; below 75% — different. On the December 10, 2026
+  build: current CAPE 40.60 (94% of dot-com), P/E 25.4 — similar,
+  the second-most expensive ever by CAPE and third-highest by P/E
+  (dot-com 28.31, COVID 26.42).
+- **Depth and speed so far.** Daily close at month +2 and the low in
+  months 0–2, per episode, from the daily windows. The nearest
+  analogue is the episode whose low in months 0–2 is closest to the
+  current episode's. The verdict is always mixed: a fall of this size
+  two months in is consistent with both the worst slow grinds and a
+  routine correction, and the section says so. On this build: current
+  −7.2% on December 9 (low −11.6% on November 20); nearest analogue
+  dot-com, −8.4% at month +2 (low −11.2%).
+- **Earnings: prices or earnings?** Trailing P/E at the peak month,
+  one and two months on, and a year on, from the monthly series; the
+  current episode's latest P/E. Verdict: the current P/E has fallen
+  since the peak month (multiple compression — prices falling faster
+  than trailing earnings) — different from 2007, where the P/E rose
+  from the peak because earnings collapsed faster than prices; risen
+  — similar to 2007. On this build: current P/E 25.4 → 23.7 in
+  November 2026 (−6.8%) — different; 2007 rose 20.68 → 22.35 by
+  month +2 and 27.22 by month +12.
+- **What is being financed.** The AI buildout from the site's AI
+  financing bundle (`docs/data/ai_financing.json`), re-derived in the
+  builder from the per-firm stack and checked against the bundle's
+  own aggregates (a mismatch fails the build of the section and the
+  last archived context is kept): Fed-seven capital expenditure and
+  operating cash flow over the last twelve months, free cash flow,
+  debt, and the ECB-eight off-balance-sheet commitments, against the
+  2000 telecom boom. Verdict: aggregate capex below annual operating
+  cash flow with positive free cash flow — mixed (cash-flow funded in
+  aggregate, but commitments are several times annual cash flow and
+  some firms are already FCF-negative); capex at or above cash flow
+  — similar to 2000's debt-funded boom. On this build: Fed-seven
+  capex $702bn against $923bn of operating cash flow (76%), free cash
+  flow +$221bn, debt $642bn; ECB-eight commitments $4,842bn, 5.2
+  times annual operating cash flow; Oracle (capex 1.61× cash flow)
+  and Amazon (1.28×) are free-cash-flow negative — mixed. The 2000
+  comparison is Doms (2004), FRBSF Economic Review: capital spending
+  by publicly traded US telecom service companies, $47bn (1995) to
+  $121bn (2000) to $49bn (2002); vendor financing at least $25.6bn
+  outstanding at end-1999. The bundle's Nvidia guarantees ($118bn)
+  and neocloud agreements ($32bn, excluded from the commitment
+  totals) are the supplier-standing-behind-customers figure.
+- **Credit and funding stress.** Live values from the site's pulse
+  bundle (`docs/data/pulse/_meta.json`): HY, IG and BBB option-adjusted
+  spreads, the OFR Financial Stress Index, the cross-currency basis,
+  bill share and marketable WAM. Verdict from the HY OAS level: below
+  5% — different (no stress priced); 5–8% — mixed; above 8% —
+  similar (stress priced). On this build: HY OAS 3.55% (December 4),
+  IG 0.94%, BBB 1.18%, OFR FSI −2.23 (December 3), cross-currency
+  basis +74.8bp (December 1) — different. The two CP spreads are
+  stopped, not calm: the CP–OIS proxy last printed −0.07 on November
+  24 and the FRA–OIS proxy −0.11 on November 18 — FRED halted the
+  underlying CP series, so they carry no current signal, and the
+  builder marks any funding spread with no print in over ten days as
+  stopped. The historical HY anchors are compiled history of the ICE
+  BofA US High Yield OAS (FRED BAMLH0A0HYM2): January 2000 4.78%,
+  widening to 9.16% by end-2000 and 11.20% on October 10, 2002;
+  all-time low 2.41% on June 1, 2007; all-time peak 21.82% on
+  December 15, 2008; 10.87% on March 23, 2020. FRED now carries only
+  a rolling three-year window for this series, so the history is
+  carried as documented constants, not re-fetched.
+- **Macro backdrop.** Unemployment, Fed funds, and CPI YoY at the
+  market-peak month, per episode, from the macro windows. October
+  2025 CPI was never published, so the current episode's CPI YoY at
+  its peak month is null; the section uses the latest published month
+  at or before the peak (September 2026, 3.74%) and says which month
+  it is. Verdict against the dot-com peak: unemployment within 1pp
+  and CPI within 0.5pp — similar; one of the two within — mixed;
+  neither — different. On this build: current 4.1% / 3.88% / 3.7%
+  against dot-com 4.0% / 5.85% / 3.8% — similar. Rates were cut into
+  this peak (4.09% a year earlier) while 2000 hiked into its peak
+  (4.81% to 5.85%); 2007 also cut into its peak (5.25% to 4.76%).
+- **What happened next.** For each completed episode, the nominal
+  price change at +12, +24 and +36 months from the daily windows,
+  the trough depth, months to trough, regain date, and real GDP per
+  capita at +12 and +24 months and its post-peak minimum from the GDP
+  windows. The verdict is always unknown: the range of what followed
+  a fall of this size is the statement, not a forecast. On this
+  build: at +12 months, +15.6% (COVID) to −37.1% (financial crisis).
+
+**The three markers.** The bad paths are set apart from the benign
+ones by three things, and the section checks all three from the
+numbers above: a rising trailing P/E (earnings collapsing faster than
+prices, the 2007 signature), HY OAS at or above 5% (credit widening),
+and unemployment more than 0.5pp above its peak-month level. On the
+December 10, 2026 build none of the three has fired: the P/E is
+falling, HY OAS is 3.55%, unemployment is 4.0% in November against
+4.1% at the peak.
+
 ## What the rule misses
 
 Four well-known falls do not meet the 20% bar on monthly-average data

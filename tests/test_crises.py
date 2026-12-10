@@ -22,7 +22,11 @@ episodes (seven known crises, peaks determined from the data:
 daily closing peaks from the full Yahoo history, monthly series at
 their own peak months, GDP at the NBER peak quarter), the daily
 archive (1927-12-30 to the latest session), and the daily workflow
-schedule.
+schedule; and the "Is this time different?" context section — the
+seven-dimension comparison of the current episode against the six
+completed ones, with verdicts that follow stated rules — whose
+numbers re-derive from the bundle, the monthly and daily archives,
+and the site's AI financing and pulse bundles.
 """
 
 import datetime as dt
@@ -871,6 +875,12 @@ def test_archive_only_rebuild_reproduces_package():
         assert got["windows"] == want["windows"], "windows drifted"
         assert got["representative"] == want["representative"], \
             "representative section drifted"
+        # The AI financing and pulse bundles are not copied into the
+        # temp repo, so the context section must fall back to the
+        # archived context exactly (keep-last-good, not a rebuild
+        # from missing inputs).
+        assert got["context"] == want["context"], \
+            "context section drifted"
         assert got["gdp_episodes"]["episodes"] == \
             want["gdp_episodes"]["episodes"]
         assert got["gdp_episodes"]["windows"] == \
@@ -954,6 +964,267 @@ def test_archive_loader_casts_leading_empty_cape():
         assert abs(float(row.split(",")[2]) - 29.9395930272315) < 1e-9, row
     print("ok archive loader: leading-empty cape cast to Float64; "
           "live-Shiller build completes without drift")
+
+
+def _context():
+    data = _bundle()
+    assert "context" in data, "bundle has no context section — run the build"
+    return data["context"]
+
+
+def test_context_valuation_levels():
+    """CAPE and trailing P/E at each episode's market-peak month
+    recompute from the monthly archive; the current episode is the
+    second-most expensive by CAPE and third by P/E, and the verdict
+    follows the 90% rule against the dot-com peak."""
+    ctx = _context()
+    # The committed monthly.csv has empty cape cells for its first
+    # 121 months, so a plain read_csv infers cape as String; the
+    # builder's archive loader casts the numeric columns explicitly.
+    monthly = bc.load_archive_monthly(ARCH)
+    lookup = {d: (c, p) for d, c, p in zip(
+        monthly["date"].to_list(), monthly["cape"].to_list(),
+        monthly["pe_trailing"].to_list())}
+    data = _bundle()
+    eps = {e["id"]: e for e in data["representative"]["episodes"]}
+    for row in ctx["valuation"]["episodes"]:
+        pm = dt.date.fromisoformat(eps[row["id"]]["peak_date"]).replace(day=1)
+        cape, pe = lookup[pm]
+        assert abs(row["cape_at_market_peak"] - cape) < 0.011, row
+        assert abs(row["pe_at_market_peak"] - pe) < 0.011, row
+    assert ctx["valuation"]["current_cape_rank"] == 2
+    assert ctx["valuation"]["current_pe_rank"] == 3
+    assert ctx["valuation"]["highest_cape"]["label"] == "Dot-com"
+    assert abs(ctx["valuation"]["cape_ratio_to_highest"] - 40.60 / 43.22) < 0.01
+    assert ctx["valuation"]["verdict"] == "similar"
+    print("ok context: valuation levels recompute; current CAPE 2nd, P/E 3rd")
+
+
+def test_context_depth_at_month_2():
+    """Daily value at month +2 and the low in months 0..2 recompute
+    from the archived daily closes; the nearest analogue is the
+    episode whose low is closest to the current episode's."""
+    ctx = _context()
+    daily = pl.read_csv(ARCH / "daily.csv").with_columns(
+        pl.col("date").str.to_date())
+    closes = dict(zip(daily["date"].to_list(), daily["close"].to_list()))
+    dates = daily["date"].to_list()
+    data = _bundle()
+    for row in ctx["depth"]["episodes"]:
+        ep = next(e for e in data["representative"]["episodes"]
+                  if e["id"] == row["id"])
+        pd = dt.date.fromisoformat(ep["peak_date"])
+        pc = ep["peak_close"]
+        # Same fractional-month rule as the builder: days from the
+        # peak over the mean month length, rounded to 2 decimals —
+        # a close 61 days after the peak is month 2.00, not 2.01.
+        upto = [d for d in dates
+                if pd <= d and round((d - pd).days / 30.4375, 2) <= 2.0]
+        at2 = round((closes[upto[-1]] / pc - 1) * 100, 1)
+        low = round((min(closes[d] for d in upto) / pc - 1) * 100, 1)
+        assert abs(row["at_month_2"] - at2) < 0.05, (row, at2)
+        assert abs(row["low_0_to_2"] - low) < 0.05, (row, low)
+    assert ctx["depth"]["nearest_analogue_label"] == "Dot-com"
+    assert ctx["depth"]["verdict"] == "mixed"
+    cur = ctx["depth"]["episodes"][-1]
+    assert cur["at_month_2"] == -6.7 and cur["low_0_to_2"] == -11.6
+    print("ok context: depth at month +2 recomputes; nearest analogue dot-com")
+
+
+def test_context_earnings():
+    """The current trailing P/E has compressed since the peak month
+    (multiple compression); in 2007 it rose from the peak — the
+    earnings-collapse pattern the verdict rule is built on."""
+    ctx = _context()
+    monthly = bc.load_archive_monthly(ARCH)
+    lookup = dict(zip(monthly["date"].to_list(),
+                      monthly["pe_trailing"].to_list()))
+    cur = ctx["earnings"]["current"]
+    assert cur["pe_at_peak"] == 25.4
+    assert cur["pe_latest"] == 23.68
+    assert cur["pe_latest_date"] == "2026-11-01"
+    assert cur["pe_latest_estimated"] is True
+    assert abs(cur["change_pct"] - (23.68 - 25.4) / 25.4 * 100) < 0.05
+    assert cur["change_pct"] < 0
+    ref = ctx["earnings"]["reference_2007"]
+    assert ref["pe_at_peak"] == 20.68
+    assert ref["pe_at_month_2"] == 22.35
+    assert ref["pe_at_month_12"] == 27.22
+    assert ref["pe_at_month_2"] > ref["pe_at_peak"]
+    assert ctx["earnings"]["verdict"] == "different"
+    # The latest P/E in the archive is the bundle's latest.
+    latest = [(d, v) for d, v in lookup.items() if v is not None][-1]
+    assert str(latest[0]) == cur["pe_latest_date"]
+    assert latest[1] == cur["pe_latest"]
+    print("ok context: earnings compressing now, rose in 2007")
+
+
+def test_context_ai_aggregates():
+    """The AI financing aggregates re-derive from the per-firm stack
+    in the site's AI bundle — the same check the builder runs — and
+    the capex/cash-flow ratio and the two FCF-negative firms match."""
+    ctx = _context()
+    ai = json.loads(
+        (REPO / "docs" / "data" / "ai_financing.json").read_text())
+    stack = {r["firm"]: r for r in ai["latest_stack"]}
+    fed7 = ai["aggregates"]["latest_fed7"]["firms_in_universe"]
+    ecb8 = ai["aggregates"]["latest_ecb8"]["firms_in_universe"]
+
+    def _tot(firms):
+        t = {"leases": 0.0, "purchase": 0.0, "guar": 0.0,
+             "ocf": 0.0, "capex": 0.0, "fcf": 0.0, "debt": 0.0}
+        for f in firms:
+            for c in stack[f].get("commitments") or []:
+                key = {"leases_not_yet_commenced": "leases",
+                       "purchase_take_or_pay": "purchase",
+                       "guarantees_max": "guar"}.get(c["category"])
+                if key and c.get("value_usd"):
+                    t[key] += c["value_usd"]
+            for k, col in (("ocf_ttm_usd", "ocf"),
+                           ("capex_ttm_usd", "capex"),
+                           ("fcf_ttm_usd", "fcf"),
+                           ("debt_usd", "debt")):
+                if stack[f].get(k) is not None:
+                    t[col] += stack[f][k]
+        return t
+
+    f7, e8 = _tot(fed7), _tot(ecb8)
+    fin = ctx["financing"]
+    assert abs(fin["fed7_capex_ttm_bn"] - f7["capex"] / 1e9) < 0.05
+    assert abs(fin["fed7_ocf_ttm_bn"] - f7["ocf"] / 1e9) < 0.05
+    assert abs(fin["fed7_fcf_ttm_bn"] - f7["fcf"] / 1e9) < 0.05
+    assert abs(fin["fed7_debt_bn"] - f7["debt"] / 1e9) < 0.05
+    assert abs(fin["fed7_off_balance_sheet_bn"]
+               - (f7["leases"] + f7["purchase"] + f7["guar"]) / 1e9) < 0.05
+    assert abs(fin["ecb8_off_balance_sheet_bn"]
+               - (e8["leases"] + e8["purchase"] + e8["guar"]) / 1e9) < 0.05
+    assert abs(fin["capex_ocf"] - f7["capex"] / f7["ocf"]) < 0.01
+    assert fin["as_of"] == ai["generated_at"]
+    neg = sorted(r["firm"] for r in fin["firms_fcf_negative"])
+    assert neg == ["amazon", "oracle"], neg
+    assert fin["verdict"] == "mixed"
+    assert fin["telecom_2000"]["capex_2000_bn"] == 121.0
+    print("ok context: AI aggregates re-derive; capex 76% of cash flow")
+
+
+def test_context_funding():
+    """The funding levels re-derive from the pulse bundle; the two CP
+    spreads are stopped (no print in over ten days), not live."""
+    ctx = _context()
+    pulse = json.loads(
+        (REPO / "docs" / "data" / "pulse" / "_meta.json").read_text())
+    ind = pulse["indicators"]
+    fund = ctx["funding"]
+    # The bundle rounds values to 4 decimals; compare within that.
+    for key, ctx_key in (("ficc/hy_oas", "hy_oas"),
+                         ("ficc/ig_oas", "ig_oas"),
+                         ("ficc/bbb_oas", "bbb_oas")):
+        assert abs(fund[ctx_key]["value"] - ind[key]["last_value"]) < 1e-4, key
+        assert fund[ctx_key]["date"] == ind[key]["last_observation"], key
+    assert abs(fund["ofr_fsi"]["value"]
+               - ind["firmwide/ofr_fsi"]["last_value"]["OFR FSI"]) < 1e-4
+    assert fund["ofr_fsi"]["date"] == ind["firmwide/ofr_fsi"]["last_observation"]
+    assert abs(fund["xccy_basis"]["value"]
+               - ind["plumbing/xccy_basis"]["last_value"]) < 1e-4
+    assert fund["hy_oas"]["value"] == 3.55
+    assert fund["verdict"] == "different"
+    for key in ("cp_ois", "fra_ois"):
+        assert fund[key]["stale"] is True, key
+        assert fund[key]["status_label"].startswith("stopped"), key
+    assert fund["cp_ois"]["date"] == "2026-11-24"
+    assert fund["fra_ois"]["date"] == "2026-11-18"
+    print("ok context: funding levels re-derive; CP spreads stopped")
+
+
+def test_context_macro():
+    """Unemployment, Fed funds and CPI YoY at each peak month
+    recompute from the representative macro windows; the current
+    episode's CPI is September 2026, the latest published month."""
+    ctx = _context()
+    data = _bundle()
+    for row in ctx["macro"]["episodes"]:
+        w = data["representative"]["windows"][row["id"]]["macro"]
+        i0 = w["months"].index(0)
+        for key, col in (("unrate_at_peak", "unrate"),
+                         ("fedfunds_at_peak", "fedfunds")):
+            got, want = row[key], w[col][i0]
+            assert (got is None and want is None) or (
+                got is not None and want is not None
+                and abs(got - want) < 0.05), (row, key, got, want)
+    cur = ctx["macro"]["episodes"][-1]
+    assert cur["unrate_at_peak"] == 4.1
+    assert cur["cpi_at_peak"] == 3.7
+    assert cur["cpi_month"] == "2026-09-01"
+    assert ctx["macro"]["unrate_rising"] is False
+    assert ctx["macro"]["verdict"] == "similar"
+    print("ok context: macro at peak recomputes; current CPI is Sep 2026")
+
+
+def test_context_recovery_range():
+    """The +12-month range runs from COVID (+15.6%) to the financial
+    crisis (−37.1%); the current episode has no +12/+24/+36 values —
+    a window that ends at month +2.1 must not return its latest value
+    as the +12-month value."""
+    ctx = _context()
+    data = _bundle()
+    for row in ctx["recovery"]["episodes"][:-1]:
+        w = data["representative"]["windows"][row["id"]]["daily"]
+        upto12 = [v for m, v in zip(w["months"], w["nominal"])
+                  if m <= 12.0 and v is not None]
+        assert abs(row["at_month_12"] - round(upto12[-1], 1)) < 0.05, row
+    cur = ctx["recovery"]["episodes"][-1]
+    assert cur["at_month_12"] is None
+    assert cur["at_month_24"] is None
+    assert cur["at_month_36"] is None
+    r12 = ctx["recovery"]["range_at_month_12"]
+    assert r12["max"] == 15.6 and r12["max_label"] == "COVID"
+    assert r12["min"] == -37.1 and r12["min_label"] == "Financial crisis"
+    assert ctx["recovery"]["verdict"] == "unknown"
+    print("ok context: recovery range +15.6% to −37.1%; current has no +12")
+
+
+def test_context_verdicts_and_markers():
+    """The table has one row per dimension in order, every verdict is
+    an allowed word, the overall sentence names the similar/different/
+    mixed groups, and none of the three markers has fired."""
+    ctx = _context()
+    dims = [v["dimension"] for v in ctx["verdicts"]]
+    assert dims == ["valuation", "depth", "earnings", "financing",
+                    "funding", "macro", "recovery"], dims
+    assert [(v["dimension"], v["verdict"]) for v in ctx["verdicts"]] == [
+        ("valuation", "similar"), ("depth", "mixed"),
+        ("earnings", "different"), ("financing", "mixed"),
+        ("funding", "different"), ("macro", "similar"),
+        ("recovery", "unknown")]
+    for v in ctx["verdicts"]:
+        assert v["verdict"] in bc.CONTEXT_VERDICTS, v
+        assert v["current"] and v["analogue"] and v["verdict_label"], v
+    assert ctx["markers"] == {"pe_rising": False, "hy_above_5": False,
+                              "unemployment_rising": False}
+    assert ctx["overall"].startswith(
+        "Similar on valuation, macro. Different on earnings, funding "
+        "so far. Mixed on depth and speed, financing.")
+    print("ok context: verdict table, markers, overall sentence")
+
+
+def test_context_page():
+    """The page carries the section, the renderer reads the bundle's
+    context block (nothing hardcoded), and the methodology states the
+    verdict rules and the three markers."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert "Is this time different?" in page
+    assert 'id="context-sec"' in page
+    assert 'id="context"' in page
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderContext" in app
+    assert "data.context" in app
+    assert "ctx.verdicts" in app, "the table must read the bundle's verdicts"
+    assert "renderContext(data)" in app, "boot must call renderContext"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "Is this time different? (context section)" in meth
+    assert "90% or more" in meth
+    assert "three markers" in meth
+    print("ok context page: section, renderer, methodology")
 
 
 def test_page_one_chart_per_quantity():
@@ -1042,6 +1313,15 @@ if __name__ == "__main__":
     test_bundle_rule_misses_and_meta()
     test_archive_loader_casts_leading_empty_cape()
     test_archive_only_rebuild_reproduces_package()
+    test_context_valuation_levels()
+    test_context_depth_at_month_2()
+    test_context_earnings()
+    test_context_ai_aggregates()
+    test_context_funding()
+    test_context_macro()
+    test_context_recovery_range()
+    test_context_verdicts_and_markers()
+    test_context_page()
     test_page_one_chart_per_quantity()
     test_page_static_rules()
     print("all crises tests passed")
