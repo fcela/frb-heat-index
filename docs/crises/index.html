@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Comparing Crises — frb-heat-index</title>
-<meta name="description" content="Every 20%+ fall in the monthly-average S&P 500 since 1871, on the same rebased scale — plus what GDP did in each recession, before and after 1947.">
+<meta name="description" content="Every 20%+ fall in the monthly-average S&P 500 since 1871, each quantity on its own chart, every line's peak at month 0 — plus what GDP did in each recession, before and after 1947.">
 <meta property="og:title" content="Comparing Crises — frb-heat-index">
 <meta property="og:description" content="Eighteen market crises and thirty-four recessions on the same scales: nominal and real prices, drawdowns, CAPE and P/E at each peak, and GDP per capita around every NBER recession.">
 <meta property="og:type" content="website">
@@ -60,11 +60,13 @@
     <h1>Every crash on the same scale, <span class="tick">▮</span> and what GDP did</h1>
     <p class="lede">Eighteen times since 1871 the monthly-average S&amp;P 500 has
       fallen 20% or more from a peak. This section puts all eighteen on one
-      rebased scale — nominal and real prices, drawdowns, CAPE and P/E at each
-      peak — and sets them against what GDP per capita did in every NBER
-      recession, in two panels that are deliberately not joined: BEA quarterly
-      accounts from 1947, and Maddison's historical annual estimates before
-      that. The current episode, October 2026, is the latest high to date,
+      scale — nominal and real prices, drawdowns, CAPE and P/E at each
+      peak, each on its own chart — and sets them against what GDP per capita
+      did in every NBER recession, in two panels that are deliberately not
+      joined: BEA quarterly accounts from 1947, and Maddison's historical
+      annual estimates before that. Every chart's x-axis is months from
+      peak, and every line's peak sits at month 0, the origin of every
+      chart. The current episode, October 2026, is the latest high to date,
       not a confirmed peak.</p>
   </header>
 </div>
@@ -91,10 +93,13 @@
     </section>
 
     <section id="market-sec">
-      <h3>Market crises, rebased</h3>
+      <h3>Market crises, change vs peak</h3>
       <p class="blurb">All eighteen crises, months −120 to +120 around the peak
-        month, rebased to 100 at the peak. The color chip in the table below is
-        each crisis's line color; the current episode is dashed red.</p>
+        month, one chart per quantity. Every chart shows percent change vs
+        the peak value — 0 at the peak, negative below it, positive above
+        it — and every line's peak sits at month 0. The color chip in the
+        table below is each crisis's line color; the current episode is
+        dashed red.</p>
       <div id="market"></div>
       <div id="cape-peak"></div>
     </section>
@@ -109,18 +114,19 @@
     <section id="macro-sec">
       <h3>Macro backdrop around market peaks</h3>
       <p class="blurb">Unemployment, the federal funds rate, and CPI inflation
-        in the same ±10-year windows around each market peak. Nulls where a
-        series had not started; never backfilled.</p>
+        in the same ±120-month windows around each market peak, each on its
+        own chart. Nulls where a series had not started; never backfilled.</p>
       <div id="macro"></div>
     </section>
 
     <section id="gdp-bea-sec">
       <h3>GDP: BEA quarterly, 1947–present</h3>
       <p class="blurb">Real GDP per capita around the twelve NBER recessions
-        since 1948, ±40 quarters around the peak quarter. This panel and the
-        historical panel below are separate: the 1947 join is a visible break,
-        not a splice — different units, different methods, different
-        frequency.</p>
+        since 1948, ±120 months around the peak quarter — quarterly
+        observations, 3 months apart, each quantity on its own chart.
+        This panel and the historical panel below are separate: the 1947
+        join is a visible break, not a splice — different units, different
+        methods, different frequency.</p>
       <div id="gdp-bea"></div>
     </section>
 
@@ -128,8 +134,9 @@
       <h3>GDP: historical annual, before 1947</h3>
       <p class="blurb">The twenty-two NBER recessions before 1947 that BEA
         data alone would miss, including 1929 and the 19th-century episodes
-        back to the Panic of 1857. Annual data, ±10 years around the peak
-        year. Pre-1947 numbers are historical estimates, not BEA accounts.</p>
+        back to the Panic of 1857. Annual data, ±120 months around the peak
+        year — yearly observations, 12 months apart, each quantity on its
+        own chart. Pre-1947 numbers are historical estimates, not BEA accounts.</p>
       <div id="gdp-hist"></div>
     </section>
 

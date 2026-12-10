@@ -3,8 +3,9 @@
 What this section computes, from what data, under which definitions.
 The section exists because the heat map, Early Warning, and Pulse of the
 Market all look at the present: this layer looks backwards. Every 20%+
-fall in the monthly-average S&P 500 since 1871, on the same rebased scale,
-plus what GDP per capita did in every NBER recession — in two panels that
+fall in the monthly-average S&P 500 since 1871, on the same scale —
+every series as percent change vs its peak value, every line's peak at
+month 0 — plus what GDP per capita did in every NBER recession — in two panels that
 are deliberately not joined.
 
 Series are fetched by `src/crises/build_crises.py` (monthly, on the 5th;
@@ -76,15 +77,31 @@ Four well-known falls do not meet the 20% bar on monthly-average data
 - **The index is not the same basket across history.** Before 1957 the
   series is the S&P composite (Cowles/Shiller), not the S&P 500.
 - **Windows are ±120 months** around the peak month for market crises
-  (nominal and real prices rebased to 100 at the peak, drawdown, CAPE,
-  trailing P/E, unemployment, federal funds rate, CPI inflation),
-  **±40 quarters** around the peak quarter for BEA GDP episodes, and
-  **±10 years** around the peak year for historical GDP episodes. Nulls
-  where a series had not started, or a window runs past the data edge,
-  are never backfilled.
-- **Normalization is exactly 100.0 at the peak offset** for every
-  window (asserted at every build, along with depths recomputed from
-  the series).
+  (nominal and real prices, drawdown, CAPE, trailing P/E, unemployment,
+  federal funds rate, CPI inflation — monthly observations),
+  **±120 months** around the peak quarter for BEA GDP episodes
+  (quarterly observations, 3 months apart), and **±120 months** around
+  the peak year for historical GDP episodes (annual observations, 12
+  months apart). Nulls where a series had not started, or a window runs
+  past the data edge, are never backfilled. The x-axis on every chart is
+  months from peak, 0 at the peak: the run-up is to the left of 0, the
+  fall and recovery to the right, on one common range, so the shapes are
+  directly comparable.
+- **One chart per quantity.** Every quantity of interest gets its own
+  visible chart — nominal price, real price, drawdown, CAPE, trailing
+  P/E, CAPE at peak, unemployment, federal funds rate, CPI inflation,
+  BEA real GDP per capita, BEA real GDP, Maddison GDP per capita,
+  MeasuringWorth real GDP — each plotting all its episodes overlaid.
+  No chart plots two quantities, and nothing is hidden behind a tab,
+  toggle, or selector. The crisis table stays a table.
+- **Normalization is percent change vs peak, exactly 0.0 at the peak
+  offset** for every rebased window (asserted at every build, along with
+  depths recomputed from the series): y[t] / y[peak] − 1, in percent.
+  Values below the peak are negative, above it positive. (Before the
+  December 2026 revision the same windows were rebased to 100 at the
+  peak; the data did not change, only the scale.) A series with no value
+  at its peak month has no peak to measure against, so its window is
+  null throughout — CAPE for the 1872 peak, which predates CAPE (1881).
 
 ## Price source: the splice and its proof
 
@@ -238,9 +255,10 @@ annual, 1870–2022 (Maddison US gdppc is non-null from 1650, but the panel
 starts with the 1857 recession). It covers all 22 pre-1947 NBER recessions
 — the episodes BEA data alone would miss, including 1929 (depth 32.67%
 per capita, 1929→1933, 11 years to regain), 1937 (6.81%), and the
-19th-century episodes back to the Panic of 1857. Windows: −10/+10 years
+19th-century episodes back to the Panic of 1857. Windows: −120/+120 months
 around the peak year, Maddison gdppc plus the MeasuringWorth aggregate
-real-GDP series as a cross-check line (both 100 at peak year).
+real-GDP series as a cross-check on its own chart (both 0.0 at the peak
+year, as percent change vs peak).
 
 **Annual-data limitations, recorded in each episode's `note`:**
 
