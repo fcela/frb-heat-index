@@ -2,13 +2,15 @@
 
 What this section computes, from what data, under which definitions.
 The section exists because the heat map, Early Warning, and Pulse of the
-Market all look at the present: this layer looks backwards. Every 20%+
-fall in the monthly-average S&P 500 since 1871, on the same scale —
-every series as percent change vs its peak value, every line's peak at
-month 0 — plus what GDP per capita did in every NBER recession — in two panels that
-are deliberately not joined.
+Market all look at the present: this layer looks backwards. The crisis
+rule finds every 20%+ fall in the monthly-average S&P 500 since 1871
+(eighteen episodes); the charts plot seven representative episodes on
+the same scale — every series as percent change vs its peak value,
+every line's peak at month 0, months −36 to +36 — plus what GDP per
+capita did around those episodes — in two panels that are deliberately
+not joined.
 
-Series are fetched by `src/crises/build_crises.py` (monthly, on the 5th;
+Series are fetched by `src/crises/build_crises.py` (daily, 08:00 UTC;
 a failed source marks its entry `error` in `data/crises/_meta.json` and
 keeps its last archived data — never fabricated, never silently spliced).
 All sources are free: Shiller's Yale file, the multpl by-month tables,
@@ -17,8 +19,9 @@ public API, FRED fredgraph CSVs, the Maddison Project Database, and
 MeasuringWorth. No paid feed is used anywhere in the build.
 
 The crisis list is recomputed from the archived monthly series at every
-build. The page states the build date and the data as-of date (the latest
-complete month; an in-progress month is dropped at fetch time).
+build. The page states the build date, the monthly-series as-of date
+(the latest complete month; an in-progress month is dropped at fetch
+time), and the daily-closes as-of date (the latest completed session).
 
 ## The rule
 
@@ -45,11 +48,105 @@ Consequences of the definition, stated rather than smoothed over:
   not include: 1932-09 (24.58%) and 1934-02 (25.71%), brief rally highs
   inside the Great Depression that fell back within months. It also finds
   1902-09 → 1903-10, 29.27% ("Rich Man's Panic").
-- The 2000 peak is 2000-08 (monthly average 1,485.46), not 2000-03: the
-  March 2000 daily peak was higher, but the August 2000 monthly average
-  was higher.
+- The 2000 monthly-average peak is 2000-08 (monthly average 1,485.46),
+  not 2000-03: the March 2000 daily peak was higher, but the August 2000
+  monthly average was higher. The rule uses the monthly peak; the charts
+  use the daily peak (March 24, 2000) — see "Representative episodes".
 - 1987 **is** captured (26.84%) — monthly averaging did not push it
   below 20%.
+
+## Representative episodes
+
+The charts plot seven episodes, chosen for comparison value, not by the
+20% rule. The eighteen-crisis table and bundle stay complete; only the
+charts narrow, for readability. The seven are the known crises:
+
+- **1929** — deepest fall in the record; the Great Depression.
+- **1973–74** — stagflation: the slow grind, 21 months to the trough,
+  seven years to regain the peak.
+- **1987** — fastest crash of the pre-2020 era (Black Monday) with no
+  recession behind it.
+- **2000 (dot-com)** — the most expensive market ever by CAPE.
+- **2007–09 (financial crisis)** — deepest fall since 1929.
+- **2020 (COVID)** — fastest crash and fastest recovery of all. It
+  misses the 20% rule on monthly averages (−17.7%) and is plotted here
+  from daily closes.
+- **Current (2026)** — the live episode to watch: the only one still in
+  progress, with no trough and no recovery yet.
+
+**2022 was considered and left out:** its daily peak-to-trough fall
+(−25.4%) is the shallowest of the set and its slow-grind shape
+duplicates 1973–74, so it adds no comparison the other seven do not
+already give. Its peak (January 3, 2022, 4,796.56) and trough
+(October 12, 2022, 3,577.03) were still computed from the daily closes.
+
+### How each peak was determined (all from the data, at build time)
+
+- **Market peak (daily chart):** the maximum Yahoo ^GSPC daily close
+  inside a calendar search window spanning the run-up. The peak is the
+  argmax, not a chosen date. The current episode is the maximum daily
+  close to date.
+- **Monthly series (real price, CAPE, trailing P/E):** each series' own
+  peak month — its maximum over the 12 months ending at the daily-peak
+  month (the run-up; a maximum taken after the crash would be the
+  recovery, not the peak). That is why CAPE's 2000 peak month is
+  December 1999 while the price peak is March 2000, and why the real
+  price's 2026 peak month is August 2026 while the nominal peak is
+  October 2026 (inflation ate the last two months of nominal gains).
+- **GDP:** the NBER peak quarter where the episode has an NBER recession
+  whose peak month falls within 12 months of the daily peak month;
+  otherwise the quarter containing the market peak (1987 and the current
+  episode had no recession). The market peak and the business-cycle peak
+  are not the same date — 2000 peaked in the market in March 2000 and in
+  the business cycle in March 2001, so its GDP chart is centred a year
+  after its price chart. Where the anchor quarter is not yet published
+  (the current episode: GDP runs through 2026-Q3, the market peak sits
+  in 2026-Q4), the chart anchors on the latest published quarter and
+  says so; the next run re-anchors once the quarter publishes.
+
+Daily peaks, troughs, and depths below were computed from the Yahoo
+daily closes on the December 10, 2026 build (daily closes through
+December 9, 2026); the builder recomputes them at every build and the
+bundle carries the search windows, so a later build can be checked
+against this table. Depths are percent change vs the peak (negative,
+as on the charts' y-axis). Trough is the minimum close after the peak
+before the price regains the peak.
+
+| episode | daily peak | peak close | trough | trough close | depth | months to trough | regained |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1929 | 1929-09-16 | 31.86 | 1932-06-01 | 4.40 | −86.19% | 32.5 | 1954-09-22 |
+| 1973–74 | 1973-01-11 | 120.24 | 1974-10-03 | 62.28 | −48.20% | 20.7 | 1980-07-17 |
+| 1987 | 1987-08-25 | 336.77 | 1987-12-04 | 223.92 | −33.51% | 3.3 | 1989-07-26 |
+| Dot-com | 2000-03-24 | 1,527.46 | 2002-10-09 | 776.76 | −49.15% | 30.5 | 2007-05-30 |
+| Financial crisis | 2007-10-09 | 1,565.15 | 2009-03-09 | 676.53 | −56.78% | 17.0 | 2013-03-28 |
+| COVID | 2020-02-19 | 3,386.15 | 2020-03-23 | 2,237.40 | −33.92% | 1.1 | 2020-08-18 |
+| Current (2026) | 2026-10-06 | 7,818.93 | — (in progress) | — | — | — | — |
+
+Search windows for the daily peaks: 1929: 1928-01-01–1929-12-31;
+1973: 1972-01-01–1973-12-31; 1987: 1986-01-01–1987-12-31; 2000:
+1999-01-01–2000-12-31; 2007: 2006-01-01–2007-12-31; 2020:
+2019-06-01–2020-03-31; current: maximum close to date.
+
+Monthly peak months (each series' own argmax over the 12 months
+ending at the daily-peak month):
+
+| episode | nominal (monthly avg) | real | CAPE | trailing P/E |
+| --- | --- | --- | --- | --- |
+| 1929 | 1929-09 | 1929-09 | 1929-09 | 1929-09 |
+| 1973–74 | 1973-01 | 1973-01 | 1973-01 | 1972-04 |
+| 1987 | 1987-08 | 1987-08 | 1987-08 | 1987-08 |
+| Dot-com | 2000-03 | 1999-12 | 1999-12 | 1999-04 |
+| Financial crisis | 2007-10 | 2007-10 | 2007-05 | 2007-10 |
+| COVID | 2020-01 | 2020-01 | 2020-01 | 2020-02 |
+| Current (2026) | 2026-10 | 2026-08 | 2026-08 | 2025-12 |
+
+CAPE levels at each episode's CAPE peak month: 1929: 32.56; 1973:
+18.71; 1987: 18.33; 2000: 44.20; 2007: 27.55; 2020: 30.99; current:
+41.00. GDP peak quarters: 1929: 1929-Q3 (NBER, annual panel); 1973:
+1973-Q4 (NBER); 1987: 1987-Q3 (market peak, no recession); 2000:
+2001-Q1 (NBER); 2007: 2007-Q4 (NBER); 2020: 2020-Q1 (NBER);
+current: 2026-Q3 (latest published; the market-peak quarter 2026-Q4
+is not yet published).
 
 ## What the rule misses
 
@@ -66,34 +163,46 @@ Four well-known falls do not meet the 20% bar on monthly-average data
 - **1966** — monthly-average peak-to-trough was about −16%, below the
   20% line.
 
+2020 is plotted in the charts above anyway, from daily closes — the rule
+misses it only because monthly averaging smooths its one-month crash
+below the line. The other three are not plotted anywhere.
+
 ## Conventions
 
-- **Prices are monthly averages** (Shiller P; multpl republication;
-  Yahoo-derived for the latest month). A crash inside a month is
-  smoothed; the month-end close would show deeper falls. This is the
-  section's central caveat and is stated on the page.
+- **Prices on the charts are daily closes** (Yahoo ^GSPC, archived in
+  `data/crises/daily.csv` back to 1927-12-30). The crisis rule and the
+  table still run on monthly averages (Shiller P; multpl republication;
+  Yahoo-derived for the latest month) — a crash inside a month is
+  smoothed there, and the month-end close would show deeper falls. This
+  is the section's central caveat and is stated on the page.
 - **Price-only.** Dividends are not reinvested. Total-return falls would
   be shallower and regain times shorter.
 - **The index is not the same basket across history.** Before 1957 the
-  series is the S&P composite (Cowles/Shiller), not the S&P 500.
-- **Windows are ±120 months** around the peak month for market crises
-  (nominal and real prices, drawdown, CAPE, trailing P/E, unemployment,
-  federal funds rate, CPI inflation — monthly observations),
-  **±120 months** around the peak quarter for BEA GDP episodes
-  (quarterly observations, 3 months apart), and **±120 months** around
-  the peak year for historical GDP episodes (annual observations, 12
-  months apart). Nulls where a series had not started, or a window runs
-  past the data edge, are never backfilled. The x-axis on every chart is
-  months from peak, 0 at the peak: the run-up is to the left of 0, the
-  fall and recovery to the right, on one common range, so the shapes are
-  directly comparable.
+  series is the S&P composite (Cowles/Shiller), not the S&P 500. Daily
+  closes before 1957 are Yahoo's backfilled ^GSPC — the same basket
+  caveat.
+- **Windows are ±36 months** around the peak for the representative
+  episodes (daily nominal: fractional-month offsets from the daily peak
+  date; monthly real/CAPE/P/E and macro: integer-month offsets from each
+  series' own peak month or the market peak month; BEA GDP: quarterly
+  observations, 3 months apart, around the peak quarter; historical GDP:
+  annual observations, 12 months apart, around the peak year). Nulls
+  where a series had not started, or a window runs past the data edge,
+  are never backfilled. The x-axis on every chart is months from peak,
+  0 at the peak: the run-up is to the left of 0, the fall and recovery to
+  the right, on one common range, so the shapes are directly comparable.
+  The eighteen-crisis windows in the bundle stay ±120 months; only the
+  charts narrowed.
 - **One chart per quantity.** Every quantity of interest gets its own
-  visible chart — nominal price, real price, drawdown, CAPE, trailing
-  P/E, CAPE at peak, unemployment, federal funds rate, CPI inflation,
-  BEA real GDP per capita, BEA real GDP, Maddison GDP per capita,
-  MeasuringWorth real GDP — each plotting all its episodes overlaid.
-  No chart plots two quantities, and nothing is hidden behind a tab,
-  toggle, or selector. The crisis table stays a table.
+  visible chart — nominal price (daily), real price, CAPE, trailing P/E,
+  CAPE at peak, unemployment, federal funds rate, CPI inflation, BEA
+  real GDP per capita, BEA real GDP, Maddison GDP per capita,
+  MeasuringWorth real GDP — each plotting the representative episodes
+  overlaid. No chart plots two quantities, and nothing is hidden behind
+  a tab, toggle, or selector. The crisis table stays a table. The old
+  drawdown chart is gone: it plotted the nominal series a second time
+  (drawdown was numerically identical to the nominal window), so the
+  nominal chart carries the trough labels instead.
 - **Normalization is percent change vs peak, exactly 0.0 at the peak
   offset** for every rebased window (asserted at every build, along with
   depths recomputed from the series): y[t] / y[peak] − 1, in percent.
@@ -190,16 +299,26 @@ price, and no CAPE. Price and P/E are the only Nov 2026 values.
 ## Current episode
 
 Latest high to date: October 2026, monthly-average price 7,726.69; CAPE
-40.60 at the peak; trailing P/E 25.4 at the peak (estimated — see above).
-Daily record close: Oct 6, 2026 = 7,818.93. Nov 20, 2026 low = 6,910.39
-(−11.62% from the record close). Latest complete close Dec 8, 2026 =
-7,257.08. Nov 2026 monthly average 7,390.20, a 4.35% drawdown from the
-October monthly average. Labelled "latest high to date", not a confirmed
-peak; the window contains only the data that exists. The daily facts are
-computed from the Yahoo daily closes at each build (record close, low
-since the peak, latest complete close) and stored in the bundle meta.
+40.60 at the October peak month; trailing P/E 25.4 at the peak (estimated
+— see above). Daily record close: Oct 6, 2026 = 7,818.93. Nov 20, 2026
+low = 6,910.39 (−11.62% from the record close). Latest complete close
+Dec 9, 2026 = 7,258.07 (−7.17% vs the record close). Nov 2026 monthly
+average 7,390.20, a 4.35% drawdown from the October monthly average.
+Labelled "latest high to date", not a confirmed peak; the window contains
+only the data that exists. The daily facts are computed from the
+assembled daily closes (archive + fresh Yahoo fetch) at each build and
+stored in the bundle meta — never hardcoded — so the daily 08:00 UTC run
+keeps the callout current: a failed Yahoo fetch keeps the last archived
+daily close rather than zeroing the series, and a new high moves the
+peak. CAPE's own peak month for this episode is August 2026 (41.00),
+not October — see "Representative episodes".
 
 ## GDP panels
+
+The tables below list every NBER recession; the charts show the
+representative episodes only — the six post-1947 episodes on the BEA
+charts (1973, 1987, 2000, 2007, 2020, current) and 1929 alone on the
+historical charts.
 
 ### BEA quarterly (12 episodes)
 
@@ -256,9 +375,10 @@ starts with the 1857 recession). It covers all 22 pre-1947 NBER recessions
 — the episodes BEA data alone would miss, including 1929 (depth 32.67%
 per capita, 1929→1933, 11 years to regain), 1937 (6.81%), and the
 19th-century episodes back to the Panic of 1857. Windows: −120/+120 months
-around the peak year, Maddison gdppc plus the MeasuringWorth aggregate
-real-GDP series as a cross-check on its own chart (both 0.0 at the peak
-year, as percent change vs peak).
+around the peak year in the bundle, Maddison gdppc plus the MeasuringWorth
+aggregate real-GDP series as a cross-check on its own chart (both 0.0 at
+the peak year, as percent change vs peak). The charts show 1929 only, at
+±36 months.
 
 **Annual-data limitations, recorded in each episode's `note`:**
 
@@ -323,7 +443,12 @@ union covers the macro era continuously).
 - **Price (Yahoo)** — Yahoo Finance ^GSPC v8 chart API,
   https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC — daily
   closes, averaged to complete months; the latest month the multpl table
-  has not yet published.
+  has not yet published. The full-history fetch (period1 at the first
+  trade date, 1927-12-30) also feeds the representative-episode daily
+  windows and is archived in `data/crises/daily.csv`. Note: the
+  epoch-start form of the same URL starts at 1970-01-01 and silently
+  drops the 1927–1969 closes, including the 1929 peak — the builder
+  uses the first-trade-date form for that reason.
 - **CPI / unemployment (BLS)** — BLS public API v2,
   https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0 and
   .../LNS14000000 — NSA CPI and unemployment, no key, one decade query
@@ -365,7 +490,7 @@ fred.stlouisfed.org (TLS handshake completes, then 0 bytes) — both
 verified on the 2026-12-09 build. Those two routes are implemented the
 same way as the repo's existing fetchers (curl `-f -L`, browser
 user-agent, injectable transports, fixture-tested parsers) and are
-retried on every monthly run from CI's network; the archive-first design
+retried on every daily run from CI's network; the archive-first design
 (committed data + keep-last-good) is what makes that safe. The parsers
 for both routes are tested on fixtures in `tests/test_crises.py`; the
 live multpl and FRED routes themselves could not be exercised from this
@@ -373,8 +498,12 @@ environment.
 
 ## Cadence
 
-Monthly, on the 5th (`crises.yml`, ~08:00 UTC). The underlying series are
-monthly, quarterly, and annual; a monthly refresh keeps every window
-current without chasing daily noise. The workflow runs the builder, the
-crises tests, the landing refresh, commits data + bundle + landing
-changes, and logs the run as an issue.
+Daily, 08:00 UTC (`crises.yml`). The daily run refreshes the Yahoo
+closes and the current episode's latest-value callout; the
+monthly/quarterly/annual series change only when their publishers
+release new data, so most daily runs change only the daily line. The
+workflow runs the builder, the crises tests, the landing refresh,
+commits data + bundle + landing changes, and logs the run as an issue.
+The monthly-series as-of date stays the latest complete month; the
+daily-closes as-of date is the latest completed session, and both are
+shown on the page.

@@ -16,8 +16,13 @@ GDP panels are separate with the 1947 break labelled; the parsers
 (Shiller xls, multpl tables, BLS API, arestockscheap CSV, Yahoo
 monthly averages) on fixtures with zero live calls; and the
 archive-only rebuild — with every fetch failing, the builder
-reproduces the committed package's crisis list, windows, and GDP
-episodes exactly.
+reproduces the committed package's crisis list, windows, GDP
+episodes, and representative section exactly; the representative
+episodes (seven known crises, peaks determined from the data:
+daily closing peaks from the full Yahoo history, monthly series at
+their own peak months, GDP at the NBER peak quarter), the daily
+archive (1927-12-30 to the latest session), and the daily workflow
+schedule.
 """
 
 import datetime as dt
@@ -620,7 +625,170 @@ def test_bundle_current_episode_incomplete_no_extrapolation():
     last_i = max(i for i, _ in vals)
     assert last_i == 120 + 1, (last_i, last_month)
     assert data["meta"]["as_of"] == "2026-11-30"
+    # Daily facts come from the assembled daily frame at build time,
+    # never hardcoded: record close, latest close, and the percent vs
+    # peak recompute from the daily archive.
+    assert data["meta"]["daily_as_of"] == "2026-12-09"
+    cur_meta = data["meta"]["current_episode"]
+    assert cur_meta["record_daily_close_date"] == "2026-10-06"
+    assert abs(cur_meta["record_daily_close"] - 7818.93) < 0.01
+    assert cur_meta["latest_daily_close_date"] == "2026-12-09"
+    assert abs(cur_meta["latest_daily_close"] - 7258.07) < 0.01
+    assert abs((cur_meta["latest_daily_close"]
+                / cur_meta["record_daily_close"] - 1) * 100
+               - (-7.17)) < 0.01
     print("ok bundle: current episode incomplete, nothing extrapolated")
+
+
+def test_yahoo_full_history_starts_1927():
+    """Regression: the epoch-start long-history URL (period1=0)
+    starts at 1970-01-01 and silently drops the 1927–1969 closes,
+    including the 1929 daily peak. The crises fetcher must request
+    from the first trade date, and the parser must keep pre-1970
+    (negative-timestamp) closes."""
+    from src.momentum import yahoo as yh
+    seen = {}
+    payload = json.dumps({"chart": {"result": [{
+        "timestamp": [-1325583000, -1325496600, 1796784000],
+        "indicators": {"quote": [{"close": [17.0, 17.5, 7258.07]}]},
+    }]}}).encode()
+    def fake_transport(url, timeout=60):
+        seen["url"] = url
+        return payload
+    df = yh.fetch_daily_closes_full("^GSPC", transport=fake_transport)
+    assert "period1=-1325583000" in seen["url"], seen["url"]
+    assert df["date"].min() == dt.date(1927, 12, 30), df.head(2)
+    assert df["date"].max() == dt.date(2026, 12, 9), df.tail(2)
+    assert df.height == 3
+    print("ok yahoo: full-history fetch starts 1927-12-30")
+
+
+def test_bundle_daily_archive():
+    daily = pl.read_csv(ARCH / "daily.csv").with_columns(
+        pl.col("date").str.to_date(),
+        pl.col("close").cast(pl.Float64, strict=False))
+    assert daily["date"].min() == dt.date(1927, 12, 30)
+    assert daily["date"].max() == dt.date(2026, 12, 9)
+    assert daily["date"].is_unique().all()
+    assert daily["close"].min() > 0
+    meta = json.loads((ARCH / "_meta.json").read_text())
+    assert meta["n_daily"] == daily.height
+    assert meta["daily_range"] == ["1927-12-30", "2026-12-09"]
+    assert meta["cadence"] == "Daily (08:00 UTC)"
+    print(f"ok bundle: daily archive {daily.height} closes, "
+          f"1927-12-30..2026-12-09")
+
+
+def test_bundle_representative_episodes():
+    """The seven charted episodes: peaks determined from the data
+    (daily closing peaks from the Yahoo daily closes, verified
+    in-session against the full history), troughs and depths
+    recomputed from the daily archive."""
+    data = _bundle()
+    rep = data["representative"]
+    assert len(rep["episodes"]) == 7
+    got = [(e["label"], e["peak_date"], e["peak_close"],
+            e["trough_date"], e["depth_pct"])
+           for e in rep["episodes"]]
+    assert got == [
+        ("1929", "1929-09-16", 31.86, "1932-06-01", -86.19),
+        ("1973–74", "1973-01-11", 120.24, "1974-10-03", -48.2),
+        ("1987", "1987-08-25", 336.77, "1987-12-04", -33.51),
+        ("Dot-com", "2000-03-24", 1527.46, "2002-10-09", -49.15),
+        ("Financial crisis", "2007-10-09", 1565.15, "2009-03-09", -56.78),
+        ("COVID", "2020-02-19", 3386.15, "2020-03-23", -33.92),
+        ("Current (2026)", "2026-10-06", 7818.93, None, None)], got
+    # The current episode is the only incomplete one, with no trough.
+    cur = [e for e in rep["episodes"] if e["status"] == "incomplete"]
+    assert len(cur) == 1 and cur[0]["id"] == "r2026"
+    assert cur[0]["peak_date"] == "2026-10-06"
+    # Monthly series' own peak months (run-up argmax).
+    assert [e["monthly_peak_months"] for e in rep["episodes"]] == [
+        {"real": "1929-09-01", "cape": "1929-09-01", "pe": "1929-09-01"},
+        {"real": "1973-01-01", "cape": "1973-01-01", "pe": "1972-04-01"},
+        {"real": "1987-08-01", "cape": "1987-08-01", "pe": "1987-08-01"},
+        {"real": "1999-12-01", "cape": "1999-12-01", "pe": "1999-04-01"},
+        {"real": "2007-10-01", "cape": "2007-05-01", "pe": "2007-10-01"},
+        {"real": "2020-01-01", "cape": "2020-01-01", "pe": "2020-02-01"},
+        {"real": "2026-08-01", "cape": "2026-08-01", "pe": "2025-12-01"},
+    ]
+    assert [e["cape_at_peak_month"] for e in rep["episodes"]] == [
+        32.56, 18.71, 18.33, 44.2, 27.55, 30.99, 41.0]
+    assert [e["gdp_peak_quarter"] for e in rep["episodes"]] == [
+        "1929-Q3", "1973-Q4", "1987-Q3", "2001-Q1", "2007-Q4",
+        "2020-Q1", "2026-Q3"]
+    assert [e["gdp_peak_basis"] for e in rep["episodes"]] == [
+        "NBER peak quarter", "NBER peak quarter",
+        "quarter containing the market peak (no recession)",
+        "NBER peak quarter", "NBER peak quarter", "NBER peak quarter",
+        "latest published quarter; the market-peak quarter (2026-Q4) "
+        "is not yet published"]
+    for e in rep["episodes"]:
+        assert e["why"], f"{e['id']} needs a why"
+        assert e["peak_search"], f"{e['id']} needs a peak search note"
+    assert "2022" in rep["meta"]["excluded_2022"]
+    print("ok bundle: seven representative episodes, peaks from the data")
+
+
+def test_bundle_representative_windows():
+    """Every representative window spans -36..+36 months from its
+    peak with 0.0 at the peak, at its native frequency; trough depths
+    recompute from the daily archive."""
+    data = _bundle()
+    rep = data["representative"]
+    daily = pl.read_csv(ARCH / "daily.csv").with_columns(
+        pl.col("date").str.to_date(),
+        pl.col("close").cast(pl.Float64, strict=False))
+    closes = dict(zip(daily["date"].to_list(), daily["close"].to_list()))
+    for ep in rep["episodes"]:
+        w = rep["windows"][ep["id"]]
+        dw = w["daily"]
+        assert dw["months"][0] >= -36 and dw["months"][-1] <= 36, ep["id"]
+        i0 = dw["months"].index(0.0)
+        assert dw["nominal"][i0] == 0.0, ep["id"]
+        assert all(dw["months"][i] < dw["months"][i + 1]
+                   for i in range(len(dw["months"]) - 1)), ep["id"]
+        mw = w["monthly"]
+        assert mw["months"] == list(range(-36, 37)), ep["id"]
+        for key in ("real", "cape", "pe"):
+            assert mw[key][36] == 0.0, (ep["id"], key)
+            assert len(mw[key]) == 73
+        mac = w["macro"]
+        assert mac["months"] == list(range(-36, 37)), ep["id"]
+        gw = w["gdp"]
+        assert gw["months"][0] == -36 and gw["months"][-1] == 36, ep["id"]
+        mid = len(gw["months"]) // 2
+        assert gw["months"][mid] == 0, ep["id"]
+        if gw["panel"] == "bea":
+            assert gw["months"] == [3 * q for q in range(-12, 13)], ep["id"]
+            assert gw["gdpc1_pc"][mid] == 0.0 and gw["gdpc1"][mid] == 0.0
+        else:
+            assert gw["panel"] == "historical" and ep["id"] == "r1929"
+            assert gw["months"] == [12 * y for y in range(-3, 4)], ep["id"]
+            assert gw["gdppc"][mid] == 0.0
+        if ep["status"] == "complete":
+            pd = dt.date.fromisoformat(ep["peak_date"])
+            td = dt.date.fromisoformat(ep["trough_date"])
+            depth = -round((closes[pd] - closes[td]) / closes[pd] * 100, 2)
+            assert abs(depth - ep["depth_pct"]) < 0.01, ep["id"]
+            # The trough lies inside the ±36-month window.
+            assert 0 < (td - pd).days / 30.4375 <= 36, ep["id"]
+    # The current episode's latest daily value: Dec 9, 2026, -7.17%.
+    cur = [e for e in rep["episodes"] if e["id"] == "r2026"][0]
+    w = rep["windows"]["r2026"]["daily"]
+    last_i = max(i for i, v in enumerate(w["nominal"]) if v is not None)
+    assert abs(w["nominal"][last_i] - (-7.17)) < 0.01, w["nominal"][last_i]
+    print("ok bundle: representative windows ±36 months, 0.0 at peak")
+
+
+def test_workflow_is_daily():
+    wf = (REPO / ".github" / "workflows" / "crises.yml").read_text()
+    assert 'cron: "0 8 * * *"' in wf, "workflow must run daily at 08:00 UTC"
+    assert "0 8 5 * *" not in wf, "monthly 5th-of-month schedule must be gone"
+    assert "Daily comparing-crises update" in wf
+    assert "daily ~08:00 UTC" in wf
+    assert "workflow_dispatch" in wf
+    print("ok workflow: daily 08:00 UTC with manual dispatch")
 
 
 def test_bundle_gdp_panels_separate_with_1947_break():
@@ -666,10 +834,12 @@ def test_bundle_rule_misses_and_meta():
     assert data["meta"]["unverified"], "unverified items must be listed"
     meta = json.loads((ARCH / "_meta.json").read_text())
     assert meta["n_crises"] == 18
+    assert meta["n_representative_episodes"] == 7
     assert meta["n_gdp_episodes"] == 12
     assert meta["n_historical_episodes"] == 22
     assert meta["n_months"] == 1871
     assert meta["n_quarters"] == 319
+    assert meta["daily_as_of"] == "2026-12-09"
     assert meta["n_error"] == sum(
         1 for v in meta["fetches"].values()
         if v.get("status") == "error"), "n_error must count error fetches"
@@ -684,12 +854,13 @@ def test_bundle_rule_misses_and_meta():
 def test_archive_only_rebuild_reproduces_package():
     """With every fetch failing, the builder rebuilds the package
     from the committed archive and must reproduce the committed
-    crisis list, windows, and GDP episodes exactly."""
+    crisis list, windows, GDP episodes, and representative section
+    exactly (the daily closes come from the archived daily.csv)."""
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         (root / "data" / "crises").mkdir(parents=True)
         for name in ("monthly.csv", "quarterly.csv", "annual_gdp.csv",
-                     "crises.json"):
+                     "daily.csv", "crises.json"):
             shutil.copy(ARCH / name, root / "data" / "crises" / name)
         want = json.loads((ARCH / "crises.json").read_text())
         bc.build(transports=FAILING_TRANSPORTS, repo=root,
@@ -698,6 +869,8 @@ def test_archive_only_rebuild_reproduces_package():
             (root / "data" / "crises" / "crises.json").read_text())
         assert got["crises"] == want["crises"], "crisis list drifted"
         assert got["windows"] == want["windows"], "windows drifted"
+        assert got["representative"] == want["representative"], \
+            "representative section drifted"
         assert got["gdp_episodes"]["episodes"] == \
             want["gdp_episodes"]["episodes"]
         assert got["gdp_episodes"]["windows"] == \
@@ -706,7 +879,8 @@ def test_archive_only_rebuild_reproduces_package():
             want["gdp_historical"]["episodes"]
         assert got["gdp_historical"]["windows"] == \
             want["gdp_historical"]["windows"]
-        for name in ("monthly.csv", "quarterly.csv", "annual_gdp.csv"):
+        for name in ("monthly.csv", "quarterly.csv", "annual_gdp.csv",
+                     "daily.csv"):
             assert (root / "data" / "crises" / name).read_bytes() == \
                 (ARCH / name).read_bytes(), f"{name} drifted"
     print("ok rebuild: archive-only run reproduces the package exactly")
@@ -785,26 +959,37 @@ def test_archive_loader_casts_leading_empty_cape():
 def test_page_one_chart_per_quantity():
     """Regression: every quantity in the bundle has exactly one chart
     definition in app.js, and no chart plots two quantities. The
-    market/macro quantities are each read once by windowChart; each
-    GDP series is passed once to the single-series gdpChart; the
-    two-series gdpChart form (yKeys) is gone."""
+    market/macro quantities are each read once by repChart from the
+    representative windows; each GDP series is passed once; the
+    drawdown chart is gone (it duplicated the nominal series)."""
     app = (REPO / "docs" / "crises" / "app.js").read_text()
     assert "yKeys" not in app, "gdpChart must take one series, not yKeys"
     assert "xKey" not in app, "GDP x-axis is months, not quarters/years"
-    for key in ("nominal", "real", "drawdown", "cape", "pe"):
-        assert app.count(f"w.{key}[i]") == 1, \
-            f"market quantity {key} must be charted exactly once"
+    assert "w.drawdown" not in app, \
+        "the drawdown chart duplicated nominal and must be gone"
+    assert "w.daily.nominal[i]" in app
+    assert app.count("w.daily.nominal[i]") == 1, \
+        "nominal daily must be charted exactly once"
+    for key in ("real", "cape", "pe"):
+        assert app.count(f"w.monthly.{key}[i]") == 1, \
+            f"monthly quantity {key} must be charted exactly once"
     for key in ("unrate", "fedfunds", "cpi_yoy"):
-        assert app.count(f'macroChart(data, "{key}"') == 1, \
+        assert app.count(f"w.macro.{key}[i]") == 1, \
             f"macro quantity {key} must be charted exactly once"
-    for key in ("gdpc1_pc", "gdpc1", "gdppc", "mw_real_gdp"):
-        assert app.count(f'series: "{key}"') == 1, \
+    for key in ("gdpc1_pc", "gdppc", "mw_real_gdp"):
+        assert app.count(f"w.gdp.{key}") == 1, \
             f"GDP quantity {key} must be charted exactly once"
+    import re as _re
+    assert len(_re.findall(r"w\.gdp\.gdpc1(?![_a-z])", app)) == 1, \
+        "GDP quantity gdpc1 must be charted exactly once"
     assert "quarters from peak" not in app
     assert "years from peak" not in app
-    assert app.count('"months from peak"') >= 2, \
-        "every chart's x-axis must be labelled months from peak"
+    assert app.count('"Months from peak"') >= 1, \
+        "every chart's x-axis must be labelled Months from peak"
     assert "change vs peak (%)" in app
+    assert "data.representative" in app, \
+        "charts must read the representative episodes"
+    assert "valueAnnotations" in app, "trough annotations must exist"
     print("ok page: one chart per quantity, months-from-peak axes")
 
 
@@ -816,8 +1001,11 @@ def test_page_static_rules():
     page = (REPO / "docs" / "crises" / "index.html").read_text()
     for needle in ("methodology.md", "monthly-average", "price-only",
                    "1947", "What the rule misses", "change vs peak",
-                   "month 0"):
+                   "month 0", "Seven representative episodes",
+                   "refreshed daily (08:00 UTC)",
+                   "the line to watch if the AI buildout unwinds"):
         assert needle in page, f"page lacks {needle!r}"
+    assert "refreshed monthly (5th)" not in page
     assert 'id="gdp-bea-sec"' in page
     assert 'id="gdp-hist-sec"' in page
     print("ok page: straight-line charts, honesty block, both GDP panels")
@@ -845,6 +1033,11 @@ if __name__ == "__main__":
     test_bundle_meta_strings_match_builder()
     test_bundle_provenance_on_every_series()
     test_bundle_current_episode_incomplete_no_extrapolation()
+    test_yahoo_full_history_starts_1927()
+    test_bundle_daily_archive()
+    test_bundle_representative_episodes()
+    test_bundle_representative_windows()
+    test_workflow_is_daily()
     test_bundle_gdp_panels_separate_with_1947_break()
     test_bundle_rule_misses_and_meta()
     test_archive_loader_casts_leading_empty_cape()

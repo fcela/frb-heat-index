@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Comparing Crises — frb-heat-index</title>
-<meta name="description" content="Every 20%+ fall in the monthly-average S&P 500 since 1871, each quantity on its own chart, every line's peak at month 0 — plus what GDP did in each recession, before and after 1947.">
+<meta name="description" content="Seven representative market crashes on the same scale — daily closes around each peak, months −36 to +36, every line's peak at month 0 — plus what GDP did, before and after 1947. The full eighteen-crisis table stays below the charts.">
 <meta property="og:title" content="Comparing Crises — frb-heat-index">
-<meta property="og:description" content="Eighteen market crises and thirty-four recessions on the same scales: nominal and real prices, drawdowns, CAPE and P/E at each peak, and GDP per capita around every NBER recession.">
+<meta property="og:description" content="Seven representative crashes and thirty-four recessions on the same scales: daily prices, real prices, CAPE and P/E at each peak, and GDP per capita around every NBER recession.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='6' height='28' fill='%232166ac'%3E%3Crect x='10' y='10' width='6' height='20' fill='%23f4a582'%3E%3Crect x='18' y='6' width='6' height='24' fill='%23d6604d'%3E%3Crect x='26' y='14' width='4' height='16' fill='%23b2182b'%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,16 +58,18 @@
   <header class="pulse-hero">
     <p class="kicker">Comparing Crises · market crashes &amp; recessions since 1871</p>
     <h1>Every crash on the same scale, <span class="tick">▮</span> and what GDP did</h1>
-    <p class="lede">Eighteen times since 1871 the monthly-average S&amp;P 500 has
-      fallen 20% or more from a peak. This section puts all eighteen on one
-      scale — nominal and real prices, drawdowns, CAPE and P/E at each
-      peak, each on its own chart — and sets them against what GDP per capita
-      did in every NBER recession, in two panels that are deliberately not
-      joined: BEA quarterly accounts from 1947, and Maddison's historical
-      annual estimates before that. Every chart's x-axis is months from
-      peak, and every line's peak sits at month 0, the origin of every
-      chart. The current episode, October 2026, is the latest high to date,
-      not a confirmed peak.</p>
+    <p class="lede">Seven representative crashes since 1929, each on its own
+      scale — daily closing prices, real prices, CAPE and P/E at each
+      peak, each on its own chart — and what GDP per capita did around
+      them, in two panels that are deliberately not joined: BEA
+      quarterly accounts from 1947, and Maddison's historical annual
+      estimates before that. Every chart's x-axis is months from
+      peak, −36 to +36, and every line's peak sits at month 0, the
+      origin of every chart. The full list of eighteen crises the
+      rule finds since 1871 stays in the table below the charts. The
+      current episode, October 2026, is the latest high to date, not
+      a confirmed peak — and it is the line to watch if the AI buildout unwinds:
+      the only episode still in progress, with no trough and no recovery yet.</p>
   </header>
 </div>
 
@@ -85,21 +87,40 @@
         episode even before the old peak is regained. Where the market never
         regained a prior peak, the rule folds later declines into one long
         episode — 1872–77, 1881–96, 1909–21, 1937–42 — which the table's
-        context column says plainly. The 2000 peak is August 2000, not March:
-        the March 2000 daily peak was higher, but the August monthly average
-        was higher. Prices here are monthly-average, price-only (dividends not
+        context column says plainly. Prices here are monthly-average, price-only (dividends not
         reinvested), and the index before 1957 is the S&amp;P composite, not
         the S&amp;P 500.</p>
+      <p class="blurb"><strong>Where the peaks come from.</strong> The charts do not use the
+        monthly-average peaks above. Each episode's peak is determined from
+        the data at every build: the market peak is the highest <em>daily</em>
+        close in the run-up (Yahoo ^GSPC daily closes) — so the dot-com peak
+        is March 24, 2000, not August 2000: the March daily peak was higher,
+        but the August monthly average was higher. Each monthly series is
+        measured from its own peak month (its maximum over the 12 months
+        ending at the daily-peak month): CAPE peaked in December 1999, not
+        March 2000. GDP is centred on the NBER peak quarter where the
+        episode has a recession near the market peak, and on the quarter
+        containing the market peak where it has none. The exact peak dates,
+        search windows, and depths are in the methodology.</p>
     </section>
 
     <section id="market-sec">
       <h3>Market crises, change vs peak</h3>
-      <p class="blurb">All eighteen crises, months −120 to +120 around the peak
-        month, one chart per quantity. Every chart shows percent change vs
+      <p class="blurb">Seven representative episodes, months −36 to +36 around the peak,
+        one chart per quantity. Every chart shows percent change vs
         the peak value — 0 at the peak, negative below it, positive above
-        it — and every line's peak sits at month 0. The color chip in the
-        table below is each crisis's line color; the current episode is
-        dashed red.</p>
+        it — and every line's peak sits at month 0. The charts show seven
+        episodes for readability; the full list of eighteen is in the table
+        below. The seven are the known crises, each in for a reason:
+        <strong>1929</strong> (deepest fall), <strong>1973–74</strong>
+        (stagflation, the slow grind), <strong>1987</strong> (fastest crash
+        before 2020, no recession behind it), <strong>Dot-com</strong> (the
+        most expensive market ever by CAPE), <strong>Financial crisis</strong>
+        (deepest fall since 1929), <strong>COVID</strong> (fastest crash and
+        fastest recovery of all), and the <strong>Current (2026)</strong>
+        episode — the live one to watch. 2022 was considered and left out:
+        its fall was the shallowest of the set and its slow-grind shape
+        duplicates 1973–74. The current episode is dashed navy.</p>
       <div id="market"></div>
       <div id="cape-peak"></div>
     </section>
@@ -107,24 +128,30 @@
     <section id="table-sec">
       <h3>The crisis table</h3>
       <p class="blurb">Peak, trough, depth, time to trough, time to regain the
-        peak, and valuation at the peak — the numbers behind the charts.</p>
+        peak, and valuation at the peak — the numbers behind the charts.
+        All eighteen crises the rule finds, on monthly-average prices.
+        The color chip marks the seven charted episodes in their chart
+        colors; the 2020 (COVID) episode has no row here — it misses the
+        20% rule on monthly averages — but it is plotted in the charts
+        above from daily closes.</p>
       <div id="crisis-table"></div>
     </section>
 
     <section id="macro-sec">
       <h3>Macro backdrop around market peaks</h3>
       <p class="blurb">Unemployment, the federal funds rate, and CPI inflation
-        in the same ±120-month windows around each market peak, each on its
-        own chart. Nulls where a series had not started; never backfilled.</p>
+        in the same ±36-month windows around each market peak, each on its
+        own chart, for the same seven episodes. Nulls where a series had not started; never backfilled.</p>
       <div id="macro"></div>
     </section>
 
     <section id="gdp-bea-sec">
       <h3>GDP: BEA quarterly, 1947–present</h3>
-      <p class="blurb">Real GDP per capita around the twelve NBER recessions
-        since 1948, ±120 months around the peak quarter — quarterly
+      <p class="blurb">Real GDP per capita around the six representative episodes
+        with BEA data, ±36 months around the peak quarter — quarterly
         observations, 3 months apart, each quantity on its own chart.
-        This panel and the historical panel below are separate: the 1947
+        The table below the charts lists all twelve NBER recessions since
+        1948. This panel and the historical panel below are separate: the 1947
         join is a visible break, not a splice — different units, different
         methods, different frequency.</p>
       <div id="gdp-bea"></div>
@@ -132,31 +159,50 @@
 
     <section id="gdp-hist-sec">
       <h3>GDP: historical annual, before 1947</h3>
-      <p class="blurb">The twenty-two NBER recessions before 1947 that BEA
-        data alone would miss, including 1929 and the 19th-century episodes
-        back to the Panic of 1857. Annual data, ±120 months around the peak
-        year — yearly observations, 12 months apart, each quantity on its
-        own chart. Pre-1947 numbers are historical estimates, not BEA accounts.</p>
+      <p class="blurb">The one representative episode before 1947: 1929.
+        Annual data, ±36 months around the peak year — yearly observations,
+        12 months apart, each quantity on its own chart. The table below
+        lists all twenty-two NBER recessions before 1947. Pre-1947 numbers are historical estimates, not BEA accounts.</p>
       <div id="gdp-hist"></div>
     </section>
 
     <section id="misses-sec">
       <h3>What the rule misses</h3>
       <p class="blurb">Four well-known falls do not meet the 20% bar on
-        monthly-average data. They are not plotted as crises above; they are
-        listed here so the rule's blind spot is visible. The reason in every
-        case is the same: monthly averaging smooths intra-month falls.</p>
+        monthly-average data. They are not plotted as crises in the table
+        below; they are listed here so the rule's blind spot is visible.
+        The reason in every case is the same: monthly averaging smooths
+        intra-month falls. 2020 is plotted in the charts above anyway,
+        from daily closes.</p>
       <div id="misses"></div>
     </section>
 
     <section id="honesty-sec" class="honesty">
       <h3>What to be careful about</h3>
-      <p><strong>Monthly-average prices.</strong> Every price is the average of
-        the month's closes, not the month-end close. A crash that happens inside
-        a month is smoothed: COVID fell 34% peak-to-trough on daily closes but
-        only 17.7% on monthly averages, which is why it is not a crisis here.
-        The 1987 crash is captured (26.84%) — monthly averaging did not push it
+      <p><strong>Daily closes on the charts, monthly averages in the table.</strong>
+        The charts plot daily closing prices, so a crash that happens inside
+        a month is shown in full: COVID fell 34% peak-to-trough on daily closes.
+        The crisis rule and the table still run on monthly-average prices —
+        that is why COVID is not a row in the table (only 17.7% on monthly
+        averages) even though it is plotted in the charts. The 1987 crash is
+        captured by the rule too (26.84%) — monthly averaging did not push it
         below the line.</p>
+      <p><strong>Peaks are determined from the data, not chosen.</strong> Each
+        episode's market peak is the highest daily close inside a calendar
+        search window spanning the run-up (1929: Sep 16, 1929; 1973: Jan 11,
+        1973; 1987: Aug 25, 1987; dot-com: Mar 24, 2000; financial crisis:
+        Oct 9, 2007; COVID: Feb 19, 2020). The current episode's peak is the
+        highest close to date, checked again at every daily build and shown
+        in the banner above — if the market makes a new high, the peak moves.
+        Monthly series
+        are measured from their own peak months, which can differ: CAPE
+        peaked in December 1999, three months before the dot-com price peak.
+        GDP is centred on the NBER peak quarter where the episode has a
+        recession near the market peak (2000's GDP chart is centred on
+        2001-Q1, a year after its market peak), and on the quarter
+        containing the market peak where it has none. Daily closes before
+        1957 are the S&amp;P composite (Yahoo's backfilled ^GSPC), not the
+        modern S&amp;P 500.</p>
       <p><strong>Price-only.</strong> Dividends are not reinvested. Total-return
         falls would be shallower, and regain times shorter, than the price-only
         figures shown.</p>
@@ -228,9 +274,10 @@
         <a href="../momentum/">Pulse of the Market</a>. Every definition,
         threshold, and data route is stated in the
         <a href="methodology.md">methodology</a>. Data:
-        <code>../data/crises.json</code>, refreshed monthly (5th) by the
+        <code>../data/crises.json</code>, refreshed daily (08:00 UTC) by the
         <code>crises.yml</code> pipeline from free public sources only;
-        per-series CSVs under <code>data/crises/</code>. The crisis rule is
+        per-series CSVs under <code>data/crises/</code>, including the daily
+        closes in <code>data/crises/daily.csv</code>. The crisis rule is
         recomputed from the archived monthly series at every build; a failed
         fetch keeps the last archived data and is marked in
         <code>data/crises/_meta.json</code>.</p>

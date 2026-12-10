@@ -12,12 +12,37 @@ historical: 12-month steps). The underlying data did not change; only the window
 the GDP window x-axis keys changed. The normalization statements below are updated to the
 new form; the fetch and overlap evidence is unchanged.
 
+Revision 2026-12-10 (second): the charts were rebuilt to the reference form — seven
+representative episodes (1929, 1973–74, 1987, dot-com, financial crisis, COVID, current
+2026) on months −36 to +36, daily closing prices on the nominal chart, each monthly series
+measured from its own peak month, GDP at the NBER peak quarter (or the quarter containing
+the market peak where there is no recession). Peaks were determined from the data at build
+time: daily peaks are the maximum Yahoo ^GSPC daily close in the search windows recorded
+in the bundle (`representative.episodes[].peak_search`); the full daily history is archived
+in `daily.csv` (24,853 closes, 1927-12-30 to 2026-12-09). 2022 was considered and left out
+(shallowest fall, −25.4% daily, slow-grind shape duplicating 1973–74). The eighteen-crisis
+table and bundle stay complete; only the charts narrowed. The old drawdown chart is gone —
+it duplicated the nominal series exactly. The workflow moved from monthly (5th) to daily
+(08:00 UTC); the daily run refreshes the current episode's latest-value callout from the
+latest Yahoo close. Daily peaks/troughs/depths: 1929 Sep 16 1929 31.86 / Jun 1 1932 4.40
+−86.19%; 1973 Jan 11 1973 120.24 / Oct 3 1974 62.28 −48.20%; 1987 Aug 25 1987 336.77 /
+Dec 4 1987 223.92 −33.51%; dot-com Mar 24 2000 1,527.46 / Oct 9 2002 776.76 −49.15%;
+financial crisis Oct 9 2007 1,565.15 / Mar 9 2009 676.53 −56.78%; COVID Feb 19 2020
+3,386.15 / Mar 23 2020 2,237.40 −33.92%; current Oct 6 2026 7,818.93, latest close
+Dec 9 2026 7,258.07 (−7.17% vs peak), low since peak Nov 20 2026 6,910.39 (−11.62%).
+Note: the epoch-start Yahoo long-history URL (period1=0) starts at 1970-01-01 and silently
+drops the 1927–1969 closes; the builder uses the first-trade-date form (period1=
+−1325583000). Fetches on this build: live — Shiller, arestockscheap, BLS, Yahoo, Maddison,
+MeasuringWorth; failed (known egress blocks from this VM, archive kept) — multpl ×2
+(empty replies), FRED ×4 (60 s timeouts).
+
 ## Files delivered
 
 | file | contents |
 | --- | --- |
-| `crises.json` | Market crises (18), ±120-month windows, `gdp_episodes` (BEA quarterly, 12), `gdp_historical` (Maddison annual, 22) |
+| `crises.json` | Market crises (18), ±120-month windows, `representative` (7 episodes, ±36-month windows), `gdp_episodes` (BEA quarterly, 12), `gdp_historical` (Maddison annual, 22) |
 | `monthly.csv` | 1,871 months, 1871-01 to 2026-11: `date, price_nominal, cape, pe_trailing, cpi, price_real, pe_estimated, cape_estimated` |
+| `daily.csv` | 24,853 daily closes, 1927-12-30 to 2026-12-09: `date, close` (Yahoo ^GSPC, full history from the first trade date) |
 | `quarterly.csv` | 319 quarters, 1947-Q1 to 2026-Q3: `date, gdpc1, pop, pop_estimated, gdpc1_pc` |
 | `annual_gdp.csv` | 1790–2025: `year, gdppc_maddison, pop_maddison, mw_real_gdp, mw_pop, mw_gdp_pc` |
 
