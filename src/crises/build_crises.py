@@ -34,9 +34,12 @@ trough start a new episode even before the old peak is regained. The
 current episode (peak October 2026) is the latest high to date,
 labelled incomplete — never a confirmed peak, never extrapolated.
 
-Refresh cadence is monthly (5th of the month, crises.yml); the
-underlying series are monthly, quarterly, and annual, so a monthly
-refresh keeps every window current without chasing daily noise.
+Refresh cadence is daily (08:00 UTC, crises.yml); the daily Yahoo
+closes refresh the current episode and its latest-value callout on
+every run, while the slower monthly/quarterly/annual series simply
+do not change on most runs. The underlying series are monthly,
+quarterly, and annual, so a daily refresh keeps the current line
+current without chasing daily noise in the slow series.
 
 Run: python3 -m src.crises.build_crises
 """
@@ -58,7 +61,7 @@ from zoneinfo import ZoneInfo
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from src.momentum.yahoo import fetch_daily_closes_long  # noqa: E402
+from src.momentum.yahoo import fetch_daily_closes_full  # noqa: E402
 from src.pulse.fred import fetch_fred_csv  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
@@ -182,6 +185,89 @@ UNVERIFIED = [
     "Real GDP per capita is computed, not the FRED series A939RC1Q052SBEA (its fredgraph CSV 404s); no direct validation against the FRED series was possible.",
     "December 2026 is excluded everywhere (in-progress month).",
 ]
+
+# ----------------------------------------------------------------------
+# Representative episodes: the seven crises the charts plot.
+#
+# The eighteen-crisis table and bundle stay complete; the charts
+# narrow to these seven for readability. The canon is the known
+# crises: 1929 (deepest fall), 1973-74 (stagflation, slow grind),
+# 1987 (fastest crash of the pre-2020 era), 2000 (dot-com), 2007-09
+# (financial crisis), 2020 (COVID — the fastest crash and recovery
+# of all, trough 1.1 months after the peak, peak regained in 6
+# months), and the current 2026 episode (the live one to watch).
+# 2022 was considered and left out: its fall (-25.4% daily) is the
+# shallowest of the set and its slow-grind shape duplicates 1973-74,
+# so it adds no comparison the other seven do not already give.
+#
+# Peaks are determined from the data at build time, never from
+# memory or the old table:
+# - Market charts: the daily closing peak — the maximum Yahoo ^GSPC
+#   daily close inside the episode's search window (a calendar window
+#   spanning the run-up; the peak is the argmax, not a chosen date).
+#   The current episode is the maximum daily close to date.
+# - Monthly series (real price, CAPE, trailing P/E): each series'
+#   own peak month — its maximum over the 12 months ending at the
+#   daily-peak month (the run-up; a maximum taken after the crash
+#   would be the recovery, not the peak).
+# - GDP: the NBER peak quarter where the episode has an NBER
+#   recession whose peak month falls within 12 months of the daily
+#   peak month; otherwise the quarter containing the market peak
+#   (1987 and the current episode had no recession). The market peak
+#   and the business-cycle peak are not the same date: 2000 peaked
+#   in the market in March 2000 and in the business cycle in March
+#   2001, so its GDP chart is centred a year after its price chart.
+# ----------------------------------------------------------------------
+
+REP_EPISODES = [
+    {"id": "r1929", "label": "1929", "short": "1929",
+     "search": (dt.date(1928, 1, 1), dt.date(1929, 12, 31)),
+     "why": "Deepest fall in the record (-86% on daily closes); the Great Depression.",
+     "context": "1929 crash; Great Depression."},
+    {"id": "r1973", "label": "1973–74", "short": "1973",
+     "search": (dt.date(1972, 1, 1), dt.date(1973, 12, 31)),
+     "why": "Stagflation: the slow grind — 21 months to the trough, seven years to regain the peak.",
+     "context": "Peak before the 1973-75 recession; oil shock and stagflation."},
+    {"id": "r1987", "label": "1987", "short": "1987",
+     "search": (dt.date(1986, 1, 1), dt.date(1987, 12, 31)),
+     "why": "Fastest crash of the pre-2020 era (Black Monday) with no recession behind it — the market fell on its own.",
+     "context": "Peak before Black Monday, October 1987."},
+    {"id": "r2000", "label": "Dot-com", "short": "2000",
+     "search": (dt.date(1999, 1, 1), dt.date(2000, 12, 31)),
+     "why": "Dot-com bubble; the most expensive market ever by CAPE (44.2 at its peak month).",
+     "context": "Peak of the dot-com bubble; 2001 recession followed."},
+    {"id": "r2007", "label": "Financial crisis", "short": "2007",
+     "search": (dt.date(2006, 1, 1), dt.date(2007, 12, 31)),
+     "why": "Great Financial Crisis; the deepest fall since 1929 on daily closes (-56.8%).",
+     "context": "Peak before the Great Financial Crisis; 2007-09 recession."},
+    {"id": "r2020", "label": "COVID", "short": "2020",
+     "search": (dt.date(2019, 6, 1), dt.date(2020, 3, 31)),
+     "why": "Fastest crash and fastest recovery of all: trough 1.1 months after the peak, peak regained in 6 months. It misses the 20% rule on monthly averages (-17.7%) and is plotted here from daily closes.",
+     "context": "COVID crash; the 2020 recession (February–April 2020)."},
+    {"id": "r2026", "label": "Current (2026)", "short": "2026",
+     "search": None,  # the maximum daily close to date
+     "why": "The live episode to watch: the only one still in progress, with no trough and no recovery yet. If the AI buildout unwinds, this is the line that will show it.",
+     "context": "Latest high to date; not a confirmed peak."},
+]
+
+REP_EXCLUDED_2022 = (
+    "2022 was considered and left out: its daily peak-to-trough fall "
+    "(-25.4%) is the shallowest of the set and its slow-grind shape "
+    "duplicates 1973-74, so it adds no comparison the other seven do "
+    "not already give. Its peak (January 3, 2022, 4,796.56) and trough "
+    "(October 12, 2022, 3,577.03) were still computed from the daily "
+    "closes; it stays in the eighteen-crisis table as the December "
+    "2021 monthly-average peak.")
+
+# Mean month length in days, for mapping daily closes to fractional
+# months from peak on the daily chart.
+MEAN_MONTH_DAYS = 30.4375
+
+# Daily closes are archived (data/crises/daily.csv) so a failed Yahoo
+# fetch keeps the last good daily history and the current episode's
+# latest value still refreshes from the archive. The archive starts
+# at Yahoo's first ^GSPC trade date, 1927-12-30.
+DAILY_START = dt.date(1927, 12, 30)
 
 BREAK_1947 = (
     "Two panels, not a splice. The BEA quarterly panel (chained 2017 "
@@ -564,7 +650,11 @@ def fetch_fred_series(fred_id: str, transport=None) -> pl.DataFrame:
 
 
 def fetch_yahoo_daily(transport=None) -> pl.DataFrame:
-    return fetch_daily_closes_long("^GSPC", transport=transport)
+    """Full-history daily closes (back to 1927-12-30): the
+    representative episodes need the 1929 daily peak, which the
+    epoch-start long-history route silently drops (it starts at
+    1970-01-01)."""
+    return fetch_daily_closes_full("^GSPC", transport=transport)
 
 
 def fetch_maddison(transport=None) -> pl.DataFrame:
@@ -673,6 +763,45 @@ def load_archive_bundle(data_dir: Path):
     if not p.exists():
         return None
     return json.loads(p.read_text())
+
+
+def load_archive_daily(data_dir: Path):
+    p = data_dir / "daily.csv"
+    if not p.exists():
+        return None
+    return pl.read_csv(p).with_columns(
+        pl.col("date").str.to_date(),
+        pl.col("close").cast(pl.Float64, strict=False),
+    ).sort("date")
+
+
+def assemble_daily(archive, fresh):
+    """Archive daily closes + fresh full-history fetch -> daily
+    frame. Fresh rows overwrite archived rows on the same date
+    (Yahoo revises closes rarely; the fresh fetch is authoritative
+    for the tail). A failed fetch leaves the archive untouched, so
+    the current episode's latest value still comes from the last
+    good daily history."""
+    rows = {}
+    if archive is not None:
+        for d, v in zip(archive["date"].to_list(),
+                        archive["close"].to_list()):
+            if v is not None:
+                rows[d] = v
+    if fresh is not None:
+        for d, v in zip(fresh["date"].to_list(),
+                        fresh["value"].to_list()):
+            rows[d] = v
+    if not rows:
+        raise RuntimeError("assembled daily frame is empty")
+    dates = sorted(rows)
+    frame = pl.DataFrame(
+        {"date": dates, "close": [rows[d] for d in dates]}).sort("date")
+    if frame["date"].min() > DAILY_START:
+        raise RuntimeError(
+            f"daily archive starts {frame['date'].min()}, expected "
+            f"{DAILY_START} (Yahoo full history)")
+    return frame
 
 
 def macro_from_windows(bundle):
@@ -1181,6 +1310,336 @@ def attach_macro_windows(crises_out, windows, macro):
 
 
 # ----------------------------------------------------------------------
+# Representative episodes (the seven crises the charts plot)
+# ----------------------------------------------------------------------
+
+
+def _months_between(d0: dt.date, d1: dt.date) -> float:
+    """Fractional months from d0 to d1 (days / mean month length)."""
+    return round((d1 - d0).days / MEAN_MONTH_DAYS, 2)
+
+
+def _add_months(d: dt.date, k: int) -> dt.date:
+    y = d.year + (d.month - 1 + k) // 12
+    m = (d.month - 1 + k) % 12 + 1
+    return dt.date(y, m, 1)
+
+
+def _monthly_peak_month(monthly, col: str, peak_month: dt.date):
+    """A monthly series' own peak month: its maximum over the 12
+    months ending at the daily-peak month (the run-up). Returns
+    (month, value) or (None, None) when the series has no value in
+    the window (e.g. CAPE before 1881 — not the case for any
+    representative episode, but the builder must not crash on it)."""
+    seg = monthly.filter(
+        (pl.col("date") >= _add_months(peak_month, -11))
+        & (pl.col("date") <= peak_month)
+        & pl.col(col).is_not_null())
+    if seg.height == 0:
+        return None, None
+    row = seg.sort(col, descending=True).row(0, named=True)
+    return row["date"], row[col]
+
+
+def _nber_peak_near(peak_month: dt.date, usrec_pairs):
+    """The NBER peak month nearest the daily peak month, when one
+    falls within 12 months of it; otherwise None (the episode had
+    no recession — 1987 and the current episode). `usrec_pairs` is
+    the [(peak_month, trough_month)] list from derive_usrec_episodes."""
+    best = None
+    for p, _t in usrec_pairs:
+        diff = abs((p.year - peak_month.year) * 12
+                   + (p.month - peak_month.month))
+        if diff <= 12 and (best is None or diff < best[0]):
+            best = (diff, p)
+    return best[1] if best else None
+
+
+def _pct_change(values, peak_value):
+    return [None if v is None else round((v / peak_value - 1) * 100, 4)
+            for v in values]
+
+
+def build_representative(daily, monthly, quarterly, annual, macro,
+                         usrec_pairs):
+    """Daily + monthly + quarterly + annual frames -> the
+    `representative` bundle section: seven episodes, their peaks
+    determined from the data (see REP_EPISODES), and their ±36-month
+    windows at each quantity's native frequency.
+
+    Daily nominal: fractional-month offsets from the daily peak date.
+    Monthly (real, CAPE, P/E): integer-month offsets from each
+    series' own peak month. Macro: integer-month offsets from the
+    month containing the daily peak. GDP BEA: quarterly offsets from
+    the NBER peak quarter (recession episodes) or the quarter
+    containing the market peak (1987, current); GDP historical:
+    annual offsets from the peak year (1929 only — the sole
+    representative episode before 1947)."""
+    closes = dict(zip(daily["date"].to_list(), daily["close"].to_list()))
+    dates = daily["date"].to_list()
+    macro_lookups = {}
+    for key, df in macro.items():
+        macro_lookups[key] = (dict(zip(df["date"].to_list(),
+                                       df["value"].to_list()))
+                              if df is not None and df.height else {})
+    qdates = quarterly["date"].to_list()
+    qidx = {d: k for k, d in enumerate(qdates)}
+    qpc = quarterly["gdpc1_pc"].to_list()
+    qg = quarterly["gdpc1"].to_list()
+    mad = annual.filter(pl.col("gdppc_maddison").is_not_null()).sort("year")
+    mad_years, mad_vals = mad["year"].to_list(), mad["gdppc_maddison"].to_list()
+    mw_years, mw_vals = annual["year"].to_list(), annual["mw_real_gdp"].to_list()
+
+    episodes = []
+    windows = {}
+    for spec in REP_EPISODES:
+        if spec["search"] is None:
+            peak_date, peak_close = max(closes.items(), key=lambda kv: kv[1])
+            search_note = "maximum daily close to date"
+            status = "incomplete"
+        else:
+            lo, hi = spec["search"]
+            seg = [(d, v) for d, v in closes.items() if lo <= d <= hi]
+            if not seg:
+                raise RuntimeError(
+                    f"representative episode {spec['id']}: no daily "
+                    f"closes in search window {lo}..{hi}")
+            peak_date, peak_close = max(seg, key=lambda kv: kv[1])
+            search_note = f"maximum daily close {lo}..{hi}"
+            status = "complete"
+        # Trough: minimum close after the peak before the price
+        # regains the peak. The current episode has no trough yet —
+        # its running low (Nov 20, 2026) is reported separately as
+        # the low since the peak in the bundle meta, never as a
+        # trough: the trough is only known in retrospect.
+        trough_date = trough_close = regain_date = None
+        depth = None
+        if status == "complete":
+            for d in dates:
+                if d <= peak_date:
+                    continue
+                v = closes[d]
+                if v >= peak_close:
+                    regain_date = d
+                    break
+                if trough_close is None or v < trough_close:
+                    trough_date, trough_close = d, v
+            if trough_close is not None:
+                # Negative, like the chart's y-axis: the trough's percent
+                # change vs the peak (the old table's depth_pct is the
+                # same fall as a positive number).
+                depth = -round((peak_close - trough_close) / peak_close * 100, 2)
+        months_to_trough = (_months_between(peak_date, trough_date)
+                            if trough_date else None)
+        peak_month = peak_date.replace(day=1)
+
+        # Monthly series' own peak months (run-up argmax).
+        monthly_peaks = {}
+        for key, col in [("real", "price_real"), ("cape", "cape"),
+                         ("pe", "pe_trailing")]:
+            pm, pv = _monthly_peak_month(monthly, col, peak_month)
+            monthly_peaks[key] = (str(pm) if pm else None)
+        # CAPE level at the episode's CAPE peak month (for the dot
+        # strip; the window value at month 0 is 0 by construction).
+        cape_pm = monthly_peaks["cape"]
+        if cape_pm is not None:
+            cape_level = monthly.filter(
+                pl.col("date") == dt.date.fromisoformat(cape_pm))["cape"].item()
+        else:
+            cape_level = None
+
+        # GDP anchor: NBER peak quarter where the episode has a
+        # recession near the market peak, else the quarter containing
+        # the market peak.
+        nber_peak = _nber_peak_near(peak_month, usrec_pairs or [])
+        if nber_peak is not None:
+            gdp_anchor = _qdate(*_q_of(nber_peak))
+            gdp_basis = "NBER peak quarter"
+        else:
+            gdp_anchor = _qdate(*_q_of(peak_month))
+            gdp_basis = "quarter containing the market peak (no recession)"
+        gdp_quarter = f"{gdp_anchor.year}-Q{(gdp_anchor.month - 1) // 3 + 1}"
+        if gdp_anchor.year >= 1947 and gdp_anchor not in qidx:
+            # The anchor quarter is not published yet (the current
+            # episode: GDP runs through 2026-Q3, the market peak
+            # sits in 2026-Q4). Anchor on the latest published
+            # quarter instead and say so — the next run re-anchors
+            # automatically once the quarter publishes. Without
+            # this the window has no peak value to measure against.
+            avail = [d for d in qdates if d <= gdp_anchor]
+            if not avail:
+                raise RuntimeError(
+                    f"representative episode {spec['id']}: no GDP "
+                    f"quarters at or before {gdp_anchor}")
+            gdp_anchor = avail[-1]
+            gdp_basis = (f"latest published quarter; the market-peak "
+                         f"quarter ({gdp_quarter}) is not yet published")
+            gdp_quarter = (f"{gdp_anchor.year}-Q"
+                           f"{(gdp_anchor.month - 1) // 3 + 1}")
+
+        ep = {
+            "id": spec["id"],
+            "label": spec["label"],
+            "short": spec["short"],
+            "peak_date": str(peak_date),
+            "peak_close": round(peak_close, 2),
+            "peak_search": search_note,
+            "trough_date": str(trough_date) if trough_date else None,
+            "trough_close": (round(trough_close, 2)
+                             if trough_close is not None else None),
+            "depth_pct": depth,
+            "months_to_trough": months_to_trough,
+            "regain_date": str(regain_date) if regain_date else None,
+            "status": status,
+            "monthly_peak_months": monthly_peaks,
+            "cape_at_peak_month": (round(cape_level, 2)
+                                  if cape_level is not None else None),
+            "gdp_peak_quarter": gdp_quarter,
+            "gdp_peak_basis": gdp_basis,
+            "why": spec["why"],
+            "context": spec["context"],
+        }
+        episodes.append(ep)
+
+        # --- daily nominal window (±36 fractional months) ---
+        lo_d = peak_date - dt.timedelta(days=int(36 * MEAN_MONTH_DAYS) + 1)
+        hi_d = peak_date + dt.timedelta(days=int(36 * MEAN_MONTH_DAYS) + 1)
+        dmonths, dvals = [], []
+        for d in dates:
+            if d < lo_d or d > hi_d:
+                continue
+            off = (d - peak_date).days / MEAN_MONTH_DAYS
+            if off < -36 or off > 36:
+                continue
+            dmonths.append(round(off, 2))
+            dvals.append(round((closes[d] / peak_close - 1) * 100, 4))
+        w = {"daily": {"months": dmonths, "nominal": dvals}}
+
+        # --- monthly windows (±36 integer months, per-series peaks) ---
+        mmonths = list(range(-36, 37))
+        mw = {"months": mmonths}
+        for key, col in [("real", "price_real"), ("cape", "cape"),
+                         ("pe", "pe_trailing")]:
+            pm_s = monthly_peaks[key]
+            if pm_s is None:
+                mw[key] = [None] * 73
+                continue
+            pm = dt.date.fromisoformat(pm_s)
+            pval = monthly.filter(pl.col("date") == pm)[col].item()
+            vals = monthly["date"].to_list()
+            colvals = monthly[col].to_list()
+            lookup = dict(zip(vals, colvals))
+            mw[key] = _pct_change(
+                [lookup.get(_add_months(pm, off)) for off in mmonths],
+                pval)
+        w["monthly"] = mw
+
+        # --- macro windows (±36 integer months, market peak month) ---
+        mac = {"months": mmonths}
+        for key in ("unrate", "fedfunds", "cpi_yoy"):
+            mac[key] = [macro_lookups[key].get(_add_months(peak_month, off))
+                        for off in mmonths]
+        w["macro"] = mac
+
+        # --- GDP windows (±36 months at native frequency) ---
+        if gdp_anchor.year < 1947:
+            # Historical annual: the sole pre-1947 representative
+            # episode (1929). Yearly observations, 12 months apart.
+            py = gdp_anchor.year
+            pi = mad_years.index(py)
+            mi = mw_years.index(py)
+            gmonths = [12 * y for y in range(-3, 4)]
+            gw = {"panel": "historical", "months": gmonths,
+                  "peak_year": py}
+            gw["gdppc"] = [
+                None if (pi + off < 0 or pi + off >= len(mad_vals))
+                else round((mad_vals[pi + off] / mad_vals[pi] - 1) * 100, 4)
+                for off in range(-3, 4)]
+            gw["mw_real_gdp"] = [
+                None if (mi + off < 0 or mi + off >= len(mw_vals)
+                         or mw_vals[mi + off] is None
+                         or mw_vals[mi] is None)
+                else round((mw_vals[mi + off] / mw_vals[mi] - 1) * 100, 4)
+                for off in range(-3, 4)]
+        else:
+            pi = qidx[gdp_anchor]
+            gmonths = [3 * q for q in range(-12, 13)]
+            gw = {"panel": "bea", "months": gmonths,
+                  "peak_quarter": gdp_quarter}
+            for key, col in [("gdpc1_pc", qpc), ("gdpc1", qg)]:
+                gw[key] = [
+                    None if (pi + off < 0 or pi + off >= len(col))
+                    else round((col[pi + off] / col[pi] - 1) * 100, 4)
+                    for off in range(-12, 13)]
+        w["gdp"] = gw
+        windows[spec["id"]] = w
+
+    rep = {
+        "meta": {
+            "rule": (
+                "Seven representative episodes, chosen for comparison "
+                "value, not by the 20% rule: the charts plot these "
+                "seven and the full eighteen-crisis table stays below. "
+                "Peaks are determined from the data at every build: "
+                "daily closing peaks from Yahoo ^GSPC daily closes "
+                "(maximum close in the episode's search window; the "
+                "current episode is the maximum close to date), "
+                "monthly series at their own peak months (maximum over "
+                "the 12 months ending at the daily-peak month), GDP "
+                "at the NBER peak quarter where the episode has a "
+                "recession near the market peak, else the quarter "
+                "containing the market peak."),
+            "window_months": [-36, 36],
+            "excluded_2022": REP_EXCLUDED_2022,
+            "daily_source_note": (
+                "Daily closes are Yahoo ^GSPC unadjusted closes; "
+                "before 1957 the series is the S&P composite "
+                "(Yahoo's backfilled ^GSPC), not the modern S&P 500 — "
+                "the same basket caveat as the monthly series. "
+                "Yahoo's full history starts 1927-12-30, so 1929 is "
+                "the earliest episode with daily closes."),
+        },
+        "episodes": episodes,
+        "windows": windows,
+    }
+    return rep
+
+
+def validate_representative(rep, daily, monthly):
+    """Gates for the representative section: every window spans
+    -36..+36 months from its peak with 0.0 at the peak, and every
+    completed episode's daily depth recomputes from the daily
+    closes."""
+    closes = dict(zip(daily["date"].to_list(), daily["close"].to_list()))
+    for ep in rep["episodes"]:
+        w = rep["windows"][ep["id"]]
+        dw = w["daily"]
+        assert dw["months"][0] >= -36 and dw["months"][-1] <= 36, ep["id"]
+        i0 = min(range(len(dw["months"])),
+                 key=lambda i: abs(dw["months"][i]))
+        assert dw["months"][i0] == 0.0 and dw["nominal"][i0] == 0.0, ep["id"]
+        assert dw["nominal"] and min(dw["nominal"]) <= 0.0, ep["id"]
+        mw = w["monthly"]
+        assert mw["months"] == list(range(-36, 37)), ep["id"]
+        for key in ("real", "cape", "pe"):
+            assert mw[key][36] == 0.0, (ep["id"], key, mw[key][36])
+        mac = w["macro"]
+        assert mac["months"] == list(range(-36, 37)), ep["id"]
+        gw = w["gdp"]
+        assert gw["months"][0] == -36 and gw["months"][-1] == 36, ep["id"]
+        assert gw["months"][len(gw["months"]) // 2] == 0, ep["id"]
+        mid = len(gw["months"]) // 2
+        first_key = "gdppc" if gw["panel"] == "historical" else "gdpc1_pc"
+        assert gw[first_key][mid] == 0.0, (ep["id"], first_key)
+        if ep["status"] == "complete":
+            pd = dt.date.fromisoformat(ep["peak_date"])
+            td = dt.date.fromisoformat(ep["trough_date"])
+            depth = -round((closes[pd] - closes[td]) / closes[pd] * 100, 2)
+            assert abs(depth - ep["depth_pct"]) < 0.01, ep["id"]
+            assert ep["depth_pct"] < 0, ep["id"]
+
+
+# ----------------------------------------------------------------------
 # GDP episodes (NBER recessions from USREC; archive fallback when the
 # USREC fetch fails)
 # ----------------------------------------------------------------------
@@ -1403,6 +1862,12 @@ SOURCES = [
      "coverage": "months the multpl table has not yet published (latest complete month)",
      "definition": "Monthly average of daily closes",
      "frequency": "monthly (computed)"},
+    {"series": "price_daily",
+     "source_name": "Yahoo Finance ^GSPC daily closes (v8 chart API)",
+     "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC",
+     "coverage": "1927-12-30 to latest completed session",
+     "definition": "Daily closing price, unadjusted closes; before 1957 the S&P composite (Yahoo's backfilled ^GSPC)",
+     "frequency": "daily"},
     {"series": "cape",
      "source_name": "Robert Shiller, Yale (ie_data.xls)",
      "source_url": SHILLER_URL,
@@ -1506,6 +1971,7 @@ RULE_TEXT = (
 
 DEFINITIONS = {
     "price_nominal": "Monthly average S&P 500 closing price for the month (Shiller P; multpl republication; Yahoo-derived for the latest month).",
+    "price_daily": "Daily closing price of the S&P 500 (^GSPC, Yahoo Finance), unadjusted closes; before 1957 the S&P composite (Yahoo's backfilled ^GSPC).",
     "price_real": "Nominal price divided by NSA CPI, times 100 (not a price index; units are nominal price per 100 CPI points).",
     "cape": "Shiller CAPE: price divided by the 10-year average of inflation-adjusted earnings.",
     "pe_trailing": "Trailing P/E: price divided by trailing-12-month reported (GAAP) earnings.",
@@ -1564,6 +2030,7 @@ def build(transports=None, repo=None, today=None) -> dict:
     arch_quarterly = load_archive_quarterly(data_dir)
     arch_annual = load_archive_annual(data_dir)
     arch_bundle = load_archive_bundle(data_dir)
+    arch_daily = load_archive_daily(data_dir)
 
     # ---------------- fetch ----------------
     shiller = _fetch(statuses, "shiller",
@@ -1586,13 +2053,6 @@ def build(transports=None, repo=None, today=None) -> dict:
     bls_unrate = bls.get("LNS14000000") if bls else None
     yahoo_daily = _fetch(statuses, "yahoo", fetch_yahoo_daily,
                          transport=transports.get("yahoo"))
-    yahoo_monthly = None
-    if yahoo_daily is not None:
-        try:
-            yahoo_monthly = monthly_average_from_daily(
-                yahoo_daily, last_complete)
-        except Exception as e:  # noqa: BLE001
-            statuses["yahoo"] = {"status": "error", "error": str(e)[:200]}
     fred_unrate = _fetch(statuses, "fred_unrate", fetch_fred_series,
                          "UNRATE", transport=transports.get("fred_unrate"))
     fred_fedfunds = _fetch(statuses, "fred_fedfunds", fetch_fred_series,
@@ -1610,6 +2070,29 @@ def build(transports=None, repo=None, today=None) -> dict:
     mw_pop = _fetch(statuses, "measuringworth_pop",
                     fetch_measuringworth, MW_POPULATION, build_year,
                     transport=transports.get("measuringworth_pop"))
+
+    # ---------------- daily ----------------
+    # The daily archive is the base; the fresh full-history fetch
+    # upserts into it. The monthly averages below are computed from
+    # the ASSEMBLED daily frame, so a failed Yahoo fetch still
+    # yields the latest archived month instead of dropping it. When
+    # the daily assembly itself fails (no archive and a failed
+    # fetch), the representative section falls back to the archived
+    # bundle below instead of failing the run.
+    daily = None
+    try:
+        daily = assemble_daily(arch_daily, yahoo_daily)
+    except Exception as e:  # noqa: BLE001 - keep-last-good policy
+        statuses["yahoo"] = {"status": "error",
+                             "error": f"daily archive: {str(e)[:160]}"}
+    yahoo_monthly = None
+    if daily is not None:
+        try:
+            yahoo_monthly = monthly_average_from_daily(
+                daily.rename({"close": "value"}), last_complete)
+        except Exception as e:  # noqa: BLE001
+            statuses["yahoo"] = {"status": "error",
+                                 "error": str(e)[:200]}
 
     # ---------------- monthly ----------------
     monthly = assemble_monthly(arch_monthly, {
@@ -1701,18 +2184,38 @@ def build(transports=None, repo=None, today=None) -> dict:
     validate_package(monthly, crises_out, windows,
                      gdp_eps, gdp_windows, hist_eps, hist_windows)
 
+    # ---------------- representative episodes ----------------
+    # NBER (peak, trough) pairs for the GDP anchor: the live USREC
+    # derivation when it validated, else the archived GDP episodes
+    # (both panels — the 1929 anchor is a pre-1947 pair).
+    if usrec_pairs is not None:
+        nber_pairs = usrec_pairs
+    else:
+        nber_pairs = bea_pairs + hist_pairs_list
+    if daily is not None:
+        rep = build_representative(daily, monthly, quarterly, annual,
+                                   macro, nber_pairs)
+        validate_representative(rep, daily, monthly)
+    elif arch_bundle is not None and "representative" in arch_bundle:
+        rep = arch_bundle["representative"]
+    else:
+        raise RuntimeError(
+            "no daily closes (fetch failed, no archive) and no "
+            "archived representative section to fall back to")
+
     # ---------------- current-episode daily facts ----------------
+    # From the ASSEMBLED daily frame (archive + fresh fetch), never
+    # from the fresh fetch alone: a failed Yahoo fetch must not
+    # zero the callout, and a hardcoded value is never used. The
+    # daily refresh is what keeps this current on every run.
     current_daily = None
-    if yahoo_daily is not None and crises_out:
+    if daily is not None and crises_out:
         last_row = crises_out[-1]
         if last_row["status"] == "incomplete":
-            peak_m = dt.date.fromisoformat(last_row["peak"])
-            peak_end = _month_end(peak_m)
             closes = [(d, v) for d, v in zip(
-                yahoo_daily["date"].to_list(),
-                yahoo_daily["value"].to_list())]
+                daily["date"].to_list(), daily["close"].to_list())]
             rec_d, rec_v = max(closes, key=lambda dv: dv[1])
-            post = [(d, v) for d, v in closes if d > peak_end]
+            post = [(d, v) for d, v in closes if d > rec_d]
             low_d, low_v = min(post, key=lambda dv: dv[1]) if post else (None, None)
             last_d, last_v = closes[-1]
             current_daily = {
@@ -1723,13 +2226,27 @@ def build(transports=None, repo=None, today=None) -> dict:
                 "low_since_peak_close": low_v,
                 "low_since_peak_close_date": (str(low_d) if low_d else None),
             }
+    elif arch_bundle is not None:
+        # Failed daily assembly: keep the last archived daily facts.
+        old_cur = (arch_bundle.get("meta", {})
+                   .get("current_episode") or {})
+        current_daily = {
+            k: old_cur.get(k) for k in (
+                "record_daily_close", "record_daily_close_date",
+                "latest_daily_close", "latest_daily_close_date",
+                "low_since_peak_close", "low_since_peak_close_date")}
 
     # ---------------- write the archive ----------------
     monthly.write_csv(data_dir / "monthly.csv")
     quarterly.write_csv(data_dir / "quarterly.csv")
     annual.write_csv(data_dir / "annual_gdp.csv")
+    if daily is not None:
+        daily.write_csv(data_dir / "daily.csv")
 
     as_of = str(_month_end(last_complete))
+    daily_as_of = (str(daily["date"].max()) if daily is not None
+                   else (arch_bundle.get("meta", {}).get("daily_as_of")
+                         if arch_bundle else None))
     # USREC coverage: the live fetch's last month when it succeeds;
     # otherwise the last month USREC was verified to cover when the
     # archive was built (the archive's GDP meta as_of). Never the
@@ -1743,6 +2260,7 @@ def build(transports=None, repo=None, today=None) -> dict:
     sources = []
     last_obs = {
         "price_nominal": _last_non_null_date(monthly, "price_nominal"),
+        "price_daily": daily_as_of,
         "cape": _last_non_null_date(monthly, "cape"),
         "pe_trailing": _last_non_null_date(monthly, "pe_trailing"),
         "cpi": _last_non_null_date(monthly, "cpi"),
@@ -1794,6 +2312,7 @@ def build(transports=None, repo=None, today=None) -> dict:
     pkg = {
         "meta": {
             "as_of": as_of,
+            "daily_as_of": daily_as_of,
             "built_at_utc": now,
             "rule": RULE_TEXT,
             "definitions": DEFINITIONS,
@@ -1805,6 +2324,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         },
         "crises": crises_out,
         "windows": windows,
+        "representative": rep,
         "gdp_episodes": {
             "meta": {
                 "rule": "Episodes are NBER business-cycle recessions. Peak month = month before FRED USREC first turns 1 in each episode; trough = last recession month. Peak quarter = calendar quarter containing the peak month. Depth = peak-to-trough percent fall in real GDP per capita.",
@@ -1848,13 +2368,18 @@ def build(transports=None, repo=None, today=None) -> dict:
     meta = {
         "built_at_utc": now,
         "as_of": as_of,
-        "cadence": "Monthly (5th of the month)",
+        "daily_as_of": daily_as_of,
+        "cadence": "Daily (08:00 UTC)",
         "n_crises": len(crises_out),
+        "n_representative_episodes": len(rep["episodes"]),
         "n_gdp_episodes": len(gdp_eps),
         "n_historical_episodes": len(hist_eps),
         "n_months": monthly.height,
         "n_quarters": quarterly.height,
         "n_annual_years": annual.height,
+        "n_daily": daily.height if daily is not None else None,
+        "daily_range": ([str(daily["date"].min()), str(daily["date"].max())]
+                        if daily is not None else None),
         "monthly_range": [str(monthly["date"].min()),
                           str(monthly["date"].max())],
         "quarterly_range": [str(quarterly["date"].min()),
@@ -1931,8 +2456,10 @@ def build(transports=None, repo=None, today=None) -> dict:
     site_meta.parent.mkdir(parents=True, exist_ok=True)
     site_meta.write_text(_strict_json(meta) + "\n")
     print(f"crises: {len(crises_out)} market crises, "
+          f"{len(rep['episodes'])} representative episodes, "
           f"{len(gdp_eps)} BEA GDP episodes, "
           f"{len(hist_eps)} historical episodes; "
+          f"daily closes through {daily_as_of}; "
           f"live: {n_live} fetches, errors: {n_error}")
     for k, v in statuses.items():
         print(f"  {k}: {v['status']}"

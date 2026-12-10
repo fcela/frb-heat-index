@@ -1,11 +1,14 @@
-# Monthly refresh of the Comparing Crises dataset (18 market crises
-# since 1871 on one rebased scale, 12 BEA quarterly GDP episodes, 22
-# Maddison historical annual episodes).
+# Daily refresh of the Comparing Crises dataset (18 market crises
+# since 1871 on one rebased scale, seven representative episodes on
+# the charts, 12 BEA quarterly GDP episodes, 22 Maddison historical
+# annual episodes).
 #
-# Schedule: the 5th of each month ~08:00 UTC, after the monthly
-# series have published their complete prior month (multpl's by-month
-# tables, the arestockscheap extension, BLS CPI/unemployment; the
-# Shiller file is frozen and the FRED series are monthly or slower).
+# Schedule: daily ~08:00 UTC, which catches the prior day's US close
+# (the Yahoo daily closes refresh the current episode and its
+# latest-value callout on every run). The slower series — Shiller
+# (frozen), multpl's by-month tables, the arestockscheap extension,
+# BLS CPI/unemployment, FRED, BEA, Maddison, MeasuringWorth — simply
+# do not change on most daily runs; that is expected, not a failure.
 # The builder recomputes the crisis list from the archived monthly
 # price series at every run, so a new 20% fall becomes a crisis
 # automatically and the current episode's window extends with the
@@ -13,22 +16,26 @@
 #
 # Failure policy (the pulse policy): a source that fails marks its
 # entry "error" in _meta.json but does not fail the run; last good
-# archived data is kept and the crisis list reads the archive. The
-# run is logged as a GitHub issue either way.
+# archived data is kept and the crisis list reads the archive. A
+# failed Yahoo fetch in particular must never zero the daily series:
+# the daily closes are archived in data/crises/daily.csv and the
+# current episode's latest value is computed from the assembled
+# (archive + fresh) daily frame. The run is logged as a GitHub issue
+# either way.
 #
 # Note: two fetch routes (multpl.com and fred.stlouisfed.org) could
 # not be exercised from the build VM that wrote this section (its
 # egress blocks both); they are implemented the same way as the
 # repo's existing fetchers (curl -f -L, browser user-agent,
 # injectable transports, fixture-tested parsers) and are retried on
-# every monthly run from CI's network. The archive-first design is
+# every daily run from CI's network. The archive-first design is
 # what makes that safe.
 
-name: Monthly comparing-crises update
+name: Daily comparing-crises update
 
 on:
   schedule:
-    - cron: "0 8 5 * *"
+    - cron: "0 8 * * *"
   workflow_dispatch:
 
 permissions:
@@ -74,7 +81,7 @@ jobs:
           if git diff --staged --quiet; then
             echo "no changes"
           else
-            git commit -m "Monthly comparing-crises update: $(date -u +%Y-%m-%d)"
+            git commit -m "Daily comparing-crises update: $(date -u +%Y-%m-%d)"
             git push
           fi
 
@@ -84,15 +91,15 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            let body = 'Monthly comparing-crises refresh completed.';
+            let body = 'Daily comparing-crises refresh completed.';
             try {
               const meta = JSON.parse(fs.readFileSync('data/crises/_meta.json', 'utf8'));
               const lines = Object.entries(meta.fetches).map(([k, v]) =>
                 `- ${k}: ${v.status}${v.error ? ` — ${v.error}` : ''}`);
-              body = `**${meta.n_crises} market crises, ${meta.n_gdp_episodes} BEA GDP episodes, ${meta.n_historical_episodes} historical episodes** (as of ${meta.as_of}).\n\n${lines.join('\n')}`;
+              body = `**${meta.n_crises} market crises, ${meta.n_representative_episodes} representative episodes, ${meta.n_gdp_episodes} BEA GDP episodes, ${meta.n_historical_episodes} historical episodes** (monthly series as of ${meta.as_of}; daily closes as of ${meta.daily_as_of}).\n\n${lines.join('\n')}`;
             } catch (e) { body = 'Could not read _meta.json: ' + e.message; }
             await github.rest.issues.create({
               owner: context.repo.owner, repo: context.repo.repo,
-              title: `Monthly comparing-crises update ${new Date().toISOString().slice(0, 10)}`,
+              title: `Daily comparing-crises update ${new Date().toISOString().slice(0, 10)}`,
               body,
             });

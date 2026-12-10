@@ -76,6 +76,28 @@ def fetch_daily_closes_long(sym: str, timeout: int = 60,
     return _parse_closes(raw, sym)
 
 
+# First trade date of ^GSPC (1927-12-30) as a Unix timestamp: the
+# period1=0 form of the long-history URL starts at the Unix epoch
+# (1970-01-01), so it silently drops the 1927–1969 closes. The
+# Comparing Crises section needs the 1929 daily peak, so its fetch
+# passes this start explicitly.
+YAHOO_FIRST_TRADE = -1325583000
+
+
+def fetch_daily_closes_full(sym: str, timeout: int = 60,
+                            transport=None) -> pl.DataFrame:
+    """Daily unadjusted closes back to first trade (completed
+    sessions only, same contract as fetch_daily_closes_long, but
+    with period1 at the ticker's first trade date instead of the
+    Unix epoch, so pre-1970 closes are included). Used by the
+    Comparing Crises builder for the representative-episode daily
+    windows, whose earliest peak is 1929."""
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
+           f"?period1={YAHOO_FIRST_TRADE}&period2=1799999999&interval=1d")
+    raw = (transport or _curl)(url, timeout)
+    return _parse_closes(raw, sym)
+
+
 def _parse_closes(raw, sym: str) -> pl.DataFrame:
     """Chart-API payload to completed-session closes (shared by the
     15-year and full-history routes; today's partial bar is dropped)."""
