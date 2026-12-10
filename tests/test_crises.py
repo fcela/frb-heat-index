@@ -569,6 +569,22 @@ def test_bundle_peak_alignment_months_from_peak():
     print("ok bundle: every window peaks at month 0 on a months-from-peak axis")
 
 
+def test_bundle_meta_strings_match_builder():
+    """Regression: the committed bundle's prose strings are builder
+    outputs, not hand-edited copies. A builder change to DEFINITIONS
+    or the historical-panel rule that is not carried into the bundle
+    (e.g. by a windows-only migration) must fail here, not ship as a
+    stale definition on the live page."""
+    data = _bundle()
+    assert data["meta"]["definitions"] == bc.DEFINITIONS, \
+        "bundle definitions drifted from the builder's DEFINITIONS"
+    assert data["gdp_historical"]["meta"]["rule"] == bc.HIST_RULE
+    assert data["gdp_episodes"]["meta"]["vintage_note"] == bc.VINTAGE_NOTE
+    assert data["meta"]["break_1947"] == bc.BREAK_1947
+    assert data["gdp_historical"]["meta"]["break_note"] == bc.BREAK_1947
+    print("ok bundle: meta strings match the builder")
+
+
 def test_bundle_provenance_on_every_series():
     data = _bundle()
     for s in data["meta"]["sources"]:
@@ -826,6 +842,7 @@ if __name__ == "__main__":
     test_bundle_crisis_list()
     test_bundle_normalization_and_depths()
     test_bundle_peak_alignment_months_from_peak()
+    test_bundle_meta_strings_match_builder()
     test_bundle_provenance_on_every_series()
     test_bundle_current_episode_incomplete_no_extrapolation()
     test_bundle_gdp_panels_separate_with_1947_break()

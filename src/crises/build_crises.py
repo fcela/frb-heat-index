@@ -191,6 +191,17 @@ BREAK_1947 = (
     "historical estimates, not BEA national accounts."
 )
 
+# Kept as a module constant (not inline in build()) so the committed
+# bundle's copy of this string can be tested against the builder.
+HIST_RULE = (
+    "Same NBER-recession episodes as gdp_episodes, but for peaks "
+    "before 1947, using annual GDP per capita. Windows are -120/+120 "
+    "months around the peak year (annual observations, 12 months "
+    "apart). This is a SEPARATE panel from the BEA quarterly panel: "
+    "the pre-1947 numbers are historical estimates, not BEA national "
+    "accounts, and the 1947 join is a visible break, not a splice."
+)
+
 
 def d1(y, m):
     return dt.date(y, m, 1)
@@ -1812,7 +1823,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         },
         "gdp_historical": {
             "meta": {
-                "rule": "Same NBER-recession episodes as gdp_episodes, but for peaks before 1947, using annual GDP per capita. Windows are -120/+120 months around the peak year (annual observations, 12 months apart). This is a SEPARATE panel from the BEA quarterly panel: the pre-1947 numbers are historical estimates, not BEA national accounts, and the 1947 join is a visible break, not a splice.",
+                "rule": HIST_RULE,
                 "as_of": (str(annual.filter(
                     pl.col("gdppc_maddison").is_not_null())["year"].max())
                     + " (Maddison) / "
