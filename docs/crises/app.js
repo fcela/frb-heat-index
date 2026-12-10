@@ -94,13 +94,24 @@ function provenanceHTML(sources, series) {
 
 /* ---------------- window charts ---------------- */
 
+/* Every chart on this page shares one x-axis: months from peak, 0 at
+   the peak, negative before it, positive after. The peak is the
+   origin of every chart: the run-up is to the left of 0, the fall
+   and recovery to the right, on the same −120..+120 month range, so
+   shapes are directly comparable across charts. The y-axis is
+   percent change vs the peak value (0 at the peak) for every rebased
+   series. */
+
+/* Month ticks, shared by every chart on the page. */
+const MONTH_TICKS = [-120, -90, -60, -30, 0, 30, 60, 90, 120];
+
 /* One line per crisis over the shared offset axis (-120..+120 months).
    `get` reads one window series; nulls break the line (a series that
    had not started, or a window past the data edge, is never
    backfilled). The current episode is dashed. */
 function windowChart(data, get, {
   width = 1020, height = 300, yLabel = null, yDomain = null,
-  refLine = null, refLabel = null,
+  refLine = null, refLabel = null, pct = false,
 } = {}) {
   const pts = [];
   for (const c of data.crises) {
@@ -142,13 +153,13 @@ function windowChart(data, get, {
   marks.push(
     Plot.tip(pts, Plot.pointer({
       x: "x", y: "v",
-      title: d => `${d.peak} (${d.label})\nmonth ${d.x > 0 ? "+" : ""}${d.x}\n${fmt(d.v)}${yLabel ? " " + yLabel : ""}`,
+      title: d => `${d.peak} (${d.label})\nmonth ${d.x > 0 ? "+" : ""}${d.x}\n${pct ? fmtSigned(d.v, 1) + "%" : fmt(d.v)}${yLabel && !pct ? " " + yLabel : ""}`,
     })),
   );
   return basePlot({
     width, height,
     marginLeft: 64, marginRight: 20, marginTop: 14, marginBottom: 40,
-    x: { label: "months from peak", grid: true, tickSize: 0, ticks: 9 },
+    x: { label: "months from peak", domain: [-120, 120], grid: true, tickSize: 0, tickValues: MONTH_TICKS },
     y: { label: yLabel || null, grid: true, nice: true, domain: yDomain || undefined },
     marks,
   });
@@ -160,8 +171,11 @@ function macroChart(data, key, { yLabel, yDomain = null } = {}) {
   });
 }
 
+/* One chart, one quantity: one line per episode for a single series.
+   (The old code plotted per-capita solid and the aggregate dashed in
+   the same chart; each series now gets its own chart.) */
 function gdpChart(episodes, windows, {
-  xKey, yKeys, yLabel, height = 300,
+  series, yLabel, height = 300,
 } = {}) {
   const pts = [];
   const colors = ["#1d4ed8", "#b45309", "#059669", "#7c3aed", "#be185d",
@@ -170,45 +184,37 @@ function gdpChart(episodes, windows, {
     const w = windows[e.id];
     const color = colors[k % colors.length];
     const label = e.peak_quarter || String(e.peak_year);
-    yKeys.forEach(([series, dash]) => {
-      for (let i = 0; i < w[xKey].length; i++) {
-        const v = w[series][i];
-        if (v == null || !Number.isFinite(v)) continue;
-        pts.push({ x: w[xKey][i], v, label, color, dash, series });
-      }
-    });
+    for (let i = 0; i < w.months.length; i++) {
+      const v = w[series][i];
+      if (v == null || !Number.isFinite(v)) continue;
+      pts.push({ x: w.months[i], v, label, color });
+    }
   });
   if (!pts.length) return null;
   const marks = [
     Plot.ruleX([0], { stroke: T().faint, strokeDasharray: "3,3" }),
-    Plot.ruleY([100], { stroke: T().faint, strokeDasharray: "3,3" }),
+    Plot.ruleY([0], { stroke: T().faint, strokeDasharray: "3,3" }),
   ];
-  /* One line mark per episode per series (literal stroke colors;
-     solid for the lead per-capita series, dashed for the aggregate
-     cross-check in the same color). */
+  /* One line mark per episode (literal stroke colors). */
   episodes.forEach((e, k) => {
     const color = colors[k % colors.length];
     const label = e.peak_quarter || String(e.peak_year);
-    yKeys.forEach(([series, dash]) => {
-      const own = pts.filter(d => d.label === label && d.series === series);
-      if (!own.length) return;
-      marks.push(Plot.line(own, {
-        x: "x", y: "v", stroke: color,
-        strokeWidth: dash ? 1.2 : 1.8,
-        strokeDasharray: dash ? "4,3" : null,
-      }));
-    });
+    const own = pts.filter(d => d.label === label);
+    if (!own.length) return;
+    marks.push(Plot.line(own, {
+      x: "x", y: "v", stroke: color, strokeWidth: 1.8,
+    }));
   });
   marks.push(
     Plot.tip(pts, Plot.pointer({
       x: "x", y: "v",
-      title: d => `${d.label} · ${d.series}\n${d.x > 0 ? "+" : ""}${d.x} quarters\n${fmt(d.v)}`,
+      title: d => `${d.label}\nmonth ${d.x > 0 ? "+" : ""}${d.x}\n${fmtSigned(d.v, 1)}%`,
     })),
   );
   return basePlot({
     width: 1020, height,
     marginLeft: 64, marginRight: 20, marginTop: 14, marginBottom: 40,
-    x: { label: "quarters from peak quarter", grid: true, tickSize: 0, ticks: 9 },
+    x: { label: "months from peak", domain: [-120, 120], grid: true, tickSize: 0, tickValues: MONTH_TICKS },
     y: { label: yLabel || null, grid: true, nice: true },
     marks,
   });
@@ -254,43 +260,60 @@ function chartCard(title, blurb, fig, prov) {
 function renderMarket(data) {
   const host = document.getElementById("market");
   const src = data.meta.sources;
+  /* One chart per quantity, each plotting all eighteen crises
+     overlaid. Every chart shares the same x-axis (months from peak,
+     −120 to +120, 0 at the peak) and the same y-axis meaning:
+     percent change vs the peak value, 0 at the peak. */
   host.appendChild(chartCard(
-    "Nominal S&P 500, rebased to 100 at each peak",
+    "Nominal S&P 500 — change vs peak (%)",
     "One line per crisis, months −120 to +120 around the peak month. " +
+    "Every line's peak sits at month 0, the origin of every chart: " +
+    "the run-up is to the left, the fall and recovery to the right. " +
     "The current episode (October 2026, latest high to date) is dashed. " +
     "Monthly-average prices; price-only, dividends not reinvested.",
     windowChart(data, (w, i) => w.nominal[i],
-      { yLabel: "index (100 at peak)", refLine: 100 }),
+      { yLabel: "change vs peak (%)", refLine: 0, pct: true }),
     provenanceHTML(src, "price_nominal")));
   host.appendChild(chartCard(
-    "Real S&P 500, rebased to 100 at each peak",
-    "Nominal price divided by NSA CPI, times 100. The October 2025 " +
-    "real price is missing — CPI was never published that month — " +
-    "and is shown as a gap, not interpolated.",
+    "Real S&P 500 — change vs peak (%)",
+    "Nominal price divided by NSA CPI. Same scale as the nominal " +
+    "chart above: percent change vs the peak value, 0 at the peak. " +
+    "The October 2025 real price is missing — CPI was never published " +
+    "that month — and is shown as a gap, not interpolated.",
     windowChart(data, (w, i) => w.real[i],
-      { yLabel: "real index (100 at peak)", refLine: 100 }),
+      { yLabel: "change vs peak (%)", refLine: 0, pct: true }),
     provenanceHTML(src, "cpi")));
   host.appendChild(chartCard(
-    "Drawdown from peak",
-    "Percent below the episode peak price. The depth of a crisis is " +
-    "the lowest point of its line; the width is how long it stayed down.",
+    "Drawdown from peak — change vs peak (%)",
+    "The fall from the episode peak price, in percent. The depth of " +
+    "a crisis is the lowest point of its line; the width is how long " +
+    "it stayed down. Same scale as the price charts: 0 at the peak.",
     windowChart(data, (w, i) => w.drawdown[i],
-      { yLabel: "% below peak", refLine: 0 }),
+      { yLabel: "change vs peak (%)", refLine: 0, pct: true }),
     provenanceHTML(src, "price_nominal")));
   host.appendChild(chartCard(
-    "CAPE (Shiller cyclically-adjusted P/E)",
-    "Price divided by the 10-year average of inflation-adjusted " +
-    "earnings. November 2026 CAPE had not been published in fetchable " +
-    "form at build time, so the current episode's line ends in October.",
-    windowChart(data, (w, i) => w.cape[i], { yLabel: "CAPE" }),
+    "CAPE — change vs peak (%)",
+    "Shiller cyclically-adjusted P/E: price divided by the 10-year " +
+    "average of inflation-adjusted earnings. This chart shows how far " +
+    "CAPE moved from its value at each peak — the levels at the peak " +
+    "are in the table below and the dot chart after it. November 2026 " +
+    "CAPE had not been published in fetchable form at build time, so " +
+    "the current episode's line ends in October. The 1872 peak has no " +
+    "CAPE line: CAPE starts in 1881, so there is no peak value to " +
+    "measure against.",
+    windowChart(data, (w, i) => w.cape[i],
+      { yLabel: "change vs peak (%)", refLine: 0, pct: true }),
     provenanceHTML(src, "cape")));
   host.appendChild(chartCard(
-    "Trailing P/E",
+    "Trailing P/E — change vs peak (%)",
     "Price divided by trailing-12-month reported (GAAP) earnings. " +
-    "October and November 2026 are the publisher's estimates, flagged " +
-    "in the data — the October 2026 peak P/E of 25.4 is an estimate, " +
+    "As with CAPE, the chart shows the move from the P/E at each " +
+    "peak; the levels at the peak are in the table below. October " +
+    "and November 2026 are the publisher's estimates, flagged in " +
+    "the data — the October 2026 peak P/E of 25.4 is an estimate, " +
     "not a published reading.",
-    windowChart(data, (w, i) => w.pe[i], { yLabel: "trailing P/E" }),
+    windowChart(data, (w, i) => w.pe[i],
+      { yLabel: "change vs peak (%)", refLine: 0, pct: true }),
     provenanceHTML(src, "pe_trailing")));
   renderCapeAtPeak(data);
 }
@@ -394,21 +417,32 @@ function crisisTable(data) {
 function renderGdpBea(data) {
   const host = document.getElementById("gdp-bea");
   const g = data.gdp_episodes;
-  const fig = gdpChart(g.episodes, g.windows, {
-    xKey: "quarters",
-    yKeys: [["gdpc1_pc", false], ["gdpc1", true]],
-    yLabel: "index (100 at peak quarter)",
-  });
   host.appendChild(chartCard(
-    "Real GDP per capita (solid) and real GDP (dashed), ±40 quarters",
-    "NBER recessions since 1948. Per capita leads: it is the better " +
-    "welfare read — a growing population can lift aggregate GDP while " +
-    "the average person's output falls — so the per-capita line is " +
-    "drawn solid and the aggregate dashed in the same color. Real GDP " +
+    "Real GDP per capita — change vs peak (%)",
+    "NBER recessions since 1948. Quarterly observations, plotted at " +
+    "their month offsets from the peak quarter (−120 to +120 months, " +
+    "3 months apart); every line's peak sits at month 0. Per capita " +
+    "is the better welfare read — a growing population can lift " +
+    "aggregate GDP while the average person's output falls. Real GDP " +
     "per capita is computed (GDPC1 × 1e9 / population, population from " +
     "MeasuringWorth interpolated to quarters), because the FRED " +
     "per-capita series' fredgraph CSV 404s.",
-    fig, provenanceHTML(g.meta.sources, "gdpc1")));
+    gdpChart(g.episodes, g.windows, {
+      series: "gdpc1_pc",
+      yLabel: "change vs peak (%)",
+    }),
+    provenanceHTML(g.meta.sources, "gdpc1")));
+  host.appendChild(chartCard(
+    "Real GDP (aggregate) — change vs peak (%)",
+    "The same twelve recessions, aggregate real GDP rather than per " +
+    "capita — its own chart, on the same months-from-peak axis and " +
+    "the same percent-change scale, so the two read side by side " +
+    "without sharing a chart.",
+    gdpChart(g.episodes, g.windows, {
+      series: "gdpc1",
+      yLabel: "change vs peak (%)",
+    }),
+    provenanceHTML(g.meta.sources, "gdpc1")));
   const rows = g.episodes.map(e => `<tr>
     <td><strong>${esc(e.peak_quarter)}</strong></td>
     <td>${esc(e.trough_quarter)}</td>
@@ -431,17 +465,28 @@ function renderGdpBea(data) {
 function renderGdpHist(data) {
   const host = document.getElementById("gdp-hist");
   const g = data.gdp_historical;
-  const fig = gdpChart(g.episodes, g.windows, {
-    xKey: "years",
-    yKeys: [["gdppc", false], ["mw_real_gdp", true]],
-    yLabel: "index (100 at peak year)",
-  });
   host.appendChild(chartCard(
-    "Maddison GDP per capita (solid) and MeasuringWorth real GDP (dashed), ±10 years",
-    "NBER recessions before 1947, annual data. The dashed line is the " +
-    "MeasuringWorth aggregate as a cross-check, not a second panel " +
-    "series. " + esc(g.meta.break_note || ""),
-    fig, provenanceHTML(g.meta.sources, "gdppc")));
+    "Maddison GDP per capita — change vs peak (%)",
+    "NBER recessions before 1947, annual data. Yearly observations, " +
+    "plotted at their month offsets from the peak year (−120 to +120 " +
+    "months, 12 months apart); every line's peak sits at month 0. " +
+    esc(g.meta.break_note || ""),
+    gdpChart(g.episodes, g.windows, {
+      series: "gdppc",
+      yLabel: "change vs peak (%)",
+    }),
+    provenanceHTML(g.meta.sources, "gdppc")));
+  host.appendChild(chartCard(
+    "MeasuringWorth real GDP (aggregate) — change vs peak (%)",
+    "The MeasuringWorth aggregate as a cross-check on the Maddison " +
+    "per-capita chart above — its own chart, on the same " +
+    "months-from-peak axis and the same percent-change scale, not a " +
+    "second line on the same chart.",
+    gdpChart(g.episodes, g.windows, {
+      series: "mw_real_gdp",
+      yLabel: "change vs peak (%)",
+    }),
+    provenanceHTML(g.meta.sources, "gdppc")));
   const rows = g.episodes.map(e => `<tr>
     <td><strong>${esc(String(e.peak_year))}</strong></td>
     <td>${esc(String(e.trough_year))}</td>

@@ -5,6 +5,13 @@ Built 2026-12-09 (all fetches this date unless noted). Builder: `scratch/build_p
 `scratch/`). As-of: market series through November 2026; GDP (BEA) through 2026-Q3;
 Maddison through 2022; MeasuringWorth through 2025.
 
+Revision 2026-12-10: the window normalization changed from "rebased to 100 at the peak" to
+percent change vs peak — (y[t] / y[peak] − 1) × 100, exactly 0.0 at the peak — and the GDP
+windows' x-axes changed from quarter/year counts to months from peak (BEA: 3-month steps;
+historical: 12-month steps). The underlying data did not change; only the window values and
+the GDP window x-axis keys changed. The normalization statements below are updated to the
+new form; the fetch and overlap evidence is unchanged.
+
 ## Files delivered
 
 | file | contents |
@@ -228,8 +235,9 @@ Nov 1973, Jan 1980, Jul 1981, Jul 1990, Mar 2001, Dec 2007, Feb 2020).
 Notes: 2001 per-capita depth is only 0.24% — the 2001 recession barely dented real GDP per capita.
 2020 depth 7.97% is the COVID quarter. All 12 episodes regained their peak.
 **No current GDP episode:** USREC = 0 for Jul–Nov 2026.
-Windows: quarters −40 to +40 around the peak quarter, real GDP and real GDP per capita (100 at
-peak quarter), plus per-capita drawdown. Nulls only past the data edge.
+Windows: months −120 to +120 around the peak quarter (quarterly observations, 3 months
+apart), real GDP and real GDP per capita (0.0 at the peak quarter, as percent change vs
+peak), on separate charts. Nulls only past the data edge.
 
 ### Historical annual (`gdp_historical`, 22 episodes)
 
@@ -237,9 +245,10 @@ Separate panel using Maddison GDP per capita (2011 international dollars), annua
 (Maddison US gdppc is non-null from 1650, but the panel starts with the 1857 recession).
 It covers all 22 pre-1947 NBER recessions — the episodes BEA data alone would miss, including
 1929 (depth 32.67% per capita, 1929→1933, 11 years to regain), 1937 (6.81%), and the
-19th-century episodes back to the Panic of 1857. Windows: −10/+10 years around the peak year,
-Maddison gdppc plus the MeasuringWorth aggregate real-GDP series as a cross-check line (both 100
-at peak year).
+19th-century episodes back to the Panic of 1857. Windows: −120/+120 months around the peak year
+(annual observations, 12 months apart), Maddison gdppc plus the MeasuringWorth aggregate
+real-GDP series as a cross-check on its own chart (both 0.0 at the peak year, as percent
+change vs peak).
 
 **Annual-data limitations, recorded in each episode's `note`:**
 
@@ -325,8 +334,9 @@ carries both series side by side for audit.
 
 ## Sanity checks (asserted in `build_package.py`, all pass)
 
-- Normalization exactly 100.0 at month 0 for all 18 market crises, quarter 0 for all 12 BEA GDP
-  episodes, year 0 for all 22 historical GDP episodes.
+- Normalization exactly 0.0 at month 0 for all 18 market crises, all 12 BEA GDP
+  episodes, and all 22 historical GDP episodes (percent change vs peak; the x-axis is
+  months from peak on every window).
 - Depths recompute from the monthly/quarterly/annual series.
 - `monthly.csv`: 1,871 rows, unique dates, no gaps in the 1871-01–2026-11 index.
   Null counts: CAPE 121 (120 months 1871–1880 before CAPE starts + Nov 2026); CPI 2 and

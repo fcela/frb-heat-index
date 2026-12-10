@@ -1109,24 +1109,30 @@ def build_market_episodes(monthly):
             "cape_at_peak_estimated": False,
         })
         w = {"months": list(range(-120, 121))}
-        for key, col, norm in [
-                ("nominal", "price_nominal", True),
-                ("real", "price_real", True),
-                ("cape", "cape", False),
-                ("pe", "pe_trailing", False),
-                ("drawdown", "price_nominal", "dd")]:
+        # Every window series is percent change vs its own value at
+        # the peak month: (y[t] / y[peak] - 1) * 100, exactly 0.0 at
+        # the peak. A series with no value at the peak month (CAPE
+        # for the 1872 peak: CAPE starts 1881) has no peak to measure
+        # against, so its whole window is null rather than plotted
+        # on a mixed scale.
+        for key, col in [
+                ("nominal", "price_nominal"),
+                ("real", "price_real"),
+                ("cape", "cape"),
+                ("pe", "pe_trailing"),
+                ("drawdown", "price_nominal")]:
             arr = []
             vals = monthly[col].to_list()
+            # The peak value goes through the same 4-decimal rounding
+            # as every window value (widx), so the peak offset is
+            # exactly 0.0 rather than rounding noise.
+            p = widx(vals, pi, 0)
             for off in range(-120, 121):
                 v = widx(vals, pi, off)
-                if v is None:
+                if v is None or p is None:
                     arr.append(None)
-                elif norm is True:
-                    arr.append(round(v / pval * 100, 4))
-                elif norm == "dd":
-                    arr.append(round((v - pval) / pval * 100, 4))
                 else:
-                    arr.append(v)
+                    arr.append(round((v / p - 1) * 100, 4))
             w[key] = arr
         windows[cid] = w
     return crises_out, windows
@@ -1204,8 +1210,9 @@ def _qdate(y, q):
 
 def build_bea_episodes(pairs, qdf):
     """[(peak_month, trough_month)] + quarterly frame -> BEA episode
-    rows and windows (±40 quarters, real GDP and real GDP per capita
-    rebased to 100 at the peak quarter)."""
+    rows and windows (±120 months around the peak quarter, quarterly
+    observations 3 months apart; real GDP and real GDP per capita as
+    percent change vs the peak quarter, exactly 0.0 at the peak)."""
     qdates = qdf["date"].to_list()
     qpc = qdf["gdpc1_pc"].to_list()
     qg = qdf["gdpc1"].to_list()
@@ -1235,23 +1242,25 @@ def build_bea_episodes(pairs, qdf):
             "quarters_to_regain_peak": regain,
             "regain_status": "regained" if regain is not None else "not yet",
         })
-        w = {"quarters": list(range(-40, 41))}
+        # Month offsets, not quarter counts: the x-axis is months
+        # from peak on every chart, 0 at the peak.
+        w = {"months": [3 * q for q in range(-40, 41)]}
         for key, col in [("gdpc1", qg), ("gdpc1_pc", qpc)]:
             arr = []
             for off in range(-40, 41):
                 j = pi + off
                 arr.append(None if (j < 0 or j >= len(col))
-                           else round(col[j] / col[pi] * 100, 4))
+                           else round((col[j] / col[pi] - 1) * 100, 4))
             w[key] = arr
-        w["drawdown_pc"] = [None if v is None else round(v - 100.0, 4)
-                            for v in w["gdpc1_pc"]]
         windows[gid] = w
     return eps, windows
 
 
 def build_hist_episodes(pairs, annual):
     """[(peak_month, trough_month)] + annual frame (Maddison GDP per
-    capita) -> historical episode rows and windows (±10 years).
+    capita) -> historical episode rows and windows (±120 months around
+    the peak year, annual observations 12 months apart; percent change
+    vs the peak year, exactly 0.0 at the peak).
 
     Annual-data caveat (recorded in each episode's note): depth is
     the calendar-year change from peak year to trough year; it
@@ -1304,20 +1313,20 @@ def build_hist_episodes(pairs, annual):
             "context": HIST_CONTEXTS.get(key, ""),
             "note": note,
         })
-        w = {"years": list(range(-10, 11))}
+        # Month offsets, not year counts: the x-axis is months from
+        # peak on every chart, 0 at the peak.
+        w = {"months": [12 * y for y in range(-10, 11)]}
         arr = []
         for off in range(-10, 11):
             j = pi + off
             arr.append(None if (j < 0 or j >= len(mad_vals))
-                       else round(mad_vals[j] / pval * 100, 4))
+                       else round((mad_vals[j] / pval - 1) * 100, 4))
         w["gdppc"] = arr
-        w["drawdown_pc"] = [None if v is None else round(v - 100.0, 4)
-                            for v in arr]
         mi = mw_years.index(py)
         w["mw_real_gdp"] = [
             None if (mi + off < 0 or mi + off >= len(mw_vals)
                      or mw_vals[mi + off] is None)
-            else round(mw_vals[mi + off] / mw_vals[mi] * 100, 4)
+            else round((mw_vals[mi + off] / mw_vals[mi] - 1) * 100, 4)
             for off in range(-10, 11)]
         windows[hid] = w
     return eps, windows
@@ -1326,13 +1335,21 @@ def build_hist_episodes(pairs, annual):
 def validate_package(monthly, crises_out, windows, gdp_eps, gdp_windows,
                      hist_eps, hist_windows):
     """Data-integrity gates (fail loudly — a wrong crisis list must
-    never ship silently). Normalization is exactly 100.0 at the peak
-    offset; depths recompute from the series."""
+    never ship silently). Normalization is percent change vs peak,
+    exactly 0.0 at the peak offset, for every rebased window; the
+    x-axis is months from peak, 0 at the peak index, for every
+    window; depths recompute from the series."""
     prices = monthly["price_nominal"].to_list()
     dates = monthly["date"].to_list()
     for co in crises_out:
         w = windows[co["id"]]
-        assert w["nominal"][120] == 100.0, (co["id"], w["nominal"][120])
+        assert w["months"] == list(range(-120, 121)), co["id"]
+        assert w["months"][120] == 0, co["id"]
+        for key in ("nominal", "real", "drawdown"):
+            assert w[key][120] == 0.0, (co["id"], key, w[key][120])
+        for key in ("cape", "pe"):
+            v = w[key][120]
+            assert v is None or v == 0.0, (co["id"], key, v)
         if co["trough"] is not None:
             ti = dates.index(dt.date.fromisoformat(co["trough"]))
             pi = dates.index(dt.date.fromisoformat(co["peak"]))
@@ -1340,10 +1357,16 @@ def validate_package(monthly, crises_out, windows, gdp_eps, gdp_windows,
             assert abs(depth - co["depth_pct"]) < 0.01, co["id"]
     for e in gdp_eps:
         w = gdp_windows[e["id"]]
-        assert w["gdpc1"][40] == 100.0 and w["gdpc1_pc"][40] == 100.0
+        assert w["months"] == [3 * q for q in range(-40, 41)], e["id"]
+        assert w["months"][40] == 0, e["id"]
+        assert w["gdpc1"][40] == 0.0 and w["gdpc1_pc"][40] == 0.0, e["id"]
     for e in hist_eps:
         w = hist_windows[e["id"]]
-        assert w["gdppc"][10] == 100.0, e["id"]
+        assert w["months"] == [12 * y for y in range(-10, 11)], e["id"]
+        assert w["months"][10] == 0, e["id"]
+        assert w["gdppc"][10] == 0.0, e["id"]
+        v = w["mw_real_gdp"][10]
+        assert v is None or v == 0.0, (e["id"], v)
 
 
 # ----------------------------------------------------------------------
@@ -1475,7 +1498,7 @@ DEFINITIONS = {
     "price_real": "Nominal price divided by NSA CPI, times 100 (not a price index; units are nominal price per 100 CPI points).",
     "cape": "Shiller CAPE: price divided by the 10-year average of inflation-adjusted earnings.",
     "pe_trailing": "Trailing P/E: price divided by trailing-12-month reported (GAAP) earnings.",
-    "drawdown": "Percent below the episode peak price (negative values).",
+    "drawdown": "Percent change vs the episode peak price (0 at the peak; the lowest point is the crisis depth).",
     "cpi_yoy": "Year-on-year percent change in NSA CPI.",
     "months_to_regain_peak": "Months from peak month to the first month whose price is at or above the peak price; null with status 'not yet' if never regained, 'incomplete' for the current episode.",
 }
@@ -1789,7 +1812,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         },
         "gdp_historical": {
             "meta": {
-                "rule": "Same NBER-recession episodes as gdp_episodes, but for peaks before 1947, using annual GDP per capita. Windows are -10/+10 years around the peak year. This is a SEPARATE panel from the BEA quarterly panel: the pre-1947 numbers are historical estimates, not BEA national accounts, and the 1947 join is a visible break, not a splice.",
+                "rule": "Same NBER-recession episodes as gdp_episodes, but for peaks before 1947, using annual GDP per capita. Windows are -120/+120 months around the peak year (annual observations, 12 months apart). This is a SEPARATE panel from the BEA quarterly panel: the pre-1947 numbers are historical estimates, not BEA national accounts, and the 1947 join is a visible break, not a splice.",
                 "as_of": (str(annual.filter(
                     pl.col("gdppc_maddison").is_not_null())["year"].max())
                     + " (Maddison) / "

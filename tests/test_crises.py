@@ -5,8 +5,11 @@ Run: python3 tests/test_crises.py
 Covers: the crisis rule on synthetic fixture series (a decline
 under 20% is not a crisis; a peak that is never regained stays
 "not yet"; the latest high to date is the incomplete current
-episode); normalization (exactly 100.0 at the peak offset) and
-depths in the committed bundle; provenance on every charted series
+episode); normalization (percent change vs peak, exactly 0.0 at the
+peak offset) and depths in the committed bundle; the peak alignment
+(months from peak, 0 at the peak index, on every window) and one
+chart per quantity (every bundle quantity has exactly one chart
+definition, no chart mixes quantities); provenance on every charted series
 (source, source_url, definition, frequency, as-of); the current
 episode is labelled incomplete with no extrapolated points; the two
 GDP panels are separate with the 1947 break labelled; the parsers
@@ -512,14 +515,58 @@ def test_bundle_normalization_and_depths():
     dates = monthly["date"].to_list()
     for c in data["crises"]:
         w = data["windows"][c["id"]]
-        assert w["nominal"][120] == 100.0, c["id"]
+        assert w["months"] == list(range(-120, 121)), c["id"]
+        assert w["months"][120] == 0, c["id"]
+        # Percent change vs peak: exactly 0.0 at month 0.
+        for key in ("nominal", "real", "drawdown"):
+            assert w[key][120] == 0.0, (c["id"], key, w[key][120])
+        for key in ("cape", "pe"):
+            v = w[key][120]
+            assert v is None or v == 0.0, (c["id"], key, v)
         assert len(w["nominal"]) == 241
+        # Drawdown is the nominal series read as fall from peak.
+        assert w["drawdown"] == w["nominal"], c["id"]
         if c["trough"] is not None:
             ti = dates.index(dt.date.fromisoformat(c["trough"]))
             pi = dates.index(dt.date.fromisoformat(c["peak"]))
             depth = round((prices[pi] - prices[ti]) / prices[pi] * 100, 2)
             assert abs(depth - c["depth_pct"]) < 0.01, c["id"]
-    print("ok bundle: normalization exactly 100.0 at month 0; depths recompute")
+    print("ok bundle: normalization exactly 0.0 at month 0; depths recompute")
+
+
+def test_bundle_peak_alignment_months_from_peak():
+    """Every plotted window, in every panel, is in event time: the
+    x-axis is months from peak, 0 at the peak index, negative before
+    it, positive after — so every line's peak sits at the same point
+    and the shapes are directly comparable."""
+    data = _bundle()
+    for c in data["crises"]:
+        w = data["windows"][c["id"]]
+        assert list(w.keys()) and "months" in w, c["id"]
+        assert w["months"][120] == 0, c["id"]
+        assert w["months"][0] == -120 and w["months"][-1] == 120, c["id"]
+        assert all(b - a == 1 for a, b in
+                   zip(w["months"], w["months"][1:])), c["id"]
+    for e in data["gdp_episodes"]["episodes"]:
+        w = data["gdp_episodes"]["windows"][e["id"]]
+        assert "quarters" not in w and "years" not in w, e["id"]
+        assert w["months"][40] == 0, e["id"]
+        assert w["months"][0] == -120 and w["months"][-1] == 120, e["id"]
+        assert all(b - a == 3 for a, b in
+                   zip(w["months"], w["months"][1:])), e["id"]
+        for key in ("gdpc1", "gdpc1_pc"):
+            assert w[key][40] == 0.0, (e["id"], key)
+    for e in data["gdp_historical"]["episodes"]:
+        w = data["gdp_historical"]["windows"][e["id"]]
+        assert "quarters" not in w and "years" not in w, e["id"]
+        assert w["months"][10] == 0, e["id"]
+        assert w["months"][0] == -120 and w["months"][-1] == 120, e["id"]
+        assert all(b - a == 12 for a, b in
+                   zip(w["months"], w["months"][1:])), e["id"]
+        assert w["gdppc"][10] == 0.0, e["id"]
+        v = w["mw_real_gdp"][10]
+        assert v is None or v == 0.0, e["id"]
+    print("ok bundle: every window peaks at month 0 on a months-from-peak axis")
 
 
 def test_bundle_provenance_on_every_series():
@@ -587,10 +634,12 @@ def test_bundle_gdp_panels_separate_with_1947_break():
         1857, 1865, 1873, 1890, 1895, 1899, 1910, 1923], neg
     for e in data["gdp_episodes"]["episodes"]:
         w = data["gdp_episodes"]["windows"][e["id"]]
-        assert w["gdpc1"][40] == 100.0 and w["gdpc1_pc"][40] == 100.0
+        assert w["months"][40] == 0, e["id"]
+        assert w["gdpc1"][40] == 0.0 and w["gdpc1_pc"][40] == 0.0
     for e in hist:
         w = data["gdp_historical"]["windows"][e["id"]]
-        assert w["gdppc"][10] == 100.0
+        assert w["months"][10] == 0, e["id"]
+        assert w["gdppc"][10] == 0.0
     print("ok bundle: BEA (12) and Maddison (22) panels separate, 1947 break labelled")
 
 
@@ -717,6 +766,32 @@ def test_archive_loader_casts_leading_empty_cape():
           "live-Shiller build completes without drift")
 
 
+def test_page_one_chart_per_quantity():
+    """Regression: every quantity in the bundle has exactly one chart
+    definition in app.js, and no chart plots two quantities. The
+    market/macro quantities are each read once by windowChart; each
+    GDP series is passed once to the single-series gdpChart; the
+    two-series gdpChart form (yKeys) is gone."""
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "yKeys" not in app, "gdpChart must take one series, not yKeys"
+    assert "xKey" not in app, "GDP x-axis is months, not quarters/years"
+    for key in ("nominal", "real", "drawdown", "cape", "pe"):
+        assert app.count(f"w.{key}[i]") == 1, \
+            f"market quantity {key} must be charted exactly once"
+    for key in ("unrate", "fedfunds", "cpi_yoy"):
+        assert app.count(f'macroChart(data, "{key}"') == 1, \
+            f"macro quantity {key} must be charted exactly once"
+    for key in ("gdpc1_pc", "gdpc1", "gdppc", "mw_real_gdp"):
+        assert app.count(f'series: "{key}"') == 1, \
+            f"GDP quantity {key} must be charted exactly once"
+    assert "quarters from peak" not in app
+    assert "years from peak" not in app
+    assert app.count('"months from peak"') >= 2, \
+        "every chart's x-axis must be labelled months from peak"
+    assert "change vs peak (%)" in app
+    print("ok page: one chart per quantity, months-from-peak axes")
+
+
 def test_page_static_rules():
     app = (REPO / "docs" / "crises" / "app.js").read_text()
     assert "crises.json" in app
@@ -724,7 +799,8 @@ def test_page_static_rules():
         "chart rules: straight lines only, no monotone/spline curves"
     page = (REPO / "docs" / "crises" / "index.html").read_text()
     for needle in ("methodology.md", "monthly-average", "price-only",
-                   "1947", "What the rule misses"):
+                   "1947", "What the rule misses", "change vs peak",
+                   "month 0"):
         assert needle in page, f"page lacks {needle!r}"
     assert 'id="gdp-bea-sec"' in page
     assert 'id="gdp-hist-sec"' in page
@@ -749,11 +825,13 @@ if __name__ == "__main__":
     test_macro_from_windows_round_trips()
     test_bundle_crisis_list()
     test_bundle_normalization_and_depths()
+    test_bundle_peak_alignment_months_from_peak()
     test_bundle_provenance_on_every_series()
     test_bundle_current_episode_incomplete_no_extrapolation()
     test_bundle_gdp_panels_separate_with_1947_break()
     test_bundle_rule_misses_and_meta()
     test_archive_loader_casts_leading_empty_cape()
     test_archive_only_rebuild_reproduces_package()
+    test_page_one_chart_per_quantity()
     test_page_static_rules()
     print("all crises tests passed")
