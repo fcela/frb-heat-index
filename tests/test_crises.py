@@ -2610,6 +2610,47 @@ def test_bundle_recession_split():
     assert 'id="recession"' in (REPO / "docs" / "crises" / "index.html").read_text()
 
 
+def test_analog_distance_on_synthetic_states():
+    """The distance uses only measures both falls have, scaled by their
+    spread, and needs at least four of them."""
+    from src.crises import regime
+    import polars as pl
+    # a monthly frame and macro archive where everything is flat except
+    # CAPE, so the nearest fall is the one with the nearest CAPE
+    months = [regime.add_months(dt.date(1990, 1, 1), k) for k in range(240)]
+    capes = [10 + (k // 12) for k in range(240)]
+    monthly = pl.DataFrame({"date": months, "price_nominal": [100.0 + k for k in range(240)],
+                            "cape": [float(c) for c in capes], "pe_trailing": [15.0] * 240,
+                            "cpi": [100.0 * 1.002 ** k for k in range(240)]})
+    macro = pl.DataFrame({"date": months, **{c: [1.0 + 0.001 * k for k in range(240)] for c in regime.MACRO_COLS}},
+                         schema={"date": pl.Date, **{c: pl.Float64 for c in regime.MACRO_COLS}})
+    days = [dt.date(1990, 1, 1) + dt.timedelta(days=i) for i in range(7300)]
+    daily = pl.DataFrame({"date": days, "close": [1.0] * len(days)})
+    def fall(y, crash):
+        return {"peak_date": f"{y}-01-02", "cross10_date": f"{y}-02-01", "low_pct": -25.0 if crash else -12.0,
+                "became_crash": crash}
+    base = {"falls": [fall(1993, True), fall(1999, False), fall(2004, True)],
+            "current": {"peak_date": "2008-01-02", "cross10_date": "2008-02-01", "low_pct": -11.0,
+                        "in_progress": True}}
+    a = regime.analogs_block(base, monthly, macro, daily, k=2)
+    assert a["closest"] == ["2004-01-02", "1999-01-02"], a["closest"]
+    assert a["closest_crashes"] == 1
+    assert a["today"]["state"]["cape"] == 28.0
+
+
+def test_bundle_analogs():
+    """Pins the closest past falls on the vintage."""
+    a = _bundle()["analogs"]
+    assert a["today"]["cross10_date"] == "2026-11-20"
+    assert a["today"]["state"]["cape"] == 40.6
+    assert [p[:7] for p in a["closest"]] == ["2025-02", "2000-03", "2018-01", "1999-07", "2018-09"]
+    assert a["closest_crashes"] == 1
+    assert len(a["falls"]) == 26 and len(a["features"]) == 8
+    f29 = next(f for f in a["falls"] if f["peak_date"].startswith("1929"))
+    assert f29["state"]["curve_pp"] is None and f29["distance"] is not None
+    assert "renderAnalogs(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
+
+
 def test_bundle_data_edges_and_fetch_summary():
     """The page's dated caveats and its source-status line read these
     meta fields, computed at every build rather than typed in."""
@@ -2754,6 +2795,8 @@ if __name__ == "__main__":
     test_page_label_placement_rules()
     test_page_label_placement_mirror()
     test_bundle_data_edges_and_fetch_summary()
+    test_analog_distance_on_synthetic_states()
+    test_bundle_analogs()
     test_sahm_gaps_and_logit()
     test_bundle_recession_split()
     test_macro_archive_fetch_and_keep_last_good()

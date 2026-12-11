@@ -1344,6 +1344,33 @@ function renderRecession(data) {
     `<p class="blurb">A recession counts when any NBER recession month falls between the record and the next record. Recession dates from FRED USREC through ${esc(monthLong(r.usrec_last))}.</p></details>`;
 }
 
+/* Closest past falls: the five falls whose state at the 10% mark was
+   nearest today's, what each became, and the measures side by side. */
+function renderAnalogs(data) {
+  const el = document.getElementById("analogs");
+  const a = data.analogs;
+  if (!el) return;
+  if (!a) { const sec = document.getElementById("analogs-sec"); if (sec) sec.hidden = true; return; }
+  const byPeak = Object.fromEntries(a.falls.map(f => [f.peak_date, f]));
+  const top = a.closest.map(p => byPeak[p]).filter(Boolean);
+  const label = Object.fromEntries(a.features.map(f => [f.key, f.group]));
+  const name = f => `${monthLong(f.peak_date.slice(0, 7) + "-01")}`;
+  const crashes = top.filter(f => f.became_crash);
+  const words = ["no", "one", "two", "three", "four", "five", "six", "seven"];
+  const andList = xs => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+  const lead = `<p class="mom-read"><strong>The ${words[top.length] || top.length} past falls that looked most like this one when they reached −10% are ${andList(top.map(name))}. ${crashes.length === 0 ? "None of them" : crashes.length === 1 ? "One of them, " + name(crashes[0]) + "," : crashes.length + " of them"} became a crash.</strong></p>`;
+  const lines = top.map(f => `<li><strong>${esc(name(f))}:</strong> ${f.became_crash ? `became a crash, ${fmtSigned(f.low_pct, 1)}% at its low` : `stopped at ${fmtSigned(f.low_pct, 1)}%`}. Closest on ${f.closest_on.map(k => label[k]).join(", ")}; furthest on ${f.furthest_on.map(k => label[k]).join(" and ")}.</li>`).join("");
+  const val = (v, key) => v == null ? "n/a" : key === "days_to_10" ? String(Math.round(v)) : fmt(v, key === "cape" ? 1 : 2);
+  const head = `<tr><th>Measure</th><th class="num">Now</th>${top.map(f => `<th class="num">${esc(f.peak_date.slice(0, 7))}</th>`).join("")}</tr>`;
+  const body = a.features.map(ft => `<tr><td>${esc(ft.label)}</td><td class="num"><strong>${val(a.today.state[ft.key], ft.key)}</strong></td>${top.map(f => `<td class="num">${val(f.state[ft.key], ft.key)}</td>`).join("")}</tr>`).join("");
+  el.innerHTML = lead +
+    `<ul class="blurb">${lines}</ul>` +
+    `<p class="blurb">Likeness is not a forecast: each comparison rests on a handful of measures taken in one month, and five neighbours are too few to set odds. It says which past episodes are worth reading closely.</p>` +
+    `<details><summary>The measures, now and for the five closest falls</summary>` +
+    `<div style="overflow-x:auto"><table class="pulse-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>` +
+    `<p class="blurb">${esc(a.method)} Today is measured at ${esc(monthLong(a.today.month))}, when the fall first closed 10% below its record. Recent P/E months are the publisher's estimates, which feed the earnings measure.</p></details>`;
+}
+
 function renderContext(data) {
   const host = document.getElementById("context");
   const ctx = data.context;
@@ -1488,6 +1515,7 @@ async function boot() {
   renderFalseAlarm2022(data);
   renderBaseRate(data);
   renderRecession(data);
+  renderAnalogs(data);
   renderContext(data);
   renderMarket(data);
   renderMacro(data);

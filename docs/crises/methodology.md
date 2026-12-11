@@ -94,6 +94,21 @@ the Chauvet and Piger smoothed recession probability. The page weights
 the two crash shares by the curve model's recession odds. Each share
 rests on about ten cases.
 
+
+## Closest past falls
+
+Each fall of 10% or more, and today's, is described in the month it
+first closed 10% below its record, using the latest published value of
+eight measures: CAPE; Moody's Baa minus Aaa yield; the 10-year minus
+3-month Treasury spread; industrial production growth; CPI inflation;
+the 3-month bill minus inflation; trailing earnings growth; and the
+trading days from the record to the 10% mark. Each measure is scaled by
+its spread across the falls, and the distance is the root mean square
+difference over the measures both falls have, with at least four (the
+1928 and 1929 falls predate the 3-month bill). The page lists the five
+nearest and what became of them. Five neighbours are too few to set
+odds; the list says which episodes are worth reading closely.
+
 ## Representative episodes
 
 The charts plot seven episodes, chosen for comparison value, not by the
