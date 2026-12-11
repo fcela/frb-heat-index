@@ -2651,6 +2651,40 @@ def test_bundle_analogs():
     assert "renderAnalogs(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
 
 
+def test_realized_vol_and_warning_rules():
+    """Realized volatility on a made-up series, and the sign rules."""
+    from src.crises import regime
+    closes = [100.0 * (1.01 if i % 2 else 0.99) ** 0 for i in range(10)]
+    assert regime._realized_vol(closes, 9, 5) == 0.0
+    alt = [100.0]
+    for i in range(30):
+        alt.append(alt[-1] * (1.02 if i % 2 else 1 / 1.02))
+    v = regime._realized_vol(alt, 30, 20)
+    assert 30 < v < 33, v
+    rules = {k: t for k, _l, _r, t in regime.WARNING_SIGNS}
+    assert rules["cape"](30) and not rules["cape"](29.9)
+    assert rules["curve_inverted_18m"](True) and not rules["curve_inverted_18m"](False)
+    assert rules["sahm"](0.3) and not rules["sahm"](0.29)
+
+
+def test_bundle_warnings():
+    """Pins today's warning signs and their record on the vintage."""
+    w = _bundle()["warnings"]
+    by = {s["key"]: s for s in w["signs"]}
+    assert len(by) == 9
+    assert sorted(w["today"]["on"]) == ["cape", "vol_ratio"]
+    c = by["curve_inverted_18m"]
+    assert (c["when_on"]["k"], c["when_on"]["n"]) == (4, 6)
+    assert (c["when_off"]["k"], c["when_off"]["n"]) == (7, 18)
+    assert by["cape"]["today_value"] == 40.6
+    assert (by["cape"]["when_on"]["k"], by["cape"]["when_on"]["n"]) == (3, 9)
+    # the vintage has no FINRA file: the margin sign is untested there
+    assert by["margin_yoy"]["today_on"] is None and by["margin_yoy"]["tested_falls"] == 0
+    for s in w["signs"]:
+        assert s["when_on"]["n"] + s["when_off"]["n"] == s["tested_falls"] <= 26
+    assert "renderWarnings(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
+
+
 def test_bundle_data_edges_and_fetch_summary():
     """The page's dated caveats and its source-status line read these
     meta fields, computed at every build rather than typed in."""
@@ -2795,6 +2829,8 @@ if __name__ == "__main__":
     test_page_label_placement_rules()
     test_page_label_placement_mirror()
     test_bundle_data_edges_and_fetch_summary()
+    test_realized_vol_and_warning_rules()
+    test_bundle_warnings()
     test_analog_distance_on_synthetic_states()
     test_bundle_analogs()
     test_sahm_gaps_and_logit()

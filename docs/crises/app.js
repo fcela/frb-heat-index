@@ -1371,6 +1371,37 @@ function renderAnalogs(data) {
     `<p class="blurb">${esc(a.method)} Today is measured at ${esc(monthLong(a.today.month))}, when the fall first closed 10% below its record. Recent P/E months are the publisher's estimates, which feed the earnings measure.</p></details>`;
 }
 
+/* Warning signs: on or off today, and how often past falls became
+   crashes when each was on at the 10% mark. */
+function renderWarnings(data) {
+  const el = document.getElementById("warnings");
+  const w = data.warnings;
+  if (!el) return;
+  if (!w) { const sec = document.getElementById("warnings-sec"); if (sec) sec.hidden = true; return; }
+  const words = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+  const lower = x => x.charAt(0).toLowerCase() + x.slice(1);
+  const andList = xs => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+  const on = w.signs.filter(s => s.today_on);
+  const tested = w.signs.filter(s => s.when_on.n >= 3);
+  const best = tested.slice().sort((a, b) => b.when_on.share_pct - a.when_on.share_pct)[0];
+  const baseAll = data.base_rate && data.base_rate.all_10pct;
+  const known = w.signs.filter(s => s.today_on != null).length;
+  const lead = `<p class="mom-read"><strong>${words[on.length] || on.length} of the ${(words[known] || String(known)).toLowerCase()} warning signs ${on.length === 1 ? "is" : "are"} on today${on.length ? ": " + andList(on.map(s => lower(s.label))) : ""}.</strong> ` +
+    (on.length ? on.map(s => `When ${lower(s.label)} showed at the 10% mark before, ${s.when_on.k} of ${s.when_on.n} falls became crashes.`).join(" ") : "") + `</p>`;
+  const verdict = best && baseAll ? `<p class="blurb">None of these signs sorts crashes from corrections well at the 10% mark. Across all falls the crash rate is ${baseAll.share_pct}%. The best sign, ${lower(best.label)}, raised it to ${best.when_on.share_pct}% (${best.when_on.k} of ${best.when_on.n})${best.today_on ? ", and it is on today" : ", and it is off today"}. What separated crashes most was a recession, which the section above covers, and that usually shows in the data only after the 10% mark.</p>` : "";
+  const cell = s => s.today_on == null ? "n/a" : s.today_on ? "<strong>On</strong>" : "Off";
+  const pct = x => x.n ? `${x.k} of ${x.n}` : "—";
+  const rows = w.signs.map(s => `<tr>
+      <td>${esc(s.label)}<br><span class="blurb" style="font-size:0.8rem">${esc(s.rule)}</span></td>
+      <td>${cell(s)}</td>
+      <td class="num">${pct(s.when_on)}</td>
+      <td class="num">${pct(s.when_off)}</td>
+      <td class="num">${s.caught.k} of ${s.caught.n}</td></tr>`).join("");
+  el.innerHTML = lead + verdict +
+    `<div style="overflow-x:auto"><table class="pulse-table"><thead><tr><th>Sign</th><th>Today</th><th class="num">Crashes when on</th><th class="num">Crashes when off</th><th class="num">Crashes it caught</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+    `<p class="blurb">${esc(w.method)} Today is read at the fall's 10% mark, ${esc(longDate(w.today.cross10_date))}.</p>`;
+}
+
 function renderContext(data) {
   const host = document.getElementById("context");
   const ctx = data.context;
@@ -1516,6 +1547,7 @@ async function boot() {
   renderBaseRate(data);
   renderRecession(data);
   renderAnalogs(data);
+  renderWarnings(data);
   renderContext(data);
   renderMarket(data);
   renderMacro(data);

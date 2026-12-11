@@ -5209,7 +5209,9 @@ def build(transports=None, repo=None, today=None) -> dict:
         base = arch_bundle.get("base_rate")
     analyses = {}
     for key, fn in (("recession", lambda: regime.recession_block(base, macro_hist)),
-                    ("analogs", lambda: regime.analogs_block(base, monthly, macro_hist, daily)),):
+                    ("analogs", lambda: regime.analogs_block(base, monthly, macro_hist, daily)),
+                    ("warnings", lambda: regime.warnings_block(
+                        base, monthly, macro_hist, daily, regime.load_margin(repo))),):
         try:
             if base is None:
                 raise RuntimeError("no base rate")
