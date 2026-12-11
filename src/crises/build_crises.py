@@ -1344,23 +1344,23 @@ def total_return_index(prices, dividends):
     return tr, est, last
 
 
-def tr_episode(tr, est, pi, is_cur):
+def tr_episode(tr, est, pi, ti, is_cur):
     """Depth and months to regain on the total-return index, measured
-    from the price peak month `pi`. Depth is the deepest fall below
-    the peak-month level before that level is regained."""
+    from the price peak month `pi`. The low is the lowest total-return
+    month from the peak to the price trough `ti` (to the data end for
+    the open episode); months to regain count to the first month after
+    that low with the index back at its peak-month level. Searching
+    from the low, not the peak, matters when dividends lift the index
+    just after the peak before the fall (1937)."""
     if tr is None or pi >= len(tr) or tr[pi] is None:
         return None
     base = tr[pi]
-    regain = None
-    low = base
-    for j in range(pi + 1, len(tr)):
-        if tr[j] >= base:
-            regain = j
-            break
-        low = min(low, tr[j])
+    stop = ti if ti is not None else len(tr) - 1
+    lo_i = min(range(pi, stop + 1), key=lambda j: tr[j])
+    regain = next((j for j in range(lo_i + 1, len(tr)) if tr[j] >= base), None)
     end = regain if regain is not None else len(tr) - 1
     return {
-        "depth_pct_tr": round((base - low) / base * 100, 2),
+        "depth_pct_tr": round((base - tr[lo_i]) / base * 100, 2),
         "months_to_regain_peak_tr": (regain - pi) if regain is not None else None,
         "regain_status_tr": ("regained" if regain is not None
                              else "incomplete" if is_cur else "not yet"),
@@ -1440,7 +1440,7 @@ def build_market_episodes(monthly):
             "pe_at_peak_estimated": pe_est,
             "cape_at_peak_estimated": False,
         })
-        trx = tr_episode(tr, tr_est, pi, is_cur)
+        trx = tr_episode(tr, tr_est, pi, c["trough_idx"], is_cur)
         crises_out[-1].update(trx or {
             "depth_pct_tr": None, "months_to_regain_peak_tr": None,
             "regain_status_tr": None, "dividends_estimated": None})

@@ -2506,7 +2506,7 @@ def test_total_return_index_and_episode():
     assert last == 4 and not any(est)
     assert abs(tr[1] - 82.0) < 1e-9
     assert abs(tr[2] - 82.0 * 97 / 80) < 1e-9
-    e = bc.tr_episode(tr, est, 0, False)
+    e = bc.tr_episode(tr, est, 0, 1, False)
     assert e["depth_pct_tr"] == 18.0
     assert e["months_to_regain_peak_tr"] == 3
     assert e["regain_status_tr"] == "regained"
@@ -2514,14 +2514,20 @@ def test_total_return_index_and_episode():
     tr2, est2, last2 = bc.total_return_index(prices, [24.0, 24.0, None, None, None])
     assert last2 == 1 and est2 == [False, False, True, True, True]
     assert tr2 == tr
-    e2 = bc.tr_episode(tr2, est2, 0, False)
+    e2 = bc.tr_episode(tr2, est2, 0, 1, False)
     assert e2["dividends_estimated"] is True
     # never regained: open episode vs a closed one
     tr3, est3, _ = bc.total_return_index([100.0, 70.0, 75.0], [0.0] * 3)
-    assert bc.tr_episode(tr3, est3, 0, True)["regain_status_tr"] == "incomplete"
-    assert bc.tr_episode(tr3, est3, 0, False)["regain_status_tr"] == "not yet"
+    assert bc.tr_episode(tr3, est3, 0, None, True)["regain_status_tr"] == "incomplete"
+    assert bc.tr_episode(tr3, est3, 0, 1, False)["regain_status_tr"] == "not yet"
     assert bc.total_return_index(prices, [None] * 5) is None
-    assert bc.tr_episode(None, None, 0, False) is None
+    # 1937: a dividend lifts the index just above the peak before the
+    # fall; that is not a recovery.
+    tr4, est4, _ = bc.total_return_index([100.0, 99.9, 80.0, 90.0, 104.0], [12.0] * 5)
+    assert tr4[1] > tr4[0]
+    e4 = bc.tr_episode(tr4, est4, 0, 2, False)
+    assert e4["depth_pct_tr"] > 15 and e4["months_to_regain_peak_tr"] == 4, e4
+    assert bc.tr_episode(None, None, 0, None, False) is None
 
 
 def test_vintage_without_dividends_has_null_total_return():
