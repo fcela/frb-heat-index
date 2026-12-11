@@ -1227,6 +1227,45 @@ def test_context_page():
     print("ok context page: section, renderer, methodology")
 
 
+def test_page_episode_toggle():
+    """Regression: the legend is a set of toggle buttons — one click
+    hides the episode on every chart, Show all restores everything,
+    and the last visible episode cannot be hidden."""
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    # legend chips are real buttons with pressed state, not spans
+    assert "data-toggle-ep" in app
+    assert 'class="legend-chip' in app
+    assert "aria-pressed" in app
+    assert "data-show-all" in app
+    # visibility is a reader-side set, all visible on load
+    assert "const hiddenEpisodes = new Set()" in app
+    assert "visibleEpisodes" in app
+    assert "canHide" in app
+    # the toggle is global: repChart draws only the visible episodes
+    assert "visibleEpisodes(data.representative.episodes)" in app
+    # guard: hiding refused when one visible episode remains
+    assert "visibleEpisodes(episodes).length > 1" in app
+    # reset clears the set
+    assert "hiddenEpisodes.clear()" in app
+    # hidden episodes lose their trough labels and callouts too:
+    # annotations and the callout are computed from the filtered points
+    assert "valueAnnotations(pts, eps)" in app
+    # the dot chart filters its dots the same way
+    assert ".filter(ep => !hiddenEpisodes.has(ep.id))" in app
+    # empty charts say so instead of going blank
+    assert "All episodes on this chart are hidden" in app
+    # re-render after a toggle does not refetch the bundle
+    assert "rerenderCharts" in app
+    assert "cachedData" in app
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert "Click an episode in the legend" in page
+    assert ".legend-chip" in page
+    assert ".legend-reset" in page
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "Hiding an episode hides it on every chart" in meth
+    print("ok page: episode hide/unhide toggles")
+
+
 def test_page_one_chart_per_quantity():
     """Regression: every quantity in the bundle has exactly one chart
     definition in app.js, and no chart plots two quantities. The
@@ -1322,6 +1361,7 @@ if __name__ == "__main__":
     test_context_recovery_range()
     test_context_verdicts_and_markers()
     test_context_page()
+    test_page_episode_toggle()
     test_page_one_chart_per_quantity()
     test_page_static_rules()
     print("all crises tests passed")

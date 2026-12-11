@@ -309,11 +309,25 @@ below the line. The other three are not plotted anywhere.
   CAPE at peak, unemployment, federal funds rate, CPI inflation, BEA
   real GDP per capita, BEA real GDP, Maddison GDP per capita,
   MeasuringWorth real GDP — each plotting the representative episodes
-  overlaid. No chart plots two quantities, and nothing is hidden behind
-  a tab, toggle, or selector. The crisis table stays a table. The old
+  overlaid. No chart plots two quantities, and no quantity is hidden
+  behind a tab, toggle, or selector. The crisis table stays a table. The old
   drawdown chart is gone: it plotted the nominal series a second time
   (drawdown was numerically identical to the nominal window), so the
   nominal chart carries the trough labels instead.
+- **Hiding an episode hides it on every chart.** Clicking an episode in
+  the legend above the charts hides that episode's line, trough label
+  and callout on all twelve charts at once; clicking again brings it
+  back, and "Show all" restores everything. Hiding never hides a
+  quantity — every quantity keeps its chart — and at least one episode
+  always stays visible, so the guard refuses to hide the last one. A
+  chart whose own episodes are all hidden (the historical GDP charts
+  when 1929 is hidden) says so instead of going blank. Visibility is a
+  reader-side choice in the page session: it is never written into the
+  bundle, and the daily rebuild does not touch it. Trough labels are
+  placed from the visible lines only, so a hidden line never crowds a
+  visible label. The crisis table and the "Is this time different?"
+  verdicts are not affected by hiding: the table is the full record of
+  all eighteen crises, and the verdicts are computed from the bundle.
 - **Normalization is percent change vs peak, exactly 0.0 at the peak
   offset** for every rebased window (asserted at every build, along with
   depths recomputed from the series): y[t] / y[peak] − 1, in percent.

@@ -137,18 +137,87 @@ function shortDate(dateStr) {
 /* Month ticks, shared by every chart on the page. */
 const MONTH_TICKS = [-36, -30, -24, -18, -12, -6, 0, 6, 12, 18, 24, 30, 36];
 
-/* Legend above the charts: one swatch per episode with its label
+/* ---------------- episode visibility ---------------- */
+
+/* Reader-side visibility: which representative episodes are drawn
+   on the charts. Global across every chart — one click hides the
+   episode everywhere, so decluttering takes one click, not twelve.
+   Reader-side only: it lives in this page session, is never written
+   into the bundle, and a daily rebuild does not touch it. All
+   episodes are visible on load. */
+const hiddenEpisodes = new Set();
+let cachedData = null;
+
+function visibleEpisodes(eps) {
+  return eps.filter(ep => !hiddenEpisodes.has(ep.id));
+}
+
+/* Hiding is refused when it would leave no episode visible
+   anywhere: a chart with nothing on it answers no question. (A
+   chart whose own episode subset is entirely hidden — the
+   historical GDP charts when 1929 is hidden — shows a short note
+   instead of a blank figure; see chartCard.) */
+function canHide(episodes) {
+  return visibleEpisodes(episodes).length > 1;
+}
+
+/* Re-render the chart sections from the cached bundle (no refetch):
+   the legend toggles share this with nothing else. The table, the
+   context section, and the freshness banner do not depend on
+   visibility and are left alone. */
+function rerenderCharts() {
+  if (!cachedData) return;
+  for (const id of ["market", "cape-peak", "macro", "gdp-bea", "gdp-hist"]) {
+    document.getElementById(id).innerHTML = "";
+  }
+  renderMarket(cachedData);
+  renderMacro(cachedData);
+  renderGdpBea(cachedData);
+  renderGdpHist(cachedData);
+}
+
+/* Legend clicks: one click hides the episode on every chart, a
+   second click brings it back; "Show all" restores everything.
+   Delegated on the document so it survives re-renders. */
+document.addEventListener("click", (e) => {
+  if (!cachedData) return;
+  const chip = e.target.closest("[data-toggle-ep]");
+  if (chip) {
+    const id = chip.dataset.toggleEp;
+    if (hiddenEpisodes.has(id)) {
+      hiddenEpisodes.delete(id);
+    } else if (canHide(cachedData.representative.episodes)) {
+      hiddenEpisodes.add(id);
+    } else {
+      return;
+    }
+    rerenderCharts();
+    return;
+  }
+  if (e.target.closest("[data-show-all]")) {
+    if (!hiddenEpisodes.size) return;
+    hiddenEpisodes.clear();
+    rerenderCharts();
+  }
+});
+
+/* Legend above the charts: one button per episode with its label
    and peak date. The current episode's swatch is dashed, matching
-   its line. `eps` defaults to all seven episodes. */
+   its line. Clicking a button hides that episode on every chart;
+   a hidden episode's chip is dimmed and its label struck through,
+   and "Show all" (disabled while nothing is hidden) restores
+   everything. `eps` defaults to all seven episodes. */
 function repLegend(data, eps) {
   const list = eps || data.representative.episodes;
   const items = list.map(ep => {
     const color = REP_COLORS[ep.id];
     const dashed = ep.status === "incomplete";
+    const hidden = hiddenEpisodes.has(ep.id);
     const swatch = `<span style="display:inline-block;width:1.6rem;border-top:3px ${dashed ? "dashed" : "solid"} ${color};vertical-align:middle;margin-right:0.35rem"></span>`;
-    return `<span style="white-space:nowrap;margin-right:1.1rem">${swatch}<strong>${esc(ep.label)}</strong> <span style="color:var(--muted, #75705f)">${esc(ep.peak_date)}</span></span>`;
+    return `<button type="button" class="legend-chip${hidden ? " is-hidden" : ""}" data-toggle-ep="${esc(ep.id)}" aria-pressed="${hidden ? "false" : "true"}" title="${hidden ? "Show" : "Hide"} ${esc(ep.label)}">${swatch}<strong>${esc(ep.label)}</strong> <span style="color:var(--muted, #75705f)">${esc(ep.peak_date)}</span></button>`;
   }).join("");
-  return `<p class="blurb" style="margin-bottom:0.4rem">${items}</p>`;
+  const reset = `<button type="button" class="legend-reset" data-show-all${hiddenEpisodes.size ? "" : " disabled"}>Show all</button>`;
+  return `<p class="blurb" style="margin-bottom:0.4rem">${items}${reset}</p>`;
 }
 
 /* Value annotations for completed episodes: the trough (lowest
@@ -200,7 +269,11 @@ function repChart(data, get, {
   width = 1020, height = 300, yLabel = null, yDomain = null,
   callout = null, annotate = true, pct = true,
 } = {}) {
-  const eps = data.representative.episodes;
+  /* Only the visible episodes are drawn. The trough annotations
+     and the callout are computed from these points, so a hidden
+     episode loses its label and callout too — and its line never
+     crowds a visible label. */
+  const eps = visibleEpisodes(data.representative.episodes);
   const pts = [];
   for (const ep of eps) {
     const pairs = get(data.representative.windows[ep.id], ep);
@@ -322,7 +395,19 @@ function chartCard(title, blurb, fig, prov) {
     <p class="blurb">${blurb}</p>
     ${prov || ""}
     <div class="pulse-chart"></div>`;
-  if (fig) card.querySelector(".pulse-chart").appendChild(fig);
+  if (fig) {
+    card.querySelector(".pulse-chart").appendChild(fig);
+  } else if (hiddenEpisodes.size) {
+    /* No visible episode has data on this chart — e.g. the
+       historical GDP charts when 1929 is hidden. Say so instead
+       of leaving a blank figure. (A null figure with nothing
+       hidden would mean the quantity has no data at all, which the
+       shipped bundle never does; that case keeps the old empty
+       figure rather than a wrong explanation.) */
+    card.querySelector(".pulse-chart").innerHTML =
+      `<p class="blurb">All episodes on this chart are hidden. ` +
+      `Use “Show all” in the legend above to bring them back.</p>`;
+  }
   return card;
 }
 
@@ -420,13 +505,14 @@ function renderCapeAtPeak(data) {
      cape_at_peak_month (the monthly series itself is not in the
      bundle, and the window value at month 0 is 0 by construction). */
   const withLevels = data.representative.episodes
+    .filter(ep => !hiddenEpisodes.has(ep.id))
     .map(ep => ({
       peak: ep.label, cape: ep.cape_at_peak_month,
       current: ep.status === "incomplete",
       date: ep.monthly_peak_months.cape,
     }))
     .filter(d => d.cape != null);
-  const fig = basePlot({
+  const fig = withLevels.length ? basePlot({
     width: 1020, height: 340,
     marginLeft: 90, marginRight: 20, marginTop: 14, marginBottom: 40,
     x: { label: "CAPE at peak", grid: true, tickSize: 0 },
@@ -450,7 +536,7 @@ function renderCapeAtPeak(data) {
         sort: { y: "x", reverse: true },
       }),
     ],
-  });
+  }) : null;
   host.appendChild(chartCard(
     "CAPE at each peak — was the market expensive?",
     "One dot per representative episode, at its own CAPE peak month. " +
@@ -797,6 +883,7 @@ function renderContext(data) {
 
 async function boot() {
   const data = await loadJSON("crises.json");
+  cachedData = data;
   renderFresh(data);
   renderRead(data);
   renderContext(data);
