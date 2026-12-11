@@ -10,7 +10,7 @@ every line's peak at month 0, months −36 to +36 — plus what GDP per
 capita did around those episodes — in two panels that are deliberately
 not joined.
 
-Series are fetched by `src/crises/build_crises.py` (daily, 08:00 UTC;
+Series are fetched by `src/crises/build_crises.py` (daily, 07:23 UTC;
 a failed source marks its entry `error` in `data/crises/_meta.json` and
 keeps its last archived data — never fabricated, never silently spliced).
 All sources are free: Shiller's Yale file, the multpl by-month tables,
@@ -733,7 +733,7 @@ average 7,390.20, a 4.35% drawdown from the October monthly average.
 Labelled "latest high to date", not a confirmed peak; the window contains
 only the data that exists. The daily facts are computed from the
 assembled daily closes (archive + fresh Yahoo fetch) at each build and
-stored in the bundle meta — never hardcoded — so the daily 08:00 UTC run
+stored in the bundle meta — never hardcoded — so the daily 07:23 UTC run
 keeps the callout current: a failed Yahoo fetch keeps the last archived
 daily close rather than zeroing the series, and a new high moves the
 peak. CAPE's own peak month for this episode is August 2026 (41.00),
@@ -924,7 +924,7 @@ environment.
 
 ## Cadence
 
-Daily, 08:00 UTC (`crises.yml`). The daily run refreshes the Yahoo
+Daily, 07:23 UTC (`crises.yml`). The daily run refreshes the Yahoo
 closes and the current episode's latest-value callout; the
 monthly/quarterly/annual series change only when their publishers
 release new data, so most daily runs change only the daily line. The

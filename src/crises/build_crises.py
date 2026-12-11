@@ -36,7 +36,7 @@ trough start a new episode even before the old peak is regained. The
 current episode (peak October 2026) is the latest high to date,
 labelled incomplete — never a confirmed peak, never extrapolated.
 
-Refresh cadence is daily (08:00 UTC, crises.yml); the daily Yahoo
+Refresh cadence is daily (07:23 UTC, crises.yml); the daily Yahoo
 closes refresh the current episode and its latest-value callout on
 every run, while the slower monthly/quarterly/annual series simply
 do not change on most runs. The underlying series are monthly,
@@ -368,7 +368,7 @@ def _round(obj, nd=4):
 # ----------------------------------------------------------------------
 
 
-def _curl(url: str, timeout: int = 60) -> bytes:
+def _curl(url: str, timeout: int = 60, ua: str = None) -> bytes:
     """Fetch url with curl. Follows redirects (-L) and fails on HTTP
     error statuses (-f): without both, a 301 to a moved file (or an
     error page) is silently returned as the body and parsed as data.
@@ -376,7 +376,7 @@ def _curl(url: str, timeout: int = 60) -> bytes:
     to bare curl."""
     r = subprocess.run(
         ["curl", "-sS", "-L", "-f", "--max-time", str(timeout),
-         "-A", _UA, url],
+         "-A", ua or _UA, url],
         capture_output=True,
     )
     if r.returncode != 0 or not r.stdout:
@@ -388,8 +388,11 @@ def _curl(url: str, timeout: int = 60) -> bytes:
 
 def _text_transport(url: str, timeout: int = 60) -> str:
     """_curl as a text transport (for the FRED CSV parser, which takes
-    text)."""
-    return _curl(url, timeout=timeout).decode(errors="replace")
+    text). FRED's edge resets the HTTP/2 stream for a browser
+    user-agent sent without browser headers (curl rc=92 from GitHub's
+    runners, 2026-12-11), while the plain curl user-agent the pulse
+    fetchers use is served; so FRED gets that one."""
+    return _curl(url, timeout=timeout, ua="curl").decode(errors="replace")
 
 
 # ----------------------------------------------------------------------
@@ -1997,7 +2000,14 @@ def _what_changed_note(series, peak_date, peak_close, latest_date):
         low_frag = (f"The low since the peak is "
                     f"{signed(low['depth_pct'])} on "
                     f"{_ctx_short_date(low['date'])}.")
-    text = (f"What changed: the fall is {word} \u2014 "
+    if now["depth_pct"] == 0.0:
+        # The latest close is itself a new record: the peak moved.
+        text = (f"What changed: the market closed at a new record on "
+                f"{_ctx_short_date(now['date'])}, so the peak moved "
+                f"there; the old fall is over.")
+    else:
+        text = None
+    text = text or (f"What changed: the fall is {word} \u2014 "
             f"{signed(now['depth_pct'])} vs the peak now "
             f"({_ctx_short_date(now['date'])}), "
             f"{signed(week['depth_pct'])} a week ago "
@@ -2301,6 +2311,10 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
     low_close = current_episode["low_since_peak_close"]
     low_date = current_episode["low_since_peak_close_date"]
     peak_close = current_episode["record_daily_close"]
+    if low_close is None:
+        # The latest close is a new record: there is no close after
+        # the peak yet, so the low since the peak is the peak itself.
+        low_close, low_date = peak_close, current["peak_date"]
     months_in = round(
         (dt.date.fromisoformat(latest_date)
          - dt.date.fromisoformat(current["peak_date"])).days
@@ -2346,6 +2360,22 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
             "pe_at_own_peak": pe_own,
         })
     cur_val = val_eps[-1]
+    # A new record in a month whose CAPE / P/E is not published yet
+    # leaves the peak-month level null. Use the latest published level
+    # before it, and say which month it is.
+    for col, key in (("cape", "cape_at_market_peak"),
+                     ("pe_trailing", "pe_at_market_peak")):
+        cur_val[key.replace("at_market_peak", "month")] = None
+        if cur_val[key] is None:
+            pm = dt.date.fromisoformat(
+                current["peak_date"]).replace(day=1)
+            prior = monthly.filter((pl.col("date") <= pm)
+                                   & pl.col(col).is_not_null())
+            if prior.height:
+                last = prior.sort("date").tail(1)
+                cur_val[key] = round(float(last[col].item()), 2)
+                cur_val[key.replace("at_market_peak", "month")] = str(
+                    last["date"].item())
     top_cape = max((e for e in val_eps[:-1]),
                    key=lambda e: e["cape_at_market_peak"] or -1)
     ratio = (cur_val["cape_at_market_peak"]
@@ -2415,6 +2445,10 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
                 monthly, _add_months(pm, 12), "pe_trailing"),
         })
     cur_earn = earn_eps[-1]
+    if cur_earn["pe_at_peak"] is None and cur_val["pe_at_market_peak"] is not None:
+        # Peak month's P/E not published yet: the valuation block's
+        # latest published level (see pe_month there).
+        cur_earn["pe_at_peak"] = cur_val["pe_at_market_peak"]
     pe_latest = None
     pe_latest_date = None
     pe_latest_est = False
@@ -2653,11 +2687,20 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
                     cpi = w["cpi_yoy"][j]
                     cpi_month = _add_months(cpi_month, months[j])
                     break
+        def _at_or_before(key):
+            # Latest published month at or before the peak: a new
+            # record in a month whose macro print is not out yet
+            # leaves the peak-month cell null.
+            for j in range(i0, -1, -1):
+                if w[key][j] is not None:
+                    return w[key][j]
+            return None
+
         macro_eps.append({
             "id": ep["id"],
             "label": ep["label"],
-            "unrate_at_peak": _ctx_pct1(w["unrate"][i0]),
-            "fedfunds_at_peak": _ctx_pct1(w["fedfunds"][i0]),
+            "unrate_at_peak": _ctx_pct1(_at_or_before("unrate")),
+            "fedfunds_at_peak": _ctx_pct1(_at_or_before("fedfunds")),
             "fedfunds_12m_before": _ctx_pct1(w["fedfunds"][i0 - 12]),
             "cpi_at_peak": _ctx_pct1(cpi),
             "cpi_month": str(cpi_month),
@@ -2690,6 +2733,14 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
             unrate_latest = cur_mac_w["unrate"][j]
             unrate_latest_month = cur_mac_w["months"][j]
             break
+    if unrate_latest is None:
+        # A record this month: no print since the peak yet, so the
+        # latest is the last one before it.
+        for j in range(len(cur_mac_w["months"]) - 1, -1, -1):
+            if cur_mac_w["unrate"][j] is not None:
+                unrate_latest = cur_mac_w["unrate"][j]
+                unrate_latest_month = cur_mac_w["months"][j]
+                break
     unrate_rising = (unrate_latest is not None
                      and cur_macro["unrate_at_peak"] is not None
                      and unrate_latest
@@ -2888,6 +2939,8 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
     headline = _top_line_headline(n_fired, val_verdict)
     peak_label = _ctx_month_label(peak_month)
     drop_frag = (
+        f"at a record high ({_ctx_short_date(cur_block['latest_date'])})"
+        if cur_block["drawdown_pct"] == 0.0 else
         f"{abs(cur_block['drawdown_pct']):.1f}% below its {peak_label} "
         f"peak (low {abs(cur_block['low_pct']):.1f}% on "
         f"{_ctx_short_date(low_date)})"
@@ -3532,10 +3585,16 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
                         if pe_later is not None and pe_pk
                         else None)
         un_pk = _ctx_pct1(_fa_macro_at("unrate", pk_month))
+        if un_pk is None and col_id == "current":
+            # Peak-month print not out yet: the macro block's latest
+            # published level at or before the peak.
+            un_pk = cur_macro["unrate_at_peak"]
         un_change = (round(un_later - un_pk, 1)
                      if un_later is not None and un_pk is not None
                      else None)
         ff_pk = _fa_macro_at("fedfunds", pk_month)
+        if ff_pk is None and col_id == "current":
+            ff_pk = cur_macro["fedfunds_at_peak"]
         cpi_pk, cpi_m = _fa_cpi_at(pk_month)
         fa_eps.append({
             "id": col_id,
@@ -4154,8 +4213,10 @@ def validate_context(context, rep):
     if wc["low_week_ago"] is not None:
         assert wc["low_moved_week"] == (
             wc["low"]["close"] < wc["low_week_ago"]["close"]), wc
-    assert wc["text"].startswith("What changed: the fall is "
-                                 + wc["word"]), wc["text"]
+    assert wc["text"].startswith(
+        "What changed: the market closed at a new record"
+        if wc["now"]["depth_pct"] == 0.0 else
+        "What changed: the fall is " + wc["word"]), wc["text"]
     assert "None" not in wc["text"] and "nan" not in wc["text"].lower()
     # What would change the answer: one row per condition, in
     # order; the three marker rows' fired flags match the markers
@@ -5062,7 +5123,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         "built_at_utc": now,
         "as_of": as_of,
         "daily_as_of": daily_as_of,
-        "cadence": "Daily (08:00 UTC)",
+        "cadence": "Daily (07:23 UTC)",
         "n_crises": len(crises_out),
         "n_representative_episodes": len(rep["episodes"]),
         "n_gdp_episodes": len(gdp_eps),

@@ -3,7 +3,9 @@
 # the charts, 12 BEA quarterly GDP episodes, 22 Maddison historical
 # annual episodes).
 #
-# Schedule: daily ~08:00 UTC, which catches the prior day's US close
+# Schedule: daily 07:23 UTC (off the top of the hour, where GitHub's
+# scheduler queues most jobs and starts them hours late), which catches
+# the prior day's US close
 # (the Yahoo daily closes refresh the current episode and its
 # latest-value callout on every run). The slower series — Shiller
 # (frozen), multpl's by-month tables, the arestockscheap extension,
@@ -35,7 +37,7 @@ name: Daily comparing-crises update
 
 on:
   schedule:
-    - cron: "0 8 * * *"
+    - cron: "23 7 * * *"
   workflow_dispatch:
 
 permissions:
@@ -82,7 +84,14 @@ jobs:
             echo "no changes"
           else
             git commit -m "Daily comparing-crises update: $(date -u +%Y-%m-%d)"
-            git push
+            # main moves while the job runs (PR merges); rebase onto it
+            # before pushing so a merge mid-run doesn't drop the update.
+            for i in 1 2 3; do
+              git pull --rebase origin "${GITHUB_REF_NAME}" && git push && exit 0
+              sleep $((i * 10))
+            done
+            echo "push failed after 3 attempts" >&2
+            exit 1
           fi
 
       - name: Log run as issue

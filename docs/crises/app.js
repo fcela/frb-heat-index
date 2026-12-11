@@ -577,7 +577,7 @@ function renderFresh(data) {
     `<div class="fresh-banner">Page last updated: <strong>${esc((m.built_at_utc || "").slice(0, 10))}</strong>` +
     ` · Monthly series through: <strong>${esc(m.as_of || "")}</strong>` +
     (m.daily_as_of ? ` · Daily closes through: <strong>${esc(m.daily_as_of)}</strong>` : "") +
-    ` · Refresh cadence: <strong>Daily</strong> (08:00 UTC).</div>` +
+    ` · Refresh cadence: <strong>Daily</strong> (07:23 UTC).</div>` +
     (cur.peak ? `<p class="pulse-stamp">Latest high to date: <strong>${esc(cur.peak.slice(0, 7))}</strong>` +
       `, monthly-average price ${fmt(cur.peak_price)}` +
       (cur.cape_at_peak != null ? `, CAPE ${fmt(cur.cape_at_peak, 1)} at the peak` : "") +
