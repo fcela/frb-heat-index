@@ -425,3 +425,163 @@ def analogs_block(base: dict, monthly, macro, daily, k: int = 5) -> dict:
                    "square difference over the measures both falls have "
                    "(at least four)."),
     }
+
+
+# ----------------------------------------------------------------------
+# 3. warning signs, each tested on the past falls
+# ----------------------------------------------------------------------
+
+def _realized_vol(closes, i, n):
+    """Annualized standard deviation of the n daily log returns ending
+    at index i (None without enough history)."""
+    import math
+    if i - n < 0:
+        return None
+    r = [math.log(closes[j] / closes[j - 1]) for j in range(i - n + 1, i + 1)]
+    mu = sum(r) / n
+    return (sum((x - mu) ** 2 for x in r) / (n - 1)) ** 0.5 * math.sqrt(252) * 100
+
+
+def warning_values(month: dt.date, day: dt.date, mcols, macro, daily_dates,
+                   daily_closes, margin) -> dict:
+    """Raw values behind each warning sign at a fall's 10% mark."""
+    import bisect
+
+    def at(series, m=month, lag=3):
+        d, v = latest(series, m)
+        return None if d is None or d < add_months(m, -lag) else v
+
+    def change(series, months_back, m=month):
+        d, v = latest(series, m)
+        if d is None or d < add_months(m, -3):
+            return None
+        p = series.get(add_months(d, -months_back))
+        return None if p is None else v - p
+
+    baa, aaa = column(macro, "baa"), column(macro, "aaa")
+    credit = {d: baa[d] - aaa[d] for d in baa if d in aaa}
+    spread = term_spread(macro)
+    tb = column(macro, "tb3ms")
+    eps = {d: mcols["price_nominal"][d] / v for d, v in mcols["pe_trailing"].items()
+           if v and d in mcols["price_nominal"]}
+    eps_d, eps_v = latest(eps, month)
+    eps_prev = eps.get(add_months(eps_d, -12)) if eps_d else None
+    gaps = sahm_gaps(column(macro, "unrate"))
+    ip = column(macro, "indpro")
+    ip_d, ip_v = latest(ip, month)
+    ip_prev = ip.get(add_months(ip_d, -12)) if ip_d else None
+    i = bisect.bisect_right(daily_dates, day) - 1
+    v21, v63 = _realized_vol(daily_closes, i, 21), _realized_vol(daily_closes, i, 63)
+    window = [add_months(month, -k) for k in range(0, 18)]
+    inv_known = any(m in spread for m in window)
+    md, mv = latest(margin, month) if margin else (None, None)
+    mprev = margin.get(add_months(md, -12)) if md else None
+    return {
+        "credit_widening": change(credit, 6),
+        "curve_inverted_18m": (any(spread.get(m, 1) < 0 for m in window)
+                               if inv_known else None),
+        "eps_yoy": None if not eps_prev else (eps_v / eps_prev - 1) * 100,
+        "sahm": at(gaps),
+        "ip_yoy": None if not ip_prev else (ip_v / ip_prev - 1) * 100,
+        "bill_change_12m": change(tb, 12),
+        "vol_ratio": None if not v21 or not v63 else v21 / v63,
+        "cape": at(mcols["cape"]),
+        "margin_yoy": (None if not mprev or md < add_months(month, -3)
+                       else (mv / mprev - 1) * 100),
+    }
+
+
+# key, label, rule text, test on the value (None = not available)
+WARNING_SIGNS = [
+    ("credit_widening", "Credit spreads widening",
+     "Baa minus Aaa corporate yield up 0.2 points or more over 6 months",
+     lambda v: v >= 0.2),
+    ("curve_inverted_18m", "Yield curve inverted recently",
+     "10-year Treasury below the 3-month bill in any of the last 18 months",
+     lambda v: bool(v)),
+    ("eps_yoy", "Earnings falling",
+     "Trailing 12-month earnings below a year earlier",
+     lambda v: v < 0),
+    ("sahm", "Unemployment rising",
+     "Sahm rule gap of 0.3 points or more",
+     lambda v: v >= 0.3),
+    ("ip_yoy", "Industry shrinking",
+     "Industrial production below a year earlier",
+     lambda v: v < 0),
+    ("bill_change_12m", "Rates up sharply",
+     "3-month bill rate up 1 point or more over 12 months",
+     lambda v: v >= 1.0),
+    ("vol_ratio", "Short-term volatility above longer-term",
+     "1-month realized volatility at least 1.2 times the 3-month",
+     lambda v: v >= 1.2),
+    ("cape", "Very high valuation",
+     "CAPE of 30 or more",
+     lambda v: v >= 30),
+    ("margin_yoy", "Margin debt surging",
+     "Margin debt up 25% or more over 12 months (FINRA, from 1998)",
+     lambda v: v >= 25),
+]
+
+
+def load_margin(repo: Path) -> dict:
+    p = Path(repo) / "data" / "pulse" / "firmwide" / "margin_debt.csv"
+    if not p.exists():
+        return {}
+    df = pl.read_csv(p, try_parse_dates=True)
+    return {month_of(d): float(v) for d, v in zip(df["date"].to_list(), df["value"].to_list())
+            if v is not None}
+
+
+def warnings_block(base: dict, monthly, macro, daily, margin: dict) -> dict:
+    """Each warning sign: on or off at every past fall's 10% mark, the
+    share of falls that became crashes when it was on and when it was
+    off, how many crashes it caught, and whether it is on today."""
+    mcols = _monthly_cols(monthly)
+    dd = daily["date"].to_list()
+    dc = daily["close"].to_list()
+    cur = base["current"]
+    if not cur.get("in_progress") or not cur.get("cross10_date"):
+        raise RuntimeError("no fall of 10% in progress")
+    falls = base["falls"]
+    vals = []
+    for f in falls + [cur]:
+        day = dt.date.fromisoformat(f["cross10_date"])
+        vals.append(warning_values(month_of(day), day, mcols, macro, dd, dc, margin))
+    today = vals[-1]
+    signs = []
+    for key, label, rule, test in WARNING_SIGNS:
+        on, off = [], []
+        for f, v in zip(falls, vals[:-1]):
+            if v[key] is None:
+                continue
+            (on if test(v[key]) else off).append(f)
+        crashes = [f for f in on + off if f["became_crash"]]
+        tv = today[key]
+        signs.append({
+            "key": key, "label": label, "rule": rule,
+            "today_value": (None if tv is None else
+                            tv if isinstance(tv, bool) else round(tv, 2)),
+            "today_on": None if tv is None else bool(test(tv)),
+            "when_on": share(sum(f["became_crash"] for f in on), len(on)),
+            "when_off": share(sum(f["became_crash"] for f in off), len(off)),
+            "caught": {"k": sum(f["became_crash"] for f in on), "n": len(crashes)},
+            "tested_falls": len(on) + len(off),
+            "on_at": [f["peak_date"] for f in on],
+        })
+    signs.sort(key=lambda s: (-(s["when_on"]["share_pct"] or 0)
+                              if s["when_on"]["n"] >= 3 else 1, s["key"]))
+    return {
+        "signs": signs,
+        "today": {"cross10_date": cur["cross10_date"],
+                  "on": [s["key"] for s in signs if s["today_on"]],
+                  "off": [s["key"] for s in signs if s["today_on"] is False]},
+        "method": ("Each sign is read in the month a fall first closed 10% "
+                   "below its record (the day itself for volatility), from "
+                   "the latest published value. 'Crashes when on' counts the "
+                   "falls that went on to a 20% crash among those where "
+                   "the sign was on; 'crashes it caught' counts the "
+                   "crashes where it was on. Trailing earnings stand in for analyst earnings "
+                   "revisions, which have no free long history, and 1-month "
+                   "against 3-month realized volatility stands in for the "
+                   "VIX futures curve, which starts in 2004."),
+    }

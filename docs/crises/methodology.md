@@ -109,6 +109,23 @@ difference over the measures both falls have, with at least four (the
 nearest and what became of them. Five neighbours are too few to set
 odds; the list says which episodes are worth reading closely.
 
+
+## Warning signs
+
+Nine signs are read at each fall's 10% mark (the month it first closed
+10% below its record; the day itself for volatility) and today:
+widening Baa minus Aaa spread, a yield curve inverted in the last 18
+months, falling trailing earnings, a Sahm gap of 0.3 or more, shrinking
+industrial production, a 1-point rise in the 3-month bill over a year,
+1-month realized volatility at least 1.2 times the 3-month, CAPE of 30
+or more, and margin debt up 25% over a year (FINRA, so only falls from
+1998). For each sign the page gives the crash share among falls where
+it was on and where it was off, and how many crashes it caught.
+Trailing earnings stand in for analyst revisions and realized
+volatility for the VIX futures curve, neither of which has a free long
+history. On this test no sign sorts crashes from corrections well; the
+page says so.
+
 ## Representative episodes
 
 The charts plot seven episodes, chosen for comparison value, not by the
