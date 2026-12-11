@@ -215,6 +215,43 @@ this size, and that is the honest statement.
   outstanding at end-1999. The bundle's Nvidia guarantees ($118bn)
   and neocloud agreements ($32bn, excluded from the commitment
   totals) are the supplier-standing-behind-customers figure.
+- **How big is the buildout?** Directly after the financing
+  paragraph, inside this section, the buildout's dollar figures are
+  put on denominators a reader can judge, because "$4.8 trillion of
+  commitments" alone does not say whether the claim on the economy
+  is bubble-sized or manageable, and raw dollars do not compare
+  across the 26 years since 2000. The denominator is nominal GDP:
+  FRED series GDP (BEA, billions of dollars, seasonally adjusted
+  annual rate, via the FRED fredgraph CSV), archived in
+  `data/crises/nominal_gdp.csv` (1947-Q1 to the latest quarter) and
+  re-fetched at every daily build; a failed fetch keeps the archive.
+  Today's shares use the latest published quarter's SAAR level — one
+  year's GDP at that quarter's pace: Fed-seven trailing-twelve-month
+  capex over that GDP, and ECB-eight off-balance-sheet commitments
+  over the same GDP. Capex is a flow, so its share is flow over
+  flow; commitments are a stock of multi-year obligations, so their
+  share measures the stock against one year's GDP, not one year of
+  spending, and the block says so. The 2000 comparison is on the
+  same scale, computed the same way: Doms (2004) telecom capex at
+  its 2000 peak ($121bn, as above) over 2000 annual nominal GDP,
+  where annual GDP is the mean of the four 2000 quarters of the same
+  FRED series (each quarter is already an annual rate). The
+  interpretation sentence follows a stated rule, recomputed at
+  every build: the AI capex share of GDP against the telecom share
+  — larger, smaller, or about the same (within 0.05 percentage
+  points counts as the same) — with the ratio of the two shares. No
+  share of market value is shown: the AI financing bundle carries
+  no firm market capitalisations and the pulse bundle's S&P 500
+  series is an index level, not a market cap, so the site has no
+  honest market-value denominator and does not import an aggregator
+  number. The commitments share of the firms' own operating cash
+  flow (5.2 times) is stated in the financing paragraph above and
+  is not repeated as if new. On this build: nominal GDP $33,056bn
+  at an annual rate in 2026-Q3; AI capex $702bn is 2.12% of GDP;
+  ECB-eight commitments $4,842bn are 14.65% of one year's GDP;
+  telecom capex $121bn was 1.18% of 2000 GDP ($10,251bn) — so
+  today's AI capex is a larger claim on the economy than telecom
+  capex was at its peak, 1.8 times the share.
 - **Credit and funding stress.** Live values from the site's pulse
   bundle (`docs/data/pulse/_meta.json`): HY, IG and BBB option-adjusted
   spreads, the OFR Financial Stress Index, the cross-currency basis,

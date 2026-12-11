@@ -979,6 +979,36 @@ function renderContext(data) {
     ? `<p><strong>What is being financed.</strong> The AI buildout is bigger than the 2000 telecom boom and funded differently. The seven firms in the Fed-seven universe spent $${fmt(fin.fed7_capex_ttm_bn, 0)}bn on capital expenditure over the last twelve months — against $${fmt(fin.fed7_ocf_ttm_bn, 0)}bn of operating cash flow (${fmt(fin.capex_ocf * 100, 0)}%), leaving $${fmt(fin.fed7_fcf_ttm_bn, 0)}bn of free cash flow; their debt is $${fmt(fin.fed7_debt_bn, 0)}bn. The whole US telecom industry spent $${fmt(fin.telecom_2000.capex_2000_bn, 0)}bn at its 2000 peak. But the commitments behind the spending are large: $${fmt(fin.ecb8_off_balance_sheet_bn, 0)}bn of off-balance-sheet leases, purchase and take-or-pay commitments and guarantees across the eight ECB-eight firms — ${fmt(fin.commitments_ocf, 1)} times annual operating cash flow — and two firms already spend beyond their cash flow (${esc(fcfNeg)}, both free-cash-flow negative). In 2000 the spending was debt-funded and ended in bankruptcies; the one dangerous similarity is the supplier standing behind its customers — vendor financing of at least $${fmt(fin.telecom_2000.vendor_financing_1999_bn, 1)}bn in 1999, against Nvidia's $${fmt(fin.nvidia_guarantees_bn, 0)}bn of guarantees and $${fmt(fin.nvidia_neocloud_bn, 0)}bn of neocloud agreements in the bundle.</p>`
     : `<p><strong>What is being financed.</strong> The seven firms in the Fed-seven universe spent $${fmt(fin.fed7_capex_ttm_bn, 0)}bn on capital expenditure over the last twelve months — against $${fmt(fin.fed7_ocf_ttm_bn, 0)}bn of operating cash flow (${fmt(fin.capex_ocf * 100, 0)}%), so the buildout is now being funded beyond cash flow, the 2000 pattern. The whole US telecom industry spent $${fmt(fin.telecom_2000.capex_2000_bn, 0)}bn at its 2000 peak, debt-funded, and ended in bankruptcies. Commitments behind the spending are $${fmt(fin.ecb8_off_balance_sheet_bn, 0)}bn across the eight ECB-eight firms — ${fmt(fin.commitments_ocf, 1)} times annual operating cash flow.</p>`;
 
+  /* How big is the buildout? The financing dollar figures on
+     denominators: shares of nominal GDP, with the 2000 telecom
+     buildout on the same scale. All values from
+     ctx.financing.scale — recomputed by the builder at every
+     daily build. */
+  const scale = fin.scale;
+  const scaleBlock = scale ? `<p><strong>How big is the buildout?</strong>
+    Dollar figures alone do not say whether this is a bubble-sized
+    claim on the economy or a manageable one, so here they are as
+    shares of GDP. Nominal GDP was $${fmt(scale.gdp_bn, 0)}bn at an
+    annual rate in ${esc(scale.gdp_quarter)} (${esc(scale.gdp_source)}).</p>
+    <table class="pulse-table">
+      <thead><tr><th>Buildout</th><th>Dollars</th><th>GDP denominator</th><th>Share of GDP</th></tr></thead>
+      <tbody>
+        <tr><td>AI capex, Fed-seven, last twelve months</td>
+          <td>$${fmt(scale.capex_bn, 0)}bn</td>
+          <td>$${fmt(scale.gdp_bn, 0)}bn (${esc(scale.gdp_quarter)}, annual rate)</td>
+          <td><strong>${fmt(scale.capex_pct_gdp, 2)}%</strong></td></tr>
+        <tr><td>AI commitments, ECB-eight, off balance sheet</td>
+          <td>$${fmt(scale.commitments_bn, 0)}bn</td>
+          <td>$${fmt(scale.gdp_bn, 0)}bn (${esc(scale.gdp_quarter)}, annual rate)</td>
+          <td><strong>${fmt(scale.commitments_pct_gdp, 2)}%</strong></td></tr>
+        <tr><td>Telecom capex at its 2000 peak</td>
+          <td>$${fmt(scale.telecom_capex_bn, 0)}bn</td>
+          <td>$${fmt(scale.telecom_gdp_bn, 0)}bn (${esc(String(scale.telecom_gdp_year))} annual GDP)</td>
+          <td><strong>${fmt(scale.telecom_pct_gdp, 2)}%</strong></td></tr>
+      </tbody></table>
+    <p>${esc(scale.interpretation)} ${esc(scale.caveat)}
+    ${esc(scale.market_cap_note)}</p>` : "";
+
   /* Credit and funding stress. */
   const anchors = fund.anchors;
   const cpStale = fund.cp_ois.stale && fund.fra_ois.stale;
@@ -1007,7 +1037,7 @@ function renderContext(data) {
       <thead><tr><th>Dimension</th><th>Current episode</th><th>Closest historical analogue</th><th>Verdict</th></tr></thead>
       <tbody>${rows}</tbody></table>` +
     markerLine +
-    `<div class="honesty">${valPara}${depPara}${earnPara}${finPara}${fundPara}${macPara}${recPara}</div>` +
+    `<div class="honesty">${valPara}${depPara}${earnPara}${finPara}${scaleBlock}${fundPara}${macPara}${recPara}</div>` +
     `<p class="blurb">Current episode: peak ${fmt(cur.peak_close)} on ${esc(cur.peak_date)}, latest close ${fmt(cur.latest_close)} on ${esc(cur.latest_date)} (${fmtSigned(cur.drawdown_pct, 1)}%), low ${fmt(cur.low_close)} on ${esc(cur.low_date)} (${fmtSigned(cur.low_pct, 1)}%), ${fmt(cur.months_since_peak, 1)} months in. AI financing as of ${esc(fin.as_of)}; funding indicators as of ${esc(fund.as_of)}; market data through ${esc(ctx.daily_as_of)}. P/E marked * is a publisher's estimate. Verdict rules are stated in the <a href="methodology.md">methodology</a>.</p>`;
 }
 

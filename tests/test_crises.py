@@ -53,7 +53,8 @@ def _boom(url, timeout=60):
 
 FAILING_TRANSPORTS = {k: _boom for k in (
     "shiller", "multpl_price", "multpl_cape", "asc_pe", "bls", "yahoo",
-    "fred_unrate", "fred_fedfunds", "fred_gdpc1", "fred_usrec",
+    "fred_unrate", "fred_fedfunds", "fred_gdpc1", "fred_gdp",
+    "fred_usrec",
     "maddison", "measuringworth_gdp", "measuringworth_pop")}
 
 
@@ -864,7 +865,7 @@ def test_archive_only_rebuild_reproduces_package():
         root = Path(td)
         (root / "data" / "crises").mkdir(parents=True)
         for name in ("monthly.csv", "quarterly.csv", "annual_gdp.csv",
-                     "daily.csv", "crises.json"):
+                     "nominal_gdp.csv", "daily.csv", "crises.json"):
             shutil.copy(ARCH / name, root / "data" / "crises" / name)
         want = json.loads((ARCH / "crises.json").read_text())
         bc.build(transports=FAILING_TRANSPORTS, repo=root,
@@ -890,7 +891,7 @@ def test_archive_only_rebuild_reproduces_package():
         assert got["gdp_historical"]["windows"] == \
             want["gdp_historical"]["windows"]
         for name in ("monthly.csv", "quarterly.csv", "annual_gdp.csv",
-                     "daily.csv"):
+                     "nominal_gdp.csv", "daily.csv"):
             assert (root / "data" / "crises" / name).read_bytes() == \
                 (ARCH / name).read_bytes(), f"{name} drifted"
     print("ok rebuild: archive-only run reproduces the package exactly")
@@ -1105,6 +1106,79 @@ def test_context_ai_aggregates():
     assert fin["verdict"] == "mixed"
     assert fin["telecom_2000"]["capex_2000_bn"] == 121.0
     print("ok context: AI aggregates re-derive; capex 76% of cash flow")
+
+
+def test_buildout_scale_values():
+    """The scale block's shares re-derive from the AI bundle's
+    aggregates and the nominal GDP archive: capex and commitments
+    over the latest quarter's GDP (SAAR), telecom capex over 2000
+    annual GDP (mean of the four SAAR quarters), same computation
+    both times; the interpretation follows the stated rule."""
+    ctx = _context()
+    fin = ctx["financing"]
+    scale = fin["scale"]
+    ai = json.loads(
+        (REPO / "docs" / "data" / "ai_financing.json").read_text())
+    capex_bn = ai["aggregates"]["latest_fed7"]["capex_ttm_usd"] / 1e9
+    commit_bn = (ai["aggregates"]["latest_ecb8"]
+                 ["off_balance_sheet_total_usd"] / 1e9)
+    ng = bc.load_archive_nominal_gdp(ARCH)
+    dates, vals = ng["date"].to_list(), ng["gdp_bn"].to_list()
+    assert scale["gdp_date"] == str(dates[-1]) == "2026-07-01"
+    assert scale["gdp_quarter"] == "2026-Q3"
+    assert abs(scale["gdp_bn"] - vals[-1]) < 0.05
+    assert abs(scale["capex_bn"] - capex_bn) < 0.05
+    assert abs(scale["commitments_bn"] - commit_bn) < 0.05
+    assert abs(scale["capex_pct_gdp"]
+               - capex_bn / vals[-1] * 100) < 0.02
+    assert abs(scale["commitments_pct_gdp"]
+               - commit_bn / vals[-1] * 100) < 0.02
+    q2000 = [v for d, v in zip(dates, vals) if d.year == 2000]
+    assert len(q2000) == 4
+    gdp2000 = sum(q2000) / 4
+    assert abs(scale["telecom_gdp_bn"] - gdp2000) < 0.05
+    assert scale["telecom_capex_bn"] == 121.0
+    assert abs(scale["telecom_pct_gdp"]
+               - 121.0 / gdp2000 * 100) < 0.02
+    # Pinned levels on this build.
+    assert scale["gdp_bn"] == 33056.2
+    assert scale["capex_pct_gdp"] == 2.12
+    assert scale["commitments_pct_gdp"] == 14.65
+    assert scale["telecom_pct_gdp"] == 1.18
+    assert scale["capex_share_vs_telecom"] == 1.8
+    assert "larger claim" in scale["interpretation"]
+    assert "2.12% of GDP against 1.18%" in scale["interpretation"]
+    # The rule's other branches, on synthetic shares.
+    assert "smaller claim" in bc._scale_interpretation(0.5, 1.18)
+    assert "about the same" in bc._scale_interpretation(1.20, 1.18)
+    # Stock-vs-flow caveat and the missing market-cap denominator
+    # are stated, not silently skipped.
+    assert "stock" in scale["caveat"]
+    assert "No share of market value" in scale["market_cap_note"]
+    assert "fredgraph.csv?id=GDP" in scale["gdp_source_url"]
+    print("ok buildout scale: capex 2.12% of GDP, commitments "
+          "14.65%, telecom 1.18% of 2000 GDP")
+
+
+def test_buildout_scale_page():
+    """The renderer reads the scale block from the bundle (nothing
+    hardcoded) inside the context section, and the methodology
+    states the denominators, quarters, and sources."""
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "fin.scale" in app
+    assert "How big is the buildout?" in app
+    assert "scale.capex_pct_gdp" in app
+    assert "scale.commitments_pct_gdp" in app
+    assert "scale.telecom_pct_gdp" in app
+    assert "scale.interpretation" in app
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    for needle in ("How big is the buildout?", "nominal GDP",
+                   "FRED series GDP", "nominal_gdp.csv", "2026-Q3",
+                   "mean of the four 2000 quarters", "2.12%",
+                   "14.65%", "1.18%",
+                   "honest market-value denominator"):
+        assert needle in meth, f"methodology lacks {needle!r}"
+    print("ok buildout scale page: renderer + methodology")
 
 
 def test_context_funding():
@@ -1829,6 +1903,8 @@ if __name__ == "__main__":
     test_context_depth_at_month_2()
     test_context_earnings()
     test_context_ai_aggregates()
+    test_buildout_scale_values()
+    test_buildout_scale_page()
     test_context_funding()
     test_context_macro()
     test_context_recovery_range()

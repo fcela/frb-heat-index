@@ -3,7 +3,8 @@
 Fetches every live source (Shiller's ``ie_data.xls``, the multpl
 by-month tables, the arestockscheap republication of the multpl
 Shiller series, Yahoo Finance daily closes, the BLS public API for
-NSA CPI and unemployment, FRED fredgraph CSVs for GDPC1, FEDFUNDS,
+NSA CPI and unemployment, FRED fredgraph CSVs for GDPC1, GDP
+(nominal, for the buildout scale block), FEDFUNDS,
 UNRATE and USREC, the Maddison Project Database 2023, and the
 MeasuringWorth GDP/population exports — all free, no key), archives
 the monthly/quarterly/annual series under ``data/crises/``,
@@ -13,6 +14,7 @@ stated rule, builds the normalized windows, and writes:
   data/crises/monthly.csv      (1871-01 to latest complete month)
   data/crises/quarterly.csv    (1947-Q1 to latest quarter)
   data/crises/annual_gdp.csv   (1790 to latest year)
+  data/crises/nominal_gdp.csv  (1947-Q1 to latest quarter)
   data/crises/crises.json      (archive: crises, windows, GDP panels)
   data/crises/_meta.json       (per-series provenance + fetch statuses)
   data/crises/EVIDENCE.md      (audit trail, committed once, not rewritten)
@@ -820,6 +822,37 @@ def load_archive_daily(data_dir: Path):
         pl.col("date").str.to_date(),
         pl.col("close").cast(pl.Float64, strict=False),
     ).sort("date")
+
+
+def load_archive_nominal_gdp(data_dir: Path):
+    p = data_dir / "nominal_gdp.csv"
+    if not p.exists():
+        return None
+    return pl.read_csv(p).with_columns(
+        pl.col("date").str.to_date(),
+        pl.col("gdp_bn").cast(pl.Float64, strict=False),
+    ).drop_nulls("gdp_bn").sort("date")
+
+
+def assemble_nominal_gdp(archive, fresh):
+    """Archive nominal GDP + fresh FRED GDP fetch -> quarterly frame
+    (billions of dollars, SAAR). Fresh rows overwrite archived rows
+    on the same date (GDP is revised; the fresh vintage wins). A
+    failed fetch leaves the archive untouched."""
+    rows = {}
+    if archive is not None:
+        for d, v in zip(archive["date"].to_list(),
+                        archive["gdp_bn"].to_list()):
+            if v is not None:
+                rows[d] = float(v)
+    if fresh is not None:
+        for d, v in zip(fresh["date"].to_list(),
+                        fresh["value"].to_list()):
+            if v is not None:
+                rows[d] = float(v)
+    dates = sorted(rows)
+    return pl.DataFrame({"date": dates,
+                         "gdp_bn": [rows[d] for d in dates]})
 
 
 def assemble_daily(archive, fresh):
@@ -1911,8 +1944,106 @@ def _false_alarm_verdict(marks):
     return verdict, n22, ncrash
 
 
+def _scale_interpretation(capex_pct, telecom_pct):
+    """The one-sentence scale reading, by a stated rule: compare the
+    AI capex share of GDP with the 2000 telecom capex share of GDP,
+    both computed the same way. Larger, smaller, or the same (within
+    0.05pp) — never a hardcoded judgement."""
+    ratio = capex_pct / telecom_pct
+    if capex_pct > telecom_pct + 0.05:
+        word = "a larger"
+    elif capex_pct < telecom_pct - 0.05:
+        word = "a smaller"
+    else:
+        word = "about the same"
+    return (f"On the same scale, today's AI capex is {word} claim on "
+            f"the economy than telecom capex was at its 2000 peak — "
+            f"{capex_pct:.2f}% of GDP against {telecom_pct:.2f}% "
+            f"({ratio:.1f} times the share) — so in GDP terms the "
+            f"buildout is "
+            f"{'already bigger than' if word == 'a larger' else 'not yet bigger than' if word == 'a smaller' else 'about the size of'} "
+            f"the telecom boom, whatever the funding difference.")
+
+
+def _buildout_scale(financing, nominal_gdp):
+    """The AI buildout on denominators a reader can judge: capex and
+    commitments as shares of nominal GDP, and the 2000 telecom
+    buildout on the same scale.
+
+    Denominators: nominal GDP is FRED series GDP (BEA, billions of
+    dollars, SAAR), archived in data/crises/nominal_gdp.csv and
+    re-fetched at every build. Today's shares use the latest
+    published quarter's SAAR level — one year's GDP at that
+    quarter's pace. The 2000 share uses the mean of the four 2000
+    quarters (each SAAR), which is 2000 annual GDP, against the
+    Doms (2004) telecom capex figure already carried in
+    CONTEXT_TELECOM_2000. Capex is a trailing-twelve-month flow, so
+    its share is flow over flow; commitments are a multi-year stock
+    of obligations, so their share is a stock measured against one
+    year's GDP, not annual spending — the block says so.
+
+    No share of market value is computed: the AI financing bundle
+    carries no firm market capitalisations and the pulse bundle's
+    S&P 500 series is an index level, not a market cap, so there is
+    no honest market-value denominator in the repo. The block states
+    that plainly instead of importing an aggregator number."""
+    if nominal_gdp is None or nominal_gdp.height == 0:
+        raise RuntimeError(
+            "nominal GDP archive missing: cannot build the scale "
+            "block (data/crises/nominal_gdp.csv)")
+    dates = nominal_gdp["date"].to_list()
+    vals = nominal_gdp["gdp_bn"].to_list()
+    gdp_date, gdp_bn = dates[-1], float(vals[-1])
+    q2000 = [float(v) for d, v in zip(dates, vals) if d.year == 2000]
+    if len(q2000) != 4:
+        raise RuntimeError(
+            f"nominal GDP archive has {len(q2000)} quarters for "
+            "2000, expected 4")
+    gdp_2000_bn = sum(q2000) / 4
+    capex_bn = financing["fed7_capex_ttm_bn"]
+    commitments_bn = financing["ecb8_off_balance_sheet_bn"]
+    telecom_bn = financing["telecom_2000"]["capex_2000_bn"]
+    capex_pct = capex_bn / gdp_bn * 100
+    commitments_pct = commitments_bn / gdp_bn * 100
+    telecom_pct = telecom_bn / gdp_2000_bn * 100
+    return {
+        "gdp_bn": round(gdp_bn, 1),
+        "gdp_date": str(gdp_date),
+        "gdp_quarter": (f"{gdp_date.year}-Q"
+                        f"{(gdp_date.month - 1) // 3 + 1}"),
+        "gdp_source": ("FRED GDP (BEA nominal GDP, billions of "
+                       "dollars, SAAR, via FRED fredgraph CSV)"),
+        "gdp_source_url": ("https://fred.stlouisfed.org/graph/"
+                           "fredgraph.csv?id=GDP"),
+        "capex_bn": capex_bn,
+        "capex_pct_gdp": round(capex_pct, 2),
+        "commitments_bn": commitments_bn,
+        "commitments_pct_gdp": round(commitments_pct, 2),
+        "telecom_capex_bn": telecom_bn,
+        "telecom_gdp_bn": round(gdp_2000_bn, 1),
+        "telecom_gdp_year": 2000,
+        "telecom_pct_gdp": round(telecom_pct, 2),
+        "telecom_source": financing["telecom_2000"]["source"],
+        "capex_share_vs_telecom": round(capex_pct / telecom_pct, 2),
+        "interpretation": _scale_interpretation(capex_pct,
+                                                telecom_pct),
+        "caveat": ("Capex is a trailing-twelve-month flow; "
+                   "commitments are a stock of multi-year "
+                   "obligations, so their share measures the stock "
+                   "against one year's GDP, not one year of "
+                   "spending."),
+        "market_cap_note": ("No share of market value is shown: "
+                            "the AI financing bundle carries no "
+                            "firm market capitalisations and the "
+                            "pulse bundle's S&P 500 series is an "
+                            "index level, not a market cap, so the "
+                            "site has no honest market-value "
+                            "denominator."),
+    }
+
+
 def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
-                  daily=None, macro_frames=None):
+                  daily=None, macro_frames=None, nominal_gdp=None):
     """Representative episodes + monthly frame + the site's AI
     financing and pulse bundles -> the `context` bundle section for
     the "Is this time different?" part of the page.
@@ -1987,6 +2118,17 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
     The two halted CP spreads are never used as live triggers.
     A fired condition says so in its row, and the block's intro
     counts fired markers exactly as the top-line rule does.
+
+    The buildout scale block (inside the financing dimension)
+    puts the dollar figures on denominators: Fed-seven capex and
+    ECB-eight commitments as shares of the latest quarter's nominal
+    GDP (FRED GDP, SAAR), and 2000 telecom capex as a share of 2000
+    annual GDP (mean of the four SAAR quarters), both shares
+    computed the same way. The interpretation sentence follows a
+    stated rule — larger, smaller, or about the same claim on GDP
+    than telecom's, within 0.05pp counting as the same. No market-
+    value share is computed, because no bundle carries a market
+    capitalisation; the block says so.
 
     The "2022 false alarm" block puts 2022 — the recent fall that
     recovered without a recession, deliberately not one of the
@@ -2292,6 +2434,11 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
         "verdict": ("mixed" if capex_ocf < 1.0
                     and fed7_der["fcf_ttm_usd"] > 0 else "similar"),
     }
+
+    if nominal_gdp is None:
+        nominal_gdp = load_archive_nominal_gdp(
+            repo / "data" / "crises")
+    financing["scale"] = _buildout_scale(financing, nominal_gdp)
 
     # --- credit and funding stress: the site's Early Warning
     # indicators, live values from the pulse bundle ---
@@ -3896,6 +4043,32 @@ def validate_context(context, rep):
     if tl["fired_count"] == 0:
         assert wwc["intro"].startswith(
             "None of the three markers has fired"), wwc["intro"]
+    # The buildout scale block: every share recomputes from the
+    # financing block's dollar figures and the stated GDP
+    # denominators, and the interpretation follows the stated rule.
+    fin = context["financing"]
+    scale = fin["scale"]
+    assert scale["capex_bn"] == fin["fed7_capex_ttm_bn"], scale
+    assert scale["commitments_bn"] == \
+        fin["ecb8_off_balance_sheet_bn"], scale
+    assert scale["telecom_capex_bn"] == \
+        fin["telecom_2000"]["capex_2000_bn"], scale
+    assert abs(scale["capex_pct_gdp"]
+               - scale["capex_bn"] / scale["gdp_bn"] * 100) < 0.02, \
+        scale
+    assert abs(scale["commitments_pct_gdp"]
+               - scale["commitments_bn"] / scale["gdp_bn"] * 100) \
+        < 0.02, scale
+    assert abs(scale["telecom_pct_gdp"]
+               - scale["telecom_capex_bn"]
+               / scale["telecom_gdp_bn"] * 100) < 0.02, scale
+    assert abs(scale["capex_share_vs_telecom"]
+               - scale["capex_pct_gdp"]
+               / scale["telecom_pct_gdp"]) < 0.02, scale
+    assert scale["interpretation"] == _scale_interpretation(
+        scale["capex_pct_gdp"], scale["telecom_pct_gdp"]), scale
+    assert scale["gdp_quarter"] and scale["gdp_source"], scale
+    assert scale["caveat"] and scale["market_cap_note"], scale
     # The 2022 false alarm: four columns in order, six marks in
     # order, the verdict and counts following the majority rule,
     # and 2022's depth recomputing from its peak/trough closes.
@@ -4338,6 +4511,7 @@ def build(transports=None, repo=None, today=None) -> dict:
     arch_annual = load_archive_annual(data_dir)
     arch_bundle = load_archive_bundle(data_dir)
     arch_daily = load_archive_daily(data_dir)
+    arch_nominal_gdp = load_archive_nominal_gdp(data_dir)
 
     # ---------------- fetch ----------------
     shiller = _fetch(statuses, "shiller",
@@ -4367,6 +4541,8 @@ def build(transports=None, repo=None, today=None) -> dict:
                            transport=transports.get("fred_fedfunds"))
     fred_gdpc1 = _fetch(statuses, "fred_gdpc1", fetch_fred_series,
                         "GDPC1", transport=transports.get("fred_gdpc1"))
+    fred_gdp = _fetch(statuses, "fred_gdp", fetch_fred_series,
+                      "GDP", transport=transports.get("fred_gdp"))
     fred_usrec = _fetch(statuses, "fred_usrec", fetch_fred_series,
                         "USREC", transport=transports.get("fred_usrec"))
     maddison = _fetch(statuses, "maddison", fetch_maddison,
@@ -4444,6 +4620,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         fresh_pop = _interpolate_population(
             mw_pop, last_year_needed=last_q_year)
     quarterly = assemble_quarterly(arch_quarterly, fred_gdpc1, fresh_pop)
+    nominal_gdp = assemble_nominal_gdp(arch_nominal_gdp, fred_gdp)
 
     # ---------------- annual ----------------
     annual = assemble_annual(arch_annual, maddison, mw_gdp, mw_pop)
@@ -4547,6 +4724,8 @@ def build(transports=None, repo=None, today=None) -> dict:
     monthly.write_csv(data_dir / "monthly.csv")
     quarterly.write_csv(data_dir / "quarterly.csv")
     annual.write_csv(data_dir / "annual_gdp.csv")
+    if nominal_gdp.height:
+        nominal_gdp.write_csv(data_dir / "nominal_gdp.csv")
     if daily is not None:
         daily.write_csv(data_dir / "daily.csv")
 
@@ -4574,6 +4753,8 @@ def build(transports=None, repo=None, today=None) -> dict:
         "unrate": _last_non_null_date(macro["unrate"], "value"),
         "fedfunds": _last_non_null_date(macro["fedfunds"], "value"),
         "gdpc1": str(quarterly["date"].max()),
+        "nominal_gdp": (str(nominal_gdp["date"].max())
+                        if nominal_gdp.height else None),
         "population": str(quarterly["date"].max()),
         "usrec": usrec_as_of,
         "gdppc": (str(annual.filter(
@@ -4629,7 +4810,8 @@ def build(transports=None, repo=None, today=None) -> dict:
         try:
             context = build_context(rep, monthly, repo, current_episode,
                                     as_of, daily_as_of,
-                                    daily=daily, macro_frames=macro)
+                                    daily=daily, macro_frames=macro,
+                                    nominal_gdp=nominal_gdp)
             validate_context(context, rep)
         except Exception as e:  # noqa: BLE001 - keep-last-good policy
             statuses["context"] = {"status": "error",
@@ -4773,6 +4955,15 @@ def build(transports=None, repo=None, today=None) -> dict:
                 "status": statuses.get("fred_gdpc1", {}).get("status", "error"),
                 "last_observation": last_obs["gdpc1"],
                 "n_observations": quarterly.height,
+            },
+            "nominal_gdp": {
+                "source": "FRED GDP (BEA)",
+                "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDP",
+                "definition": "Nominal GDP, billions of dollars, SAAR",
+                "frequency": "quarterly",
+                "status": statuses.get("fred_gdp", {}).get("status", "error"),
+                "last_observation": last_obs["nominal_gdp"],
+                "n_observations": nominal_gdp.height,
             },
         },
     }
