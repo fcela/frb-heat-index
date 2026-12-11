@@ -294,6 +294,95 @@ of the dot-com peak), with the P/E compressed 6.8% since the peak
 ago, 3.32% a month ago), and unemployment 4.0% in November (4.1% a
 month ago, 4.1% at the peak).
 
+**What would change the answer.** Directly below the answer box and
+the marker dashboard, a trigger table lists the conditions under
+which the current episode would start to look like a real crash
+path: condition, current value, trigger value, distance to the
+trigger, fired-or-not, and what firing would mean. Every number is
+recomputed by the builder (`build_context`) at every daily build
+from the same blocks as the dashboard and the comparison table —
+nothing is hardcoded — and a fired condition says so in its row.
+The intro counts fired markers exactly as the top-line rule does,
+so the table and the headline cannot disagree. The conditions and
+the basis for each threshold:
+
+- **HY OAS reaches 5%.** The funding verdict's own boundary (below
+  5% different, 5–8% mixed, above 8% similar): 5% sits above the
+  calm range the anchors show (2.41% at the June 2007 tightest,
+  4.78% in January 2000 and already widening) and below the levels
+  that priced real stress (10.87% in March 2020, 21.82% in
+  December 2008). It is a stated convention, not an estimated
+  breakpoint. Distance is in basis points, with the fastest
+  widening of that size in the daily history the pulse bundle
+  carries (FRED BAMLH0A0HYM2, a rolling three-year window since
+  April 2026, so the speed check covers only that window — it
+  cannot say how fast 2007 widened, and does not pretend to). On
+  this build: 3.55% on December 4, 145bp away; the fastest
+  widening of that size in the window took 13 days (3.09% on
+  March 25, 2025 to 4.61% on April 7, 2025).
+- **Trailing P/E rises above its peak-month level.** The earnings
+  marker's definition: a P/E rising while prices fall means
+  earnings are collapsing faster than prices, the 2007 signature.
+  Distance is in P/E points and percent. On this build: 23.68 in
+  November 2026 against 25.4 at the peak month — a rise of more
+  than 1.72 points (+7.3%) fires it.
+- **Unemployment rises more than 0.5pp above its peak-month
+  level.** The macro marker's definition: half a point is several
+  times a typical month's move (the median absolute monthly change
+  in the current episode's ±36-month window is 0.1pp), so it is a
+  deterioration, not noise, and it is measured from the peak month
+  because unemployment never rises before the peak. On this build:
+  4.0% in November 2026 against 4.1% at the peak — more than 0.6pp
+  of rise fires it (above 4.6%).
+- **The fall reaches 20%.** The usual bear-market definition, and
+  the same 20% bar the crisis rule uses (there on monthly
+  averages; here on daily closes, so the trigger is a close at or
+  below 80% of the peak close). The row gives that price level,
+  the further fall it is from the latest close, and when each
+  completed episode first closed 20% below its peak and where it
+  eventually troughed — with the caveat that the episode set is
+  selected for deep falls, so crossing alone proves little; the
+  timing is the information. On this build: −7.2% on December 9
+  (low −11.6% on November 20), trigger a close at or below
+  6,255.14 against a peak of 7,818.93 — 13.8% below the latest
+  close. The crashes crossed within two months (COVID +0.7, 1929
+  +1.4, 1987 +1.8); the slow grinds took nine months or more
+  (financial crisis +9.0, 1973–74 +10.5, dot-com +11.6) and kept
+  falling long after crossing.
+- **OFR Financial Stress Index reaches 0.** Zero is the index's
+  average-stress level by construction (the pulse bundle's
+  definition: 0 = average stress, positive = above average), so
+  the trigger is stress broadening beyond high yield into the 33
+  market variables the index combines. It is not one of the three
+  markers and does not change the headline by itself. Stressed
+  reference values come from the pulse bundle's own daily history
+  (from January 2000): the 90th percentile and the maximum. The
+  two halted CP spreads (CP–OIS, FRA–OIS) are never used as live
+  triggers. On this build: −2.23 on December 3, 2.23 points below
+  the line; 90th percentile 4.56, maximum 29.32 on October 10,
+  2008.
+- **AI capex reaches operating cash flow.** The financing
+  verdict's own rule (capex at or above cash flow flips it to
+  "similar" to 2000), on the Fed-seven trailing-twelve-month
+  aggregates re-derived from the AI financing bundle. Distance is
+  stated both ways: the capex rise at unchanged cash flow, and
+  the cash-flow fall at unchanged capex. The sharper crack —
+  capex guidance cuts, or a commitment counterparty failing to
+  pay — has no numeric trigger in any bundle this site tracks;
+  the row states that condition qualitatively and says so,
+  against the commitment total the bundle does track. On this
+  build: $702bn capex against $923bn operating cash flow
+  (0.76×); capex could rise $221bn, or cash flow fall 23.9%,
+  before the two meet; commitments $4,842bn, 5.2 times annual
+  operating cash flow.
+
+The table closes with a caveat computed from the episode windows:
+at month +2 in the completed episodes, the P/E marker had fired in
+only the financial crisis and the unemployment marker in only
+COVID (HY OAS cannot be checked that far back in the bundle's
+window). Markers that have not fired two months in are weak
+evidence; the distances are the thing to watch.
+
 ## What the rule misses
 
 Four well-known falls do not meet the 20% bar on monthly-average data
