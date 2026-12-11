@@ -1929,7 +1929,7 @@ def test_page_episode_toggle():
     assert "hiddenEpisodes.clear()" in app
     # hidden episodes lose their trough labels and callouts too:
     # annotations and the callout are computed from the filtered points
-    assert "valueAnnotations(pts, eps)" in app
+    assert "placeAnnotations(pts, eps, ctx)" in app
     # the dot chart filters its dots the same way
     assert ".filter(ep => !hiddenEpisodes.has(ep.id))" in app
     # empty charts say so instead of going blank
