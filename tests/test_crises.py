@@ -22,7 +22,11 @@ episodes (seven known crises, peaks determined from the data:
 daily closing peaks from the full Yahoo history, monthly series at
 their own peak months, GDP at the NBER peak quarter), the daily
 archive (1927-12-30 to the latest session), and the daily workflow
-schedule.
+schedule; and the "Is this time different?" context section — the
+seven-dimension comparison of the current episode against the six
+completed ones, with verdicts that follow stated rules — whose
+numbers re-derive from the bundle, the monthly and daily archives,
+and the site's AI financing and pulse bundles.
 """
 
 import datetime as dt
@@ -50,7 +54,8 @@ def _boom(url, timeout=60):
 
 FAILING_TRANSPORTS = {k: _boom for k in (
     "shiller", "multpl_price", "multpl_cape", "asc_pe", "bls", "yahoo",
-    "fred_unrate", "fred_fedfunds", "fred_gdpc1", "fred_usrec",
+    "fred_unrate", "fred_fedfunds", "fred_gdpc1", "fred_gdp",
+    "fred_usrec",
     "maddison", "measuringworth_gdp", "measuringworth_pop")}
 
 
@@ -861,7 +866,7 @@ def test_archive_only_rebuild_reproduces_package():
         root = Path(td)
         (root / "data" / "crises").mkdir(parents=True)
         for name in ("monthly.csv", "quarterly.csv", "annual_gdp.csv",
-                     "daily.csv", "crises.json"):
+                     "nominal_gdp.csv", "daily.csv", "crises.json"):
             shutil.copy(ARCH / name, root / "data" / "crises" / name)
         want = json.loads((ARCH / "crises.json").read_text())
         bc.build(transports=FAILING_TRANSPORTS, repo=root,
@@ -872,6 +877,12 @@ def test_archive_only_rebuild_reproduces_package():
         assert got["windows"] == want["windows"], "windows drifted"
         assert got["representative"] == want["representative"], \
             "representative section drifted"
+        # The AI financing and pulse bundles are not copied into the
+        # temp repo, so the context section must fall back to the
+        # archived context exactly (keep-last-good, not a rebuild
+        # from missing inputs).
+        assert got["context"] == want["context"], \
+            "context section drifted"
         assert got["gdp_episodes"]["episodes"] == \
             want["gdp_episodes"]["episodes"]
         assert got["gdp_episodes"]["windows"] == \
@@ -881,7 +892,7 @@ def test_archive_only_rebuild_reproduces_package():
         assert got["gdp_historical"]["windows"] == \
             want["gdp_historical"]["windows"]
         for name in ("monthly.csv", "quarterly.csv", "annual_gdp.csv",
-                     "daily.csv"):
+                     "nominal_gdp.csv", "daily.csv"):
             assert (root / "data" / "crises" / name).read_bytes() == \
                 (ARCH / name).read_bytes(), f"{name} drifted"
     print("ok rebuild: archive-only run reproduces the package exactly")
@@ -955,6 +966,984 @@ def test_archive_loader_casts_leading_empty_cape():
         assert abs(float(row.split(",")[2]) - 29.9395930272315) < 1e-9, row
     print("ok archive loader: leading-empty cape cast to Float64; "
           "live-Shiller build completes without drift")
+
+
+def _context():
+    data = _bundle()
+    assert "context" in data, "bundle has no context section — run the build"
+    return data["context"]
+
+
+def test_context_valuation_levels():
+    """CAPE and trailing P/E at each episode's market-peak month
+    recompute from the monthly archive; the current episode is the
+    second-most expensive by CAPE and third by P/E, and the verdict
+    follows the 90% rule against the dot-com peak."""
+    ctx = _context()
+    # The committed monthly.csv has empty cape cells for its first
+    # 121 months, so a plain read_csv infers cape as String; the
+    # builder's archive loader casts the numeric columns explicitly.
+    monthly = bc.load_archive_monthly(ARCH)
+    lookup = {d: (c, p) for d, c, p in zip(
+        monthly["date"].to_list(), monthly["cape"].to_list(),
+        monthly["pe_trailing"].to_list())}
+    data = _bundle()
+    eps = {e["id"]: e for e in data["representative"]["episodes"]}
+    for row in ctx["valuation"]["episodes"]:
+        pm = dt.date.fromisoformat(eps[row["id"]]["peak_date"]).replace(day=1)
+        cape, pe = lookup[pm]
+        assert abs(row["cape_at_market_peak"] - cape) < 0.011, row
+        assert abs(row["pe_at_market_peak"] - pe) < 0.011, row
+    assert ctx["valuation"]["current_cape_rank"] == 2
+    assert ctx["valuation"]["current_pe_rank"] == 3
+    assert ctx["valuation"]["highest_cape"]["label"] == "Dot-com"
+    assert abs(ctx["valuation"]["cape_ratio_to_highest"] - 40.60 / 43.22) < 0.01
+    assert ctx["valuation"]["verdict"] == "similar"
+    print("ok context: valuation levels recompute; current CAPE 2nd, P/E 3rd")
+
+
+def test_context_depth_at_month_2():
+    """Daily value at month +2 and the low in months 0..2 recompute
+    from the archived daily closes; the nearest analogue is the
+    episode whose low is closest to the current episode's."""
+    ctx = _context()
+    daily = pl.read_csv(ARCH / "daily.csv").with_columns(
+        pl.col("date").str.to_date())
+    closes = dict(zip(daily["date"].to_list(), daily["close"].to_list()))
+    dates = daily["date"].to_list()
+    data = _bundle()
+    for row in ctx["depth"]["episodes"]:
+        ep = next(e for e in data["representative"]["episodes"]
+                  if e["id"] == row["id"])
+        pd = dt.date.fromisoformat(ep["peak_date"])
+        pc = ep["peak_close"]
+        # Same fractional-month rule as the builder: days from the
+        # peak over the mean month length, rounded to 2 decimals —
+        # a close 61 days after the peak is month 2.00, not 2.01.
+        upto = [d for d in dates
+                if pd <= d and round((d - pd).days / 30.4375, 2) <= 2.0]
+        at2 = round((closes[upto[-1]] / pc - 1) * 100, 1)
+        low = round((min(closes[d] for d in upto) / pc - 1) * 100, 1)
+        assert abs(row["at_month_2"] - at2) < 0.05, (row, at2)
+        assert abs(row["low_0_to_2"] - low) < 0.05, (row, low)
+    assert ctx["depth"]["nearest_analogue_label"] == "Dot-com"
+    assert ctx["depth"]["verdict"] == "mixed"
+    cur = ctx["depth"]["episodes"][-1]
+    assert cur["at_month_2"] == -6.7 and cur["low_0_to_2"] == -11.6
+    print("ok context: depth at month +2 recomputes; nearest analogue dot-com")
+
+
+def test_context_earnings():
+    """The current trailing P/E has compressed since the peak month
+    (multiple compression); in 2007 it rose from the peak — the
+    earnings-collapse pattern the verdict rule is built on."""
+    ctx = _context()
+    monthly = bc.load_archive_monthly(ARCH)
+    lookup = dict(zip(monthly["date"].to_list(),
+                      monthly["pe_trailing"].to_list()))
+    cur = ctx["earnings"]["current"]
+    assert cur["pe_at_peak"] == 25.4
+    assert cur["pe_latest"] == 23.68
+    assert cur["pe_latest_date"] == "2026-11-01"
+    assert cur["pe_latest_estimated"] is True
+    assert abs(cur["change_pct"] - (23.68 - 25.4) / 25.4 * 100) < 0.05
+    assert cur["change_pct"] < 0
+    ref = ctx["earnings"]["reference_2007"]
+    assert ref["pe_at_peak"] == 20.68
+    assert ref["pe_at_month_2"] == 22.35
+    assert ref["pe_at_month_12"] == 27.22
+    assert ref["pe_at_month_2"] > ref["pe_at_peak"]
+    assert ctx["earnings"]["verdict"] == "different"
+    # The latest P/E in the archive is the bundle's latest.
+    latest = [(d, v) for d, v in lookup.items() if v is not None][-1]
+    assert str(latest[0]) == cur["pe_latest_date"]
+    assert latest[1] == cur["pe_latest"]
+    print("ok context: earnings compressing now, rose in 2007")
+
+
+def test_context_ai_aggregates():
+    """The AI financing aggregates re-derive from the per-firm stack
+    in the site's AI bundle — the same check the builder runs — and
+    the capex/cash-flow ratio and the two FCF-negative firms match."""
+    ctx = _context()
+    ai = json.loads(
+        (REPO / "docs" / "data" / "ai_financing.json").read_text())
+    stack = {r["firm"]: r for r in ai["latest_stack"]}
+    fed7 = ai["aggregates"]["latest_fed7"]["firms_in_universe"]
+    ecb8 = ai["aggregates"]["latest_ecb8"]["firms_in_universe"]
+
+    def _tot(firms):
+        t = {"leases": 0.0, "purchase": 0.0, "guar": 0.0,
+             "ocf": 0.0, "capex": 0.0, "fcf": 0.0, "debt": 0.0}
+        for f in firms:
+            for c in stack[f].get("commitments") or []:
+                key = {"leases_not_yet_commenced": "leases",
+                       "purchase_take_or_pay": "purchase",
+                       "guarantees_max": "guar"}.get(c["category"])
+                if key and c.get("value_usd"):
+                    t[key] += c["value_usd"]
+            for k, col in (("ocf_ttm_usd", "ocf"),
+                           ("capex_ttm_usd", "capex"),
+                           ("fcf_ttm_usd", "fcf"),
+                           ("debt_usd", "debt")):
+                if stack[f].get(k) is not None:
+                    t[col] += stack[f][k]
+        return t
+
+    f7, e8 = _tot(fed7), _tot(ecb8)
+    fin = ctx["financing"]
+    assert abs(fin["fed7_capex_ttm_bn"] - f7["capex"] / 1e9) < 0.05
+    assert abs(fin["fed7_ocf_ttm_bn"] - f7["ocf"] / 1e9) < 0.05
+    assert abs(fin["fed7_fcf_ttm_bn"] - f7["fcf"] / 1e9) < 0.05
+    assert abs(fin["fed7_debt_bn"] - f7["debt"] / 1e9) < 0.05
+    assert abs(fin["fed7_off_balance_sheet_bn"]
+               - (f7["leases"] + f7["purchase"] + f7["guar"]) / 1e9) < 0.05
+    assert abs(fin["ecb8_off_balance_sheet_bn"]
+               - (e8["leases"] + e8["purchase"] + e8["guar"]) / 1e9) < 0.05
+    assert abs(fin["capex_ocf"] - f7["capex"] / f7["ocf"]) < 0.01
+    assert fin["as_of"] == ai["generated_at"]
+    neg = sorted(r["firm"] for r in fin["firms_fcf_negative"])
+    assert neg == ["amazon", "oracle"], neg
+    assert fin["verdict"] == "mixed"
+    assert fin["telecom_2000"]["capex_2000_bn"] == 121.0
+    print("ok context: AI aggregates re-derive; capex 76% of cash flow")
+
+
+def test_buildout_scale_values():
+    """The scale block's shares re-derive from the AI bundle's
+    aggregates and the nominal GDP archive: capex and commitments
+    over the latest quarter's GDP (SAAR), telecom capex over 2000
+    annual GDP (mean of the four SAAR quarters), same computation
+    both times; the interpretation follows the stated rule."""
+    ctx = _context()
+    fin = ctx["financing"]
+    scale = fin["scale"]
+    ai = json.loads(
+        (REPO / "docs" / "data" / "ai_financing.json").read_text())
+    capex_bn = ai["aggregates"]["latest_fed7"]["capex_ttm_usd"] / 1e9
+    commit_bn = (ai["aggregates"]["latest_ecb8"]
+                 ["off_balance_sheet_total_usd"] / 1e9)
+    ng = bc.load_archive_nominal_gdp(ARCH)
+    dates, vals = ng["date"].to_list(), ng["gdp_bn"].to_list()
+    assert scale["gdp_date"] == str(dates[-1]) == "2026-07-01"
+    assert scale["gdp_quarter"] == "2026-Q3"
+    assert abs(scale["gdp_bn"] - vals[-1]) < 0.05
+    assert abs(scale["capex_bn"] - capex_bn) < 0.05
+    assert abs(scale["commitments_bn"] - commit_bn) < 0.05
+    assert abs(scale["capex_pct_gdp"]
+               - capex_bn / vals[-1] * 100) < 0.02
+    assert abs(scale["commitments_pct_gdp"]
+               - commit_bn / vals[-1] * 100) < 0.02
+    q2000 = [v for d, v in zip(dates, vals) if d.year == 2000]
+    assert len(q2000) == 4
+    gdp2000 = sum(q2000) / 4
+    assert abs(scale["telecom_gdp_bn"] - gdp2000) < 0.05
+    assert scale["telecom_capex_bn"] == 121.0
+    assert abs(scale["telecom_pct_gdp"]
+               - 121.0 / gdp2000 * 100) < 0.02
+    # Pinned levels on this build.
+    assert scale["gdp_bn"] == 33056.2
+    assert scale["capex_pct_gdp"] == 2.12
+    assert scale["commitments_pct_gdp"] == 14.65
+    assert scale["telecom_pct_gdp"] == 1.18
+    assert scale["capex_share_vs_telecom"] == 1.8
+    assert "larger claim" in scale["interpretation"]
+    assert "2.12% of GDP against 1.18%" in scale["interpretation"]
+    # The rule's other branches, on synthetic shares.
+    assert "smaller claim" in bc._scale_interpretation(0.5, 1.18)
+    assert "about the same" in bc._scale_interpretation(1.20, 1.18)
+    # Stock-vs-flow caveat and the missing market-cap denominator
+    # are stated, not silently skipped.
+    assert "stock" in scale["caveat"]
+    assert "No share of market value" in scale["market_cap_note"]
+    assert "fredgraph.csv?id=GDP" in scale["gdp_source_url"]
+    print("ok buildout scale: capex 2.12% of GDP, commitments "
+          "14.65%, telecom 1.18% of 2000 GDP")
+
+
+def test_buildout_scale_page():
+    """The renderer reads the scale block from the bundle (nothing
+    hardcoded) inside the context section, and the methodology
+    states the denominators, quarters, and sources."""
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "fin.scale" in app
+    assert "How big is the buildout?" in app
+    assert "scale.capex_pct_gdp" in app
+    assert "scale.commitments_pct_gdp" in app
+    assert "scale.telecom_pct_gdp" in app
+    assert "scale.interpretation" in app
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    for needle in ("How big is the buildout?", "nominal GDP",
+                   "FRED series GDP", "nominal_gdp.csv", "2026-Q3",
+                   "mean of the four 2000 quarters", "2.12%",
+                   "14.65%", "1.18%",
+                   "honest market-value denominator"):
+        assert needle in meth, f"methodology lacks {needle!r}"
+    print("ok buildout scale page: renderer + methodology")
+
+
+def test_context_funding():
+    """The funding levels re-derive from the pulse bundle; the two CP
+    spreads are stopped (no print in over ten days), not live."""
+    ctx = _context()
+    pulse = json.loads(
+        (REPO / "docs" / "data" / "pulse" / "_meta.json").read_text())
+    ind = pulse["indicators"]
+    fund = ctx["funding"]
+    # The bundle rounds values to 4 decimals; compare within that.
+    for key, ctx_key in (("ficc/hy_oas", "hy_oas"),
+                         ("ficc/ig_oas", "ig_oas"),
+                         ("ficc/bbb_oas", "bbb_oas")):
+        assert abs(fund[ctx_key]["value"] - ind[key]["last_value"]) < 1e-4, key
+        assert fund[ctx_key]["date"] == ind[key]["last_observation"], key
+    assert abs(fund["ofr_fsi"]["value"]
+               - ind["firmwide/ofr_fsi"]["last_value"]["OFR FSI"]) < 1e-4
+    assert fund["ofr_fsi"]["date"] == ind["firmwide/ofr_fsi"]["last_observation"]
+    assert abs(fund["xccy_basis"]["value"]
+               - ind["plumbing/xccy_basis"]["last_value"]) < 1e-4
+    assert fund["hy_oas"]["value"] == 3.55
+    assert fund["verdict"] == "different"
+    for key in ("cp_ois", "fra_ois"):
+        assert fund[key]["stale"] is True, key
+        assert fund[key]["status_label"].startswith("stopped"), key
+    assert fund["cp_ois"]["date"] == "2026-11-24"
+    assert fund["fra_ois"]["date"] == "2026-11-18"
+    print("ok context: funding levels re-derive; CP spreads stopped")
+
+
+def test_context_macro():
+    """Unemployment, Fed funds and CPI YoY at each peak month
+    recompute from the representative macro windows; the current
+    episode's CPI is September 2026, the latest published month."""
+    ctx = _context()
+    data = _bundle()
+    for row in ctx["macro"]["episodes"]:
+        w = data["representative"]["windows"][row["id"]]["macro"]
+        i0 = w["months"].index(0)
+        for key, col in (("unrate_at_peak", "unrate"),
+                         ("fedfunds_at_peak", "fedfunds")):
+            got, want = row[key], w[col][i0]
+            assert (got is None and want is None) or (
+                got is not None and want is not None
+                and abs(got - want) < 0.05), (row, key, got, want)
+    cur = ctx["macro"]["episodes"][-1]
+    assert cur["unrate_at_peak"] == 4.1
+    assert cur["cpi_at_peak"] == 3.7
+    assert cur["cpi_month"] == "2026-09-01"
+    assert ctx["macro"]["unrate_rising"] is False
+    assert ctx["macro"]["verdict"] == "similar"
+    print("ok context: macro at peak recomputes; current CPI is Sep 2026")
+
+
+def test_context_recovery_range():
+    """The +12-month range runs from COVID (+15.6%) to the financial
+    crisis (−37.1%); the current episode has no +12/+24/+36 values —
+    a window that ends at month +2.1 must not return its latest value
+    as the +12-month value."""
+    ctx = _context()
+    data = _bundle()
+    for row in ctx["recovery"]["episodes"][:-1]:
+        w = data["representative"]["windows"][row["id"]]["daily"]
+        upto12 = [v for m, v in zip(w["months"], w["nominal"])
+                  if m <= 12.0 and v is not None]
+        assert abs(row["at_month_12"] - round(upto12[-1], 1)) < 0.05, row
+    cur = ctx["recovery"]["episodes"][-1]
+    assert cur["at_month_12"] is None
+    assert cur["at_month_24"] is None
+    assert cur["at_month_36"] is None
+    r12 = ctx["recovery"]["range_at_month_12"]
+    assert r12["max"] == 15.6 and r12["max_label"] == "COVID"
+    assert r12["min"] == -37.1 and r12["min_label"] == "Financial crisis"
+    assert ctx["recovery"]["verdict"] == "unknown"
+    print("ok context: recovery range +15.6% to −37.1%; current has no +12")
+
+
+def test_context_verdicts_and_markers():
+    """The table has one row per dimension in order, every verdict is
+    an allowed word, the overall sentence names the similar/different/
+    mixed groups, and none of the three markers has fired."""
+    ctx = _context()
+    dims = [v["dimension"] for v in ctx["verdicts"]]
+    assert dims == ["valuation", "depth", "earnings", "financing",
+                    "funding", "macro", "recovery"], dims
+    assert [(v["dimension"], v["verdict"]) for v in ctx["verdicts"]] == [
+        ("valuation", "similar"), ("depth", "mixed"),
+        ("earnings", "different"), ("financing", "mixed"),
+        ("funding", "different"), ("macro", "similar"),
+        ("recovery", "unknown")]
+    for v in ctx["verdicts"]:
+        assert v["verdict"] in bc.CONTEXT_VERDICTS, v
+        assert v["current"] and v["analogue"] and v["verdict_label"], v
+    assert ctx["markers"] == {"pe_rising": False, "hy_above_5": False,
+                              "unemployment_rising": False}
+    assert ctx["overall"].startswith(
+        "Similar on valuation, macro. Different on earnings, funding "
+        "so far. Mixed on depth and speed, financing.")
+    print("ok context: verdict table, markers, overall sentence")
+
+
+def test_context_page():
+    """The page carries the section, the renderer reads the bundle's
+    context block (nothing hardcoded), and the methodology states the
+    verdict rules and the three markers."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert "Is this time different?" in page
+    assert 'id="context-sec"' in page
+    assert 'id="context"' in page
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderContext" in app
+    assert "data.context" in app
+    assert "ctx.verdicts" in app, "the table must read the bundle's verdicts"
+    assert "renderContext(data)" in app, "boot must call renderContext"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "Is this time different? (context section)" in meth
+    assert "90% or more" in meth
+    assert "three markers" in meth
+    print("ok context page: section, renderer, methodology")
+
+
+def test_top_line_answer_rule():
+    """The top-line answer follows the marker/valuation rule: no
+    markers fired and a similar valuation gives "Expensive, but no
+    crash signal yet.", and the deciding numbers in the answer match
+    the sibling blocks of the context section."""
+    ctx = _context()
+    tl = ctx["top_line"]
+    fired = sum(1 for f in ctx["markers"].values() if f)
+    assert fired == 0, ctx["markers"]
+    assert ctx["valuation"]["verdict"] == "similar"
+    assert tl["fired_count"] == 0
+    assert tl["fired"] == []
+    assert tl["headline"] == "Expensive, but no crash signal yet."
+    assert tl["valuation_verdict"] == "similar"
+    assert tl["as_of"] == ctx["daily_as_of"] == "2026-12-09"
+    dec = tl["deciding"]
+    assert dec["drawdown_pct"] == ctx["current"]["drawdown_pct"] == -7.2
+    assert dec["low_pct"] == ctx["current"]["low_pct"] == -11.6
+    assert dec["hy_oas"] == ctx["funding"]["hy_oas"]["value"] == 3.55
+    assert dec["pe_latest"] == ctx["earnings"]["current"]["pe_latest"] == 23.68
+    assert dec["pe_change_pct"] == ctx["earnings"]["current"]["change_pct"]
+    assert dec["pe_change_pct"] < 0
+    assert dec["unrate_latest"] == ctx["macro"]["current_unrate_latest"] == 4.0
+    assert dec["cape_at_peak"] == 40.6
+    assert dec["cape_ratio_to_highest_pct"] == 94
+    # The answer carries the deciding numbers, in two sentences.
+    assert "7.2% below" in tl["answer"]
+    assert "3.55%" in tl["answer"]
+    assert "23.7" in tl["answer"]
+    assert "4.0%" in tl["answer"]
+    assert tl["answer"].count(". ") == 1, tl["answer"]
+    assert "Headed for trouble" not in tl["answer"]
+    print("ok top line: no markers fired + similar valuation -> "
+          "expensive, but no crash signal yet")
+
+
+def test_top_line_headline_rule_branches():
+    """The headline rule itself, all six branches, from the builder
+    helper — so a future verdict flip lands on the stated headline
+    instead of a stale one."""
+    h = bc._top_line_headline
+    assert h(3, "similar") == "Headed for trouble."
+    assert h(2, "different") == "Trouble is building."
+    assert h(1, "mixed") == "One warning sign has fired."
+    assert h(0, "similar") == "Expensive, but no crash signal yet."
+    assert h(0, "mixed") == "No crash signal yet — expensive, not extreme."
+    assert h(0, "different") == "No crash signal yet."
+    print("ok top line: headline rule, all six branches")
+
+
+def test_marker_dashboard_values():
+    """Each dashboard row re-derives from the data already in the
+    tree: P/E a month ago from the monthly archive, HY OAS a week
+    and a month ago from the pulse bundle's daily history,
+    unemployment a month ago from the current episode's macro
+    window. Monthly markers have no weekly value and say so."""
+    ctx = _context()
+    dash = {r["id"]: r for r in ctx["marker_dashboard"]}
+    assert list(dash) == ["pe", "hy_oas", "unemployment"], dash
+    monthly = bc.load_archive_monthly(ARCH)
+    lookup = dict(zip(monthly["date"].to_list(),
+                      monthly["pe_trailing"].to_list()))
+    pe = dash["pe"]
+    assert pe["current"] == 23.68 and pe["current_date"] == "2026-11-01"
+    assert pe["threshold_value"] == 25.4
+    assert pe["fired"] is False
+    assert pe["month_ago"] == lookup[dt.date(2026, 10, 1)] == 25.4
+    assert pe["month_ago_date"] == "2026-10-01"
+    assert pe["direction"] == "falling"
+    assert pe["week_ago"] is None and pe["week_ago_note"], pe
+    pulse = json.loads(
+        (REPO / "docs" / "data" / "pulse.json").read_text())
+    hy_series = None
+    for seg in pulse["segments"]:
+        for ind in seg["indicators"]:
+            if ind["key"] == "hy_oas":
+                hy_series = [(p["date"], round(p["value"], 2))
+                             for p in ind["series"]]
+    assert hy_series, "pulse bundle has no HY OAS history"
+    hy = dash["hy_oas"]
+    assert hy["current"] == 3.55 and hy["current_date"] == "2026-12-04"
+    assert hy["threshold_value"] == 5.0
+    assert hy["fired"] is False
+    assert hy["week_ago"] == 3.68 and hy["week_ago_date"] == "2026-11-27"
+    assert hy["month_ago"] == 3.32 and hy["month_ago_date"] == "2026-11-04"
+    assert hy["direction"] == "falling"
+    assert hy["direction_basis"] == "week ago"
+    data = _bundle()
+    w = data["representative"]["windows"]["r2026"]["macro"]
+    un = dash["unemployment"]
+    assert un["current"] == 4.0 and un["current_date"] == "2026-11-01"
+    assert un["threshold_value"] == 4.6
+    assert un["fired"] is False
+    assert un["month_ago"] == w["unrate"][w["months"].index(0)] == 4.1
+    assert un["month_ago_date"] == "2026-10-01"
+    assert un["direction"] == "falling"
+    assert un["week_ago"] is None and un["week_ago_note"], un
+    print("ok marker dashboard: values re-derive; monthly markers "
+          "have no weekly value")
+
+
+def test_top_line_page():
+    """The answer box and dashboard sit at the top of the page,
+    above the charts; the renderer reads them from the bundle's
+    context block (nothing hardcoded), and the methodology states
+    the answer rule and the direction sources."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="top-line-sec"' in page
+    assert 'id="top-line"' in page
+    assert 'id="marker-dashboard"' in page
+    assert page.index('id="top-line-sec"') < page.index('id="market-sec"'), \
+        "the answer box must sit above the charts"
+    assert ".answer-box" in page and ".answer-headline" in page
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderTopLine" in app
+    assert "data.context.top_line" in app
+    assert "data.context.marker_dashboard" in app
+    assert "renderTopLine(data)" in app, "boot must call renderTopLine"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "The top-line answer and the marker dashboard" in meth
+    assert "Headed for trouble." in meth
+    assert "Expensive, but no crash signal yet." in meth
+    assert "Monthly series — no weekly value" in meth or \
+        "no weekly value" in meth
+    print("ok top line page: answer box above the charts, renderer, "
+          "methodology")
+
+
+def test_what_changed_values():
+    """The motion note re-derives from the daily archive: depth vs
+    the peak now, a week ago, and a month ago (last close at or
+    before seven / thirty days before the latest), the week's
+    change, and the low since the peak against the same low a week
+    ago. The word follows the stated half-point rule."""
+    ctx = _context()
+    wc = ctx["what_changed"]
+    daily = bc.load_archive_daily(ARCH)
+    closes = dict(zip(daily["date"].to_list(),
+                      daily["close"].to_list()))
+    peak_close = ctx["current"]["peak_close"]
+    peak_date = dt.date.fromisoformat(ctx["current"]["peak_date"])
+    latest = dt.date.fromisoformat(ctx["daily_as_of"])
+
+    def at_or_before(target):
+        d = max(d for d in closes if d <= target)
+        return d, closes[d]
+
+    for key, target in (("now", latest),
+                        ("week_ago", latest - dt.timedelta(days=7)),
+                        ("month_ago", latest - dt.timedelta(days=30))):
+        d, v = at_or_before(target)
+        assert wc[key]["date"] == str(d), (key, wc[key])
+        assert wc[key]["close"] == round(v, 2), (key, wc[key])
+        assert wc[key]["depth_pct"] == round(
+            (v / peak_close - 1) * 100, 2), (key, wc[key])
+    assert wc["now"] == {"date": "2026-12-09", "close": 7258.07,
+                         "depth_pct": -7.17}
+    assert wc["week_ago"] == {"date": "2026-12-02", "close": 7401.26,
+                              "depth_pct": -5.34}
+    assert wc["month_ago"] == {"date": "2026-11-09", "close": 7549.94,
+                               "depth_pct": -3.44}
+    assert wc["week_change_pp"] == round(-7.17 - -5.34, 2) == -1.83
+    assert wc["month_change_pp"] == round(-7.17 - -3.44, 2) == -3.73
+    assert wc["threshold_pp"] == 0.5
+    assert wc["word"] == "deepening"
+    low_d, low_v = min(((d, v) for d, v in closes.items()
+                        if peak_date <= d <= latest),
+                       key=lambda kv: kv[1])
+    assert wc["low"]["date"] == str(low_d) == "2026-11-20"
+    assert wc["low"]["close"] == round(low_v, 2) == 6910.39
+    assert wc["low"]["depth_pct"] == -11.62
+    assert wc["low_week_ago"] == wc["low"]
+    assert wc["low_moved_week"] is False
+    assert wc["text"] == (
+        "What changed: the fall is deepening \u2014 \u22127.2% vs the "
+        "peak now (Dec 9), \u22125.3% a week ago (Dec 2), \u22123.4% a "
+        "month ago (Nov 9), 1.8pp deeper than a week ago. The low "
+        "since the peak has not moved this week: \u221211.6% on "
+        "Nov 20.")
+    print("ok what changed: motion values re-derive from the daily "
+          "archive")
+
+
+def test_what_changed_rule_branches():
+    """The motion rule itself, all three branches plus the
+    threshold edges, and the note builder on synthetic closes: a
+    new low this week is reported as moved, a flat week stalls, a
+    shallower close recovers."""
+    w = bc._motion_word
+    assert w(-1.83) == "deepening"
+    assert w(-0.5) == "deepening"
+    assert w(-0.49) == "stalling"
+    assert w(0.0) == "stalling"
+    assert w(0.49) == "stalling"
+    assert w(0.5) == "recovering"
+    assert w(1.83) == "recovering"
+    base = dt.date(2026, 1, 5)
+
+    def series(closes):
+        return [(base + dt.timedelta(days=i), float(v))
+                for i, v in enumerate(closes)]
+
+    # Peak 100 on day 0; a week before the latest close (day 30)
+    # the close is 95, the low so far 95; the latest close sets a
+    # new low at 90: deepening, low moved.
+    closes = [100.0] + [96.0] * 22 + [95.0, 94.0, 94.5, 94.5,
+                                       93.0, 92.0, 91.0, 90.0]
+    note = bc._what_changed_note(series(closes), base, 100.0,
+                                 base + dt.timedelta(days=30))
+    assert note["word"] == "deepening", note
+    assert note["low_moved_week"] is True, note
+    assert note["low"]["close"] == 90.0
+    assert note["low_week_ago"]["close"] == 95.0
+    assert "moved this week" in note["text"], note["text"]
+    # Flat week: same close a week ago and now, low unmoved.
+    closes = [100.0] + [95.0] * 30
+    note = bc._what_changed_note(series(closes), base, 100.0,
+                                 base + dt.timedelta(days=30))
+    assert note["word"] == "stalling", note
+    assert note["week_change_pp"] == 0.0
+    assert note["low_moved_week"] is False
+    assert "has not moved this week" in note["text"], note["text"]
+    # Recovering week: 90 a week ago, 95 now.
+    closes = [100.0] + [92.0] * 22 + [90.0, 91.0, 92.0, 93.0,
+                                       94.0, 94.5, 94.8, 95.0]
+    note = bc._what_changed_note(series(closes), base, 100.0,
+                                 base + dt.timedelta(days=30))
+    assert note["word"] == "recovering", note
+    assert note["week_change_pp"] == 5.0
+    assert "shallower than a week ago" in note["text"], note["text"]
+    print("ok what changed: rule branches and low-moved reporting")
+
+
+def test_what_changed_page():
+    """The note sits directly under the answer box, above the
+    marker dashboard and the charts; the renderer reads it from
+    the bundle (nothing hardcoded), and the methodology states
+    the rule, its threshold, and why no answer history is shown."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="what-changed"' in page
+    assert page.index('id="top-line"') < \
+        page.index('id="what-changed"') < \
+        page.index('id="marker-dashboard"') < \
+        page.index('id="market-sec"'), \
+        "the motion note must sit under the answer box, above " \
+        "the dashboard and the charts"
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderWhatChanged" in app
+    assert "data.context.what_changed" in app
+    assert "renderWhatChanged(data)" in app, \
+        "boot must call renderWhatChanged"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "**What changed.**" in meth
+    for needle in ("deepening", "stalling", "recovering", "0.5pp",
+                   "seven days", "thirty", "moved this week",
+                   "no publication", "1.8pp deeper"):
+        assert needle in meth, f"methodology lacks {needle!r}"
+    print("ok what changed page: placement, renderer, methodology")
+
+
+def test_what_would_change_values():
+    """The trigger table re-derives from the bundle: distances
+    from the sibling context blocks, the fastest HY widening and
+    the OFR stressed references from the pulse bundle's daily
+    histories, the bear-market crossings from the representative
+    daily windows, and the AI headroom from the financing block.
+    Fired flags match the markers and the top-line count, and no
+    halted CP spread is a live trigger."""
+    ctx = _context()
+    wwc = ctx["what_would_change"]
+    rows = {r["id"]: r for r in wwc["rows"]}
+    assert list(rows) == ["hy_oas", "pe", "unemployment", "depth",
+                          "ofr_fsi", "ai_capex"], rows
+    assert wwc["fired_count"] == ctx["top_line"]["fired_count"] == 0
+    assert wwc["intro"].startswith(
+        "None of the three markers has fired")
+    assert "weak evidence" in wwc["caveat"]
+    for r in wwc["rows"]:
+        assert r["fired"] is False, r
+        assert "CP–OIS" not in r["condition"]
+        assert "FRA–OIS" not in r["condition"]
+    # HY OAS: 145bp to 5%; fastest widening of that size in the
+    # pulse bundle's daily history, re-derived here.
+    hy = rows["hy_oas"]
+    assert hy["current_value"] == ctx["funding"]["hy_oas"]["value"]
+    assert hy["current_value"] == 3.55 and hy["trigger_value"] == 5.0
+    assert hy["distance_bp"] == round((5.0 - 3.55) * 100) == 145
+    pulse = json.loads(
+        (REPO / "docs" / "data" / "pulse.json").read_text())
+    series = {}
+    for seg in pulse["segments"]:
+        for ind in seg["indicators"]:
+            if ind["key"] == "hy_oas":
+                series["hy"] = [(p["date"], round(p["value"], 2))
+                                for p in ind["series"]]
+            if ind["key"] == "ofr_fsi":
+                series["ofr"] = [(p["date"], round(p["value"], 3))
+                                 for p in ind["series"]
+                                 if p.get("component") == "OFR FSI"]
+    best = None
+    for i, (d0, v0) in enumerate(series["hy"]):
+        for d1, v1 in series["hy"][i + 1:]:
+            if v1 - v0 >= 5.0 - 3.55:
+                days = (dt.date.fromisoformat(d1)
+                        - dt.date.fromisoformat(d0)).days
+                if best is None or days < best[0]:
+                    best = (days, d0, v0, d1, v1)
+                break
+    fw = hy["fastest_widening"]
+    assert (fw["days"], fw["from_date"], fw["from_value"],
+            fw["to_date"], fw["to_value"]) == best
+    assert fw["days"] == 13
+    assert fw["from_date"] == "2025-03-25"
+    assert fw["to_date"] == "2025-04-07"
+    # P/E and unemployment distances from the sibling blocks.
+    pe = rows["pe"]
+    assert pe["current_value"] == 23.68
+    assert pe["trigger_value"] == 25.4
+    assert pe["distance_points"] == round(25.4 - 23.68, 2) == 1.72
+    assert pe["distance_pct"] == round(1.72 / 23.68 * 100, 1) == 7.3
+    un = rows["unemployment"]
+    assert un["current_value"] == 4.0 and un["trigger_value"] == 4.6
+    assert un["distance_pp"] == 0.6
+    # Depth: bear level is 80% of the peak close; crossings
+    # re-derive from the representative daily windows.
+    depth = rows["depth"]
+    assert depth["current_value"] == ctx["current"]["drawdown_pct"]
+    assert depth["low_value"] == ctx["current"]["low_pct"] == -11.6
+    assert depth["trigger_value"] == -20.0
+    assert depth["trigger_level"] == round(
+        ctx["current"]["peak_close"] * 0.8, 2) == 6255.14
+    assert depth["further_fall_pct"] == round(
+        (depth["trigger_level"] / ctx["current"]["latest_close"]
+         - 1) * 100, 1) == -13.8
+    data = _bundle()
+    windows = data["representative"]["windows"]
+    for c in depth["crossings"]:
+        dw = windows[c["id"]]["daily"]
+        cross = next(m for m, v in zip(dw["months"], dw["nominal"])
+                     if m >= 0 and v is not None and v <= -20.0)
+        assert c["crossed_month"] == round(cross, 1), c
+    crossed = {c["id"]: c["crossed_month"]
+               for c in depth["crossings"]}
+    assert crossed == {"r1929": 1.4, "r1973": 10.5, "r1987": 1.8,
+                       "r2000": 11.6, "r2007": 9.0, "r2020": 0.7}
+    # OFR FSI: trigger 0 (average stress); stressed references
+    # from the pulse bundle's own history.
+    ofr = rows["ofr_fsi"]
+    assert ofr["current_value"] == ctx["funding"]["ofr_fsi"]["value"]
+    assert ofr["trigger_value"] == 0.0
+    assert ofr["distance_points"] == round(-ofr["current_value"], 3)
+    vals = sorted(v for _, v in series["ofr"])
+    assert ofr["history_p90"] == round(
+        vals[int(0.90 * (len(vals) - 1))], 2) == 4.56
+    assert ofr["history_max"] == {"date": "2008-10-10",
+                                  "value": 29.32}
+    assert ofr["history_from"] == series["ofr"][0][0] == "2000-01-03"
+    # AI capex: headroom is the financing block's free cash flow;
+    # commitments match the financing block.
+    ai = rows["ai_capex"]
+    fin = ctx["financing"]
+    assert ai["current_value"] == fin["capex_ocf"] == 0.76
+    assert ai["trigger_value"] == 1.0
+    assert ai["headroom_bn"] == fin["fed7_fcf_ttm_bn"] == 220.9
+    assert ai["commitments_bn"] == fin["ecb8_off_balance_sheet_bn"]
+    assert ai["commitments_ocf"] == fin["commitments_ocf"] == 5.2
+    assert "qualitative" in ai["meaning"]
+    print("ok what would change: trigger values and distances "
+          "re-derive from the bundles")
+
+
+def test_what_would_change_page():
+    """The section sits directly after the top-line answer and
+    marker dashboard, above the charts; the renderer reads it
+    from the bundle (nothing hardcoded), and the methodology
+    states each threshold and its basis."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="what-would-change-sec"' in page
+    assert 'id="what-would-change"' in page
+    assert "What would change the answer" in page
+    assert page.index('id="marker-dashboard"') < \
+        page.index('id="what-would-change-sec"') < \
+        page.index('id="market-sec"'), \
+        "the trigger table must sit after the dashboard, " \
+        "above the charts"
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderWhatWouldChange" in app
+    assert "data.context.what_would_change" in app
+    assert "renderWhatWouldChange(data)" in app, \
+        "boot must call renderWhatWouldChange"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "What would change the answer" in meth
+    for needle in ("HY OAS reaches 5%", "145bp", "0.5pp",
+                   "bear-market definition", "average-stress",
+                   "never used as live", "qualitative",
+                   "weak"):
+        assert needle in meth, f"methodology lacks {needle!r}"
+    print("ok what would change page: placement, renderer, "
+          "methodology")
+
+
+def test_false_alarm_2022_values():
+    """The 2022 false alarm re-derives from the archives: peak,
+    trough, depth, and regain from the daily closes; valuation
+    and the P/E path from the monthly archive; unemployment,
+    Fed funds, and CPI from the macro windows; the current
+    HY OAS at the peak from the pulse bundle. The 2022 HY cell
+    is empty with the reason stated — the bundle's history
+    starts after the trough — and 2022 is not an eighth
+    charted episode."""
+    ctx = _context()
+    fa = ctx["false_alarm_2022"]
+    assert [c["id"] for c in fa["columns"]] == \
+        ["2022", "current", "2000", "2007"]
+    eps = {e["id"]: e for e in fa["episodes"]}
+    data = _bundle()
+    assert len(data["representative"]["episodes"]) == 7
+    assert "r2022" not in data["representative"]["windows"]
+    # Daily archive: argmax in the search window, then the
+    # minimum before the peak is regained.
+    daily = bc.load_archive_daily(ARCH)
+    closes = dict(zip(daily["date"].to_list(),
+                      daily["close"].to_list()))
+    seg = [(d, v) for d, v in closes.items()
+           if dt.date(2021, 1, 1) <= d <= dt.date(2022, 12, 31)]
+    peak_d, peak_v = max(seg, key=lambda kv: kv[1])
+    trough_d = trough_v = regain_d = None
+    for d in sorted(closes):
+        if d <= peak_d:
+            continue
+        if closes[d] >= peak_v:
+            regain_d = d
+            break
+        if trough_v is None or closes[d] < trough_v:
+            trough_d, trough_v = d, closes[d]
+    e22 = eps["2022"]
+    assert e22["peak_date"] == str(peak_d) == "2022-01-03"
+    assert e22["peak_close"] == round(peak_v, 2) == 4796.56
+    assert e22["trough_date"] == str(trough_d) == "2022-10-12"
+    assert e22["trough_close"] == round(trough_v, 2) == 3577.03
+    assert e22["depth_pct"] == \
+        -round((peak_v - trough_v) / peak_v * 100, 2) == -25.43
+    assert e22["regain_date"] == str(regain_d) == "2024-01-19"
+    assert e22["months_to_trough"] == \
+        round((trough_d - peak_d).days / 30.4375, 2) == 9.26
+    # Depth at month +2 on the rounded fractional-month grid.
+    grid = [(round((d - peak_d).days / 30.4375, 2),
+             round((closes[d] / peak_v - 1) * 100, 4))
+            for d in sorted(closes)
+            if 0.0 <= round((d - peak_d).days / 30.4375, 2) <= 2.0]
+    assert e22["depth_at_month_2"] == round(grid[-1][1], 1) == -9.8
+    assert e22["low_0_to_2"] == \
+        round(min(v for _, v in grid), 1) == -11.9
+    # Monthly archive: CAPE/P/E at the peak month and month +2.
+    monthly = bc.load_archive_monthly(ARCH)
+    mlook = {d: (c, p) for d, c, p in zip(
+        monthly["date"].to_list(), monthly["cape"].to_list(),
+        monthly["pe_trailing"].to_list())}
+    assert e22["cape_at_peak"] == \
+        round(mlook[dt.date(2022, 1, 1)][0], 2) == 36.94
+    assert e22["pe_at_peak"] == \
+        round(mlook[dt.date(2022, 1, 1)][1], 2) == 23.11
+    assert e22["pe_later"] == \
+        round(mlook[dt.date(2022, 3, 1)][1], 2) == 22.19
+    assert e22["pe_change_pct"] == -4.0
+    # Macro windows: the December 2021 crisis window carries
+    # January 2022 at offset +1 and March 2022 at offset +3.
+    w = data["windows"]["c17"]
+    i = w["months"].index(1)
+    assert e22["unrate_at_peak"] == w["unrate"][i] == 4.0
+    assert e22["unrate_later"] == w["unrate"][i + 2] == 3.7
+    assert e22["fedfunds_at_peak"] == \
+        round(w["fedfunds"][i], 2) == 0.08
+    assert e22["cpi_at_peak"] == round(w["cpi_yoy"][i], 1) == 7.5
+    # The other columns match the sibling context blocks.
+    val = {e["id"]: e for e in ctx["valuation"]["episodes"]}
+    dep = {e["id"]: e for e in ctx["depth"]["episodes"]}
+    earn = {e["id"]: e for e in ctx["earnings"]["episodes"]}
+    for col, rep_id in (("current", "r2026"), ("2000", "r2000"),
+                        ("2007", "r2007")):
+        e = eps[col]
+        assert e["cape_at_peak"] == \
+            val[rep_id]["cape_at_market_peak"], col
+        assert e["pe_at_peak"] == \
+            val[rep_id]["pe_at_market_peak"], col
+        assert e["depth_at_month_2"] == \
+            dep[rep_id]["at_month_2"], col
+        assert e["low_0_to_2"] == dep[rep_id]["low_0_to_2"], col
+    assert eps["2000"]["pe_later"] == earn["r2000"]["pe_at_month_2"]
+    assert eps["2007"]["pe_change_pct"] == 8.1
+    assert eps["current"]["pe_later"] == \
+        ctx["earnings"]["current"]["pe_latest"] == 23.68
+    assert eps["current"]["unrate_later"] == \
+        ctx["macro"]["current_unrate_latest"] == 4.0
+    # HY OAS: current at the peak from the pulse history; 2022
+    # not tracked, with the history start stated in the cell.
+    pulse = json.loads(
+        (REPO / "docs" / "data" / "pulse.json").read_text())
+    hy_series = None
+    for seg_ in pulse["segments"]:
+        for ind in seg_["indicators"]:
+            if ind["key"] == "hy_oas":
+                hy_series = [(p["date"], round(p["value"], 2))
+                             for p in ind["series"]
+                             if p.get("value") is not None]
+    assert hy_series[0][0] == "2023-10-16"
+    assert e22["hy_at_peak"] is None
+    assert e22["hy_at_trough"] is None
+    assert e22["hy_history_from"] == hy_series[0][0]
+    at_peak = [v for d, v in hy_series if d <= "2026-10-06"][-1]
+    assert eps["current"]["hy_at_peak"] == at_peak == 3.03
+    assert eps["current"]["hy_latest"] == \
+        ctx["funding"]["hy_oas"]["value"] == 3.55
+    hy_row = next(r for r in fa["rows"]
+                  if r["mark"].startswith("HY OAS"))
+    assert hy_row["values"][0].startswith("Not tracked")
+    assert "2023-10-16" in hy_row["values"][0]
+    assert "anchors" in hy_row["values"][2]
+    assert "anchors" in hy_row["values"][3]
+    for r in fa["rows"]:
+        assert len(r["values"]) == 4, r
+        assert all(v and "None" not in v
+                   and "nan" not in v.lower()
+                   for v in r["values"]), r
+    print("ok 2022 false alarm: peak/trough/marks re-derive; "
+          "HY cell empty with reason; not charted")
+
+
+def test_false_alarm_2022_verdict_rule():
+    """The verdict follows the six-mark majority rule: on this
+    build the marks split 3-3 (valuation, depth, and macro
+    backdrop to 2000/2007; earnings, credit, and unemployment
+    to 2022), so the verdict is mixed and the headline says
+    which side is which. The rule helper's branches are pinned
+    so a future flip lands on the stated verdict."""
+    ctx = _context()
+    fa = ctx["false_alarm_2022"]
+    marks = {m["id"]: m for m in fa["marks"]}
+    assert list(marks) == ["valuation", "depth", "earnings",
+                           "credit", "unemployment",
+                           "macro_backdrop"]
+    assert marks["valuation"]["points_to"] == "like_2000_2007"
+    assert marks["depth"]["points_to"] == "like_2000_2007"
+    assert marks["macro_backdrop"]["points_to"] == "like_2000_2007"
+    assert marks["earnings"]["points_to"] == "like_2022"
+    assert marks["credit"]["points_to"] == "like_2022"
+    assert marks["unemployment"]["points_to"] == "like_2022"
+    assert fa["counts"] == {"like_2022": 3, "like_2000_2007": 3}
+    assert fa["verdict"] == "mixed"
+    assert fa["headline"].startswith("Mixed")
+    assert "3 point to 2022" in fa["verdict_text"]
+    assert "3 point to 2000/2007" in fa["verdict_text"]
+    # Nearest-distance and majority helpers, all branches.
+    near = bc._false_alarm_nearest
+    assert near(40.6, 36.94, 43.22, 27.32) == "like_2000_2007"
+    assert near(37.0, 36.94, 43.22, 27.32) == "like_2022"
+    assert near(None, 36.94, 43.22, 27.32) == "unknown"
+    verdict = bc._false_alarm_verdict
+    mk = lambda side: {"points_to": side}  # noqa: E731
+    assert verdict([mk("like_2022")] * 4
+                   + [mk("like_2000_2007")] * 2)[0] == "like_2022"
+    assert verdict([mk("like_2022")] * 2
+                   + [mk("like_2000_2007")] * 4)[0] == \
+        "like_2000_2007"
+    assert verdict([mk("like_2022")] * 3
+                   + [mk("like_2000_2007")] * 3)[0] == "mixed"
+    assert verdict([mk("unknown")] * 6)[0] == "mixed"
+    print("ok 2022 false alarm: 3-3 split -> mixed; rule pinned")
+
+
+def test_false_alarm_2022_page():
+    """The section sits after "What would change the answer"
+    and above the charts; the renderer reads it from the
+    bundle (nothing hardcoded); the methodology states the
+    definitions, the HY gap, and the verdict rule; the
+    seven-episode chart set and its 2022 exclusion reason
+    stay on the page."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="false-alarm-2022-sec"' in page
+    assert 'id="false-alarm-2022"' in page
+    assert "The 2022 false alarm" in page
+    assert page.index('id="what-would-change-sec"') < \
+        page.index('id="false-alarm-2022-sec"') < \
+        page.index('id="market-sec"'), \
+        "the 2022 section must sit after the trigger table, " \
+        "above the charts"
+    assert "2022 was considered and left out" in page
+    assert "Seven representative episodes" in page
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderFalseAlarm2022" in app
+    assert "data.context.false_alarm_2022" in app
+    assert "renderFalseAlarm2022(data)" in app, \
+        "boot must call renderFalseAlarm2022"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "The 2022 false alarm" in meth
+    for needle in ("2021-01-01", "January 3, 2022",
+                   "October 12, 2022", "January 19, 2024",
+                   "not tracked", "rolling three-year",
+                   "majority of the marks", "a tie is mixed",
+                   "eighth charted line"):
+        assert needle in meth, f"methodology lacks {needle!r}"
+    print("ok 2022 false alarm page: placement, renderer, "
+          "methodology")
+
+
+def test_page_episode_toggle():
+    """Regression: the legend is a set of toggle buttons — one click
+    hides the episode on every chart, Show all restores everything,
+    and the last visible episode cannot be hidden."""
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    # legend chips are real buttons with pressed state, not spans
+    assert "data-toggle-ep" in app
+    assert 'class="legend-chip' in app
+    assert "aria-pressed" in app
+    assert "data-show-all" in app
+    # visibility is a reader-side set, all visible on load
+    assert "const hiddenEpisodes = new Set()" in app
+    assert "visibleEpisodes" in app
+    assert "canHide" in app
+    # the toggle is global: repChart draws only the visible episodes
+    assert "visibleEpisodes(data.representative.episodes)" in app
+    # guard: hiding refused when one visible episode remains
+    assert "visibleEpisodes(episodes).length > 1" in app
+    # reset clears the set
+    assert "hiddenEpisodes.clear()" in app
+    # hidden episodes lose their trough labels and callouts too:
+    # annotations and the callout are computed from the filtered points
+    assert "valueAnnotations(pts, eps)" in app
+    # the dot chart filters its dots the same way
+    assert ".filter(ep => !hiddenEpisodes.has(ep.id))" in app
+    # empty charts say so instead of going blank
+    assert "All episodes on this chart are hidden" in app
+    # re-render after a toggle does not refetch the bundle
+    assert "rerenderCharts" in app
+    assert "cachedData" in app
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert "Click an episode in the legend" in page
+    assert ".legend-chip" in page
+    assert ".legend-reset" in page
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "Hiding an episode hides it on every chart" in meth
+    print("ok page: episode hide/unhide toggles")
 
 
 def test_page_one_chart_per_quantity():
@@ -1445,6 +2434,30 @@ if __name__ == "__main__":
     test_bundle_rule_misses_and_meta()
     test_archive_loader_casts_leading_empty_cape()
     test_archive_only_rebuild_reproduces_package()
+    test_context_valuation_levels()
+    test_context_depth_at_month_2()
+    test_context_earnings()
+    test_context_ai_aggregates()
+    test_buildout_scale_values()
+    test_buildout_scale_page()
+    test_context_funding()
+    test_context_macro()
+    test_context_recovery_range()
+    test_context_verdicts_and_markers()
+    test_top_line_answer_rule()
+    test_top_line_headline_rule_branches()
+    test_marker_dashboard_values()
+    test_top_line_page()
+    test_what_changed_values()
+    test_what_changed_rule_branches()
+    test_what_changed_page()
+    test_what_would_change_values()
+    test_what_would_change_page()
+    test_false_alarm_2022_values()
+    test_false_alarm_2022_verdict_rule()
+    test_false_alarm_2022_page()
+    test_context_page()
+    test_page_episode_toggle()
     test_page_one_chart_per_quantity()
     test_page_static_rules()
     test_page_label_placement_rules()

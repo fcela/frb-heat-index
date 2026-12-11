@@ -137,18 +137,87 @@ function shortDate(dateStr) {
 /* Month ticks, shared by every chart on the page. */
 const MONTH_TICKS = [-36, -30, -24, -18, -12, -6, 0, 6, 12, 18, 24, 30, 36];
 
-/* Legend above the charts: one swatch per episode with its label
+/* ---------------- episode visibility ---------------- */
+
+/* Reader-side visibility: which representative episodes are drawn
+   on the charts. Global across every chart — one click hides the
+   episode everywhere, so decluttering takes one click, not twelve.
+   Reader-side only: it lives in this page session, is never written
+   into the bundle, and a daily rebuild does not touch it. All
+   episodes are visible on load. */
+const hiddenEpisodes = new Set();
+let cachedData = null;
+
+function visibleEpisodes(eps) {
+  return eps.filter(ep => !hiddenEpisodes.has(ep.id));
+}
+
+/* Hiding is refused when it would leave no episode visible
+   anywhere: a chart with nothing on it answers no question. (A
+   chart whose own episode subset is entirely hidden — the
+   historical GDP charts when 1929 is hidden — shows a short note
+   instead of a blank figure; see chartCard.) */
+function canHide(episodes) {
+  return visibleEpisodes(episodes).length > 1;
+}
+
+/* Re-render the chart sections from the cached bundle (no refetch):
+   the legend toggles share this with nothing else. The table, the
+   context section, and the freshness banner do not depend on
+   visibility and are left alone. */
+function rerenderCharts() {
+  if (!cachedData) return;
+  for (const id of ["market", "cape-peak", "macro", "gdp-bea", "gdp-hist"]) {
+    document.getElementById(id).innerHTML = "";
+  }
+  renderMarket(cachedData);
+  renderMacro(cachedData);
+  renderGdpBea(cachedData);
+  renderGdpHist(cachedData);
+}
+
+/* Legend clicks: one click hides the episode on every chart, a
+   second click brings it back; "Show all" restores everything.
+   Delegated on the document so it survives re-renders. */
+document.addEventListener("click", (e) => {
+  if (!cachedData) return;
+  const chip = e.target.closest("[data-toggle-ep]");
+  if (chip) {
+    const id = chip.dataset.toggleEp;
+    if (hiddenEpisodes.has(id)) {
+      hiddenEpisodes.delete(id);
+    } else if (canHide(cachedData.representative.episodes)) {
+      hiddenEpisodes.add(id);
+    } else {
+      return;
+    }
+    rerenderCharts();
+    return;
+  }
+  if (e.target.closest("[data-show-all]")) {
+    if (!hiddenEpisodes.size) return;
+    hiddenEpisodes.clear();
+    rerenderCharts();
+  }
+});
+
+/* Legend above the charts: one button per episode with its label
    and peak date. The current episode's swatch is dashed, matching
-   its line. `eps` defaults to all seven episodes. */
+   its line. Clicking a button hides that episode on every chart;
+   a hidden episode's chip is dimmed and its label struck through,
+   and "Show all" (disabled while nothing is hidden) restores
+   everything. `eps` defaults to all seven episodes. */
 function repLegend(data, eps) {
   const list = eps || data.representative.episodes;
   const items = list.map(ep => {
     const color = REP_COLORS[ep.id];
     const dashed = ep.status === "incomplete";
+    const hidden = hiddenEpisodes.has(ep.id);
     const swatch = `<span style="display:inline-block;width:1.6rem;border-top:3px ${dashed ? "dashed" : "solid"} ${color};vertical-align:middle;margin-right:0.35rem"></span>`;
-    return `<span style="white-space:nowrap;margin-right:1.1rem">${swatch}<strong>${esc(ep.label)}</strong> <span style="color:var(--muted, #75705f)">${esc(ep.peak_date)}</span></span>`;
+    return `<button type="button" class="legend-chip${hidden ? " is-hidden" : ""}" data-toggle-ep="${esc(ep.id)}" aria-pressed="${hidden ? "false" : "true"}" title="${hidden ? "Show" : "Hide"} ${esc(ep.label)}">${swatch}<strong>${esc(ep.label)}</strong> <span style="color:var(--muted, #75705f)">${esc(ep.peak_date)}</span></button>`;
   }).join("");
-  return `<p class="blurb" style="margin-bottom:0.4rem">${items}</p>`;
+  const reset = `<button type="button" class="legend-reset" data-show-all${hiddenEpisodes.size ? "" : " disabled"}>Show all</button>`;
+  return `<p class="blurb" style="margin-bottom:0.4rem">${items}${reset}</p>`;
 }
 
 /* ---------------- label placement ---------------- */
@@ -335,7 +404,11 @@ function repChart(data, get, {
   width = 1020, height = 300, yLabel = null, yDomain = null,
   callout = null, annotate = true, pct = true, capLabel = false,
 } = {}) {
-  const eps = data.representative.episodes;
+  /* Only the visible episodes are drawn. The trough annotations
+     and the callout are computed from these points, so a hidden
+     episode loses its label and callout too — and its line never
+     crowds a visible label. */
+  const eps = visibleEpisodes(data.representative.episodes);
   const pts = [];
   for (const ep of eps) {
     const pairs = get(data.representative.windows[ep.id], ep);
@@ -530,7 +603,19 @@ function chartCard(title, blurb, fig, prov) {
     <p class="blurb">${blurb}</p>
     ${prov || ""}
     <div class="pulse-chart"></div>`;
-  if (fig) card.querySelector(".pulse-chart").appendChild(fig);
+  if (fig) {
+    card.querySelector(".pulse-chart").appendChild(fig);
+  } else if (hiddenEpisodes.size) {
+    /* No visible episode has data on this chart — e.g. the
+       historical GDP charts when 1929 is hidden. Say so instead
+       of leaving a blank figure. (A null figure with nothing
+       hidden would mean the quantity has no data at all, which the
+       shipped bundle never does; that case keeps the old empty
+       figure rather than a wrong explanation.) */
+    card.querySelector(".pulse-chart").innerHTML =
+      `<p class="blurb">All episodes on this chart are hidden. ` +
+      `Use “Show all” in the legend above to bring them back.</p>`;
+  }
   return card;
 }
 
@@ -631,13 +716,14 @@ function renderCapeAtPeak(data) {
      cape_at_peak_month (the monthly series itself is not in the
      bundle, and the window value at month 0 is 0 by construction). */
   const withLevels = data.representative.episodes
+    .filter(ep => !hiddenEpisodes.has(ep.id))
     .map(ep => ({
       peak: ep.label, cape: ep.cape_at_peak_month,
       current: ep.status === "incomplete",
       date: ep.monthly_peak_months.cape,
     }))
     .filter(d => d.cape != null);
-  const fig = basePlot({
+  const fig = withLevels.length ? basePlot({
     width: 1020, height: 340,
     marginLeft: 90, marginRight: 20, marginTop: 14, marginBottom: 40,
     x: { label: "CAPE at peak", grid: true, tickSize: 0 },
@@ -664,7 +750,7 @@ function renderCapeAtPeak(data) {
         sort: { y: "x", reverse: true },
       }),
     ],
-  });
+  }) : null;
   host.appendChild(chartCard(
     "CAPE at each peak — was the market expensive?",
     "One dot per representative episode, at its own CAPE peak month. " +
@@ -915,10 +1001,304 @@ function renderUnverified(data) {
   el.innerHTML = `<ul>${items}</ul>`;
 }
 
+/* ---------------- top-line answer + marker dashboard ----------------
+   Rendered at the top of the page, above the charts, from
+   data.context.top_line and data.context.marker_dashboard — both
+   recomputed by the builder at every daily build, never hardcoded.
+   fmt() returns "n/a" for null, so a missing value never renders
+   as undefined or NaN; a marker with no direction history says so
+   in its own cell. */
+function renderTopLine(data) {
+  const host = document.getElementById("top-line");
+  const dashHost = document.getElementById("marker-dashboard");
+  const ctx = data.context;
+  if (!ctx || !ctx.top_line) {
+    host.innerHTML = `<p class="blurb">The top-line answer could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    dashHost.innerHTML = "";
+    return;
+  }
+  const tl = ctx.top_line;
+  host.innerHTML = `<div class="answer-box">
+    <p class="answer-headline">${esc(tl.headline)}</p>
+    <p class="answer-text">${esc(tl.answer)}</p>
+    <p class="blurb">As of ${esc(shortDate(tl.as_of))}, ${esc(tl.as_of.slice(0, 4))}.
+      The rule behind this answer and the marker definitions are in the
+      <a href="methodology.md">methodology</a>.</p>
+  </div>`;
+  const rows = (ctx.marker_dashboard || []).map(m => {
+    const now = `${fmt(m.current, m.digits)}${m.unit || ""}` +
+      (m.current_date_label ? ` (${esc(m.current_date_label)})` : "");
+    const status = m.fired
+      ? `<span class="state-pill state-on">Fired</span>` : "Not fired";
+    let dir;
+    if (m.week_ago != null && m.month_ago != null) {
+      dir = `${fmt(m.week_ago, m.digits)}${m.unit || ""} a week ago` +
+        (m.week_ago_label ? ` (${esc(m.week_ago_label)})` : "") +
+        `, ${fmt(m.month_ago, m.digits)}${m.unit || ""} a month ago` +
+        (m.month_ago_label ? ` (${esc(m.month_ago_label)})` : "") +
+        ` — ${esc(m.direction || "—")} on the week`;
+    } else if (m.month_ago != null) {
+      dir = `${fmt(m.month_ago, m.digits)}${m.unit || ""} a month ago` +
+        (m.month_ago_label ? ` (${esc(m.month_ago_label)})` : "") +
+        ` — ${esc(m.direction || "—")}; no weekly value (monthly series)`;
+    } else {
+      dir = esc(m.week_ago_note || "No direction history in the bundle.");
+    }
+    return `<tr>
+      <td><strong>${esc(m.label)}</strong></td>
+      <td class="num">${now}</td>
+      <td>${esc(m.threshold_label)}</td>
+      <td>${status}</td>
+      <td>${dir}</td>
+    </tr>`;
+  }).join("");
+  dashHost.innerHTML = `<table class="pulse-table">
+    <thead><tr><th>Marker</th><th class="num">Now</th><th>Threshold that fires it</th><th>Status</th><th>Direction</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+/* ---------------- what changed ----------------
+   The current episode's own motion since a week ago, one or two
+   lines directly under the answer box, from
+   data.context.what_changed — recomputed by the builder at every
+   daily build from the daily closes, never hardcoded. The text is
+   the builder's, so the motion word cannot drift from the stated
+   threshold rule. */
+function renderWhatChanged(data) {
+  const host = document.getElementById("what-changed");
+  const ctx = data.context;
+  const wc = ctx && ctx.what_changed;
+  if (!wc || !wc.text) {
+    host.innerHTML = `<p class="blurb">The what-changed note could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    return;
+  }
+  host.innerHTML = `<p class="what-changed">${esc(wc.text)}</p>`;
+}
+
+/* ---------------- what would change the answer ----------------
+   The conditions under which the current episode would start to
+   look like a real crash path, rendered from
+   data.context.what_would_change — recomputed by the builder at
+   every daily build, never hardcoded. A fired condition carries
+   the same pill as a fired marker; the intro and caveat are the
+   builder's, so the prose cannot drift from the top-line rule. */
+function renderWhatWouldChange(data) {
+  const host = document.getElementById("what-would-change");
+  const ctx = data.context;
+  const wwc = ctx && ctx.what_would_change;
+  if (!wwc) {
+    host.innerHTML = `<p class="blurb">The trigger table could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    return;
+  }
+  const rows = (wwc.rows || []).map(r => {
+    const status = r.fired
+      ? `<span class="state-pill state-on">Fired</span>` : "Not fired";
+    return `<tr>
+      <td><strong>${esc(r.condition)}</strong>${r.marker ? " (marker)" : ""}</td>
+      <td class="num">${esc(r.current)}</td>
+      <td>${esc(r.trigger)}</td>
+      <td>${esc(r.distance)}</td>
+      <td>${status}</td>
+      <td>${esc(r.meaning)}</td>
+    </tr>`;
+  }).join("");
+  host.innerHTML = `<p class="blurb">${esc(wwc.intro)}</p>
+    <table class="pulse-table">
+      <thead><tr><th>Condition</th><th class="num">Now</th><th>Trigger</th><th>Distance to trigger</th><th>Status</th><th>What it would mean</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    <p class="blurb">${esc(wwc.caveat)} Thresholds and their basis are in the
+      <a href="methodology.md">methodology</a>.</p>`;
+}
+
+/* ---------------- the 2022 false alarm ----------------
+   2022 next to the current episode and next to 2000/2007, from
+   data.context.false_alarm_2022 — recomputed by the builder at
+   every daily build, never hardcoded. 2022 is a comparison
+   column here, not an eighth charted line: the seven-episode
+   set and the stated reason for leaving 2022 out of the charts
+   are unchanged. The intro, table cells, headline, verdict
+   text, and caveat are the builder's, so the prose cannot drift
+   from the verdict rule. */
+function renderFalseAlarm2022(data) {
+  const host = document.getElementById("false-alarm-2022");
+  const ctx = data.context;
+  const fa = ctx && ctx.false_alarm_2022;
+  if (!fa) {
+    host.innerHTML = `<p class="blurb">The 2022 comparison could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    return;
+  }
+  const head = (fa.columns || [])
+    .map(c => `<th>${esc(c.label)}</th>`).join("");
+  const rows = (fa.rows || []).map(r => `<tr>
+      <td><strong>${esc(r.mark)}</strong></td>
+      ${(r.values || []).map(v => `<td>${esc(v)}</td>`).join("")}
+    </tr>`).join("");
+  host.innerHTML = `<p class="blurb">${esc(fa.intro)}</p>
+    <div class="answer-box">
+      <p class="answer-headline">${esc(fa.headline)}</p>
+      <p class="answer-text">${esc(fa.verdict_text)}</p>
+    </div>
+    <table class="pulse-table">
+      <thead><tr><th>Mark</th>${head}</tr></thead>
+      <tbody>${rows}</tbody></table>
+    <p class="blurb">${esc(fa.caveat)} P/E marked * is a publisher's
+      estimate. Definitions and the verdict rule are in the
+      <a href="methodology.md">methodology</a>.</p>`;
+}
+
+/* ---------------- "Is this time different?" ----------------
+   The context section: a comparison table (one row per dimension)
+   plus one paragraph per dimension, all numbers from
+   data.context — recomputed by the builder at every daily build,
+   never hardcoded. The verdicts follow the rules stated in the
+   methodology; the prose branches on them, so if the numbers move
+   and a verdict flips, the paragraph flips with it. */
+function renderContext(data) {
+  const host = document.getElementById("context");
+  const ctx = data.context;
+  if (!ctx) {
+    host.innerHTML = `<p class="blurb">The comparison could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    return;
+  }
+  const rep = data.representative;
+  const eps = Object.fromEntries(
+    (rep.episodes || []).map(e => [e.id, e]));
+  const wins = rep.windows || {};
+  const val = ctx.valuation;
+  const valEp = Object.fromEntries(
+    val.episodes.map(e => [e.id, e]));
+  const depEp = Object.fromEntries(
+    ctx.depth.episodes.map(e => [e.id, e]));
+  const earnEp = Object.fromEntries(
+    ctx.earnings.episodes.map(e => [e.id, e]));
+  const macEp = Object.fromEntries(
+    ctx.macro.episodes.map(e => [e.id, e]));
+  const recEp = Object.fromEntries(
+    ctx.recovery.episodes.map(e => [e.id, e]));
+  const cur = ctx.current;
+  const fin = ctx.financing;
+  const fund = ctx.funding;
+  const mac = ctx.macro;
+
+  const rows = ctx.verdicts.map(v => `<tr>
+    <td><strong>${esc(v.title)}</strong></td>
+    <td>${esc(v.current)}</td>
+    <td>${esc(v.analogue)}</td>
+    <td><strong>${esc(v.verdict_label)}</strong></td>
+  </tr>`).join("");
+  const markers = ctx.markers;
+  const markerLine = `<p class="blurb">Three markers would change the
+    picture — a rising P/E, widening credit, rising unemployment.
+    Right now: the P/E is ${markers.pe_rising ? "rising" : "falling, not rising"};
+    HY OAS is ${fmt(fund.hy_oas.value, 2)}%, ${markers.hy_above_5 ? "above" : "below"} 5%;
+    unemployment is ${fmt(mac.current_unrate_latest, 1)}%, ${markers.unemployment_rising ? "above" : "not above"} its peak-month level.
+    ${Object.values(markers).some(Boolean) ? "One or more markers has fired — see the paragraphs below." : "None of the three has fired."}</p>`;
+
+  /* Valuation. */
+  const topCape = val.highest_cape;
+  const dotVal = valEp.r2000;
+  const covVal = valEp.r2020;
+  const curVal = valEp.r2026;
+  const below = Math.round((1 - val.cape_ratio_to_highest) * 100);
+  const valPara = val.verdict === "similar"
+    ? `<p><strong>Valuation.</strong> At the ${monthLabel(cur.peak_date.slice(0, 7) + "-01")} peak the market's CAPE was ${fmt(curVal.cape_at_market_peak, 1)} — the second-highest of the seven episodes, ${below}% below the dot-com peak of ${fmt(topCape.value, 1)} at its market peak (${fmt(dotVal.cape_at_own_peak, 1)} at its own peak month, ${monthLabel(eps.r2000.monthly_peak_months.cape)}). Trailing P/E was ${fmt(curVal.pe_at_market_peak, 1)}${curVal.pe_at_market_peak_estimated ? " (a publisher's estimate)" : ""}, third-highest after the dot-com's ${fmt(dotVal.pe_at_market_peak, 1)} and COVID's ${fmt(covVal.pe_at_market_peak, 1)}. Only 2000 was more expensive. By contrast 2007 peaked at CAPE ${fmt(valEp.r2007.cape_at_market_peak, 1)} and P/E ${fmt(valEp.r2007.pe_at_market_peak, 1)}, 1987 at ${fmt(valEp.r1987.cape_at_market_peak, 1)} and ${fmt(valEp.r1987.pe_at_market_peak, 1)}, 1973 at ${fmt(valEp.r1973.cape_at_market_peak, 1)} and ${fmt(valEp.r1973.pe_at_market_peak, 1)} — ordinary valuations by this measure.</p>`
+    : `<p><strong>Valuation.</strong> At the ${monthLabel(cur.peak_date.slice(0, 7) + "-01")} peak the market's CAPE was ${fmt(curVal.cape_at_market_peak, 1)} and trailing P/E ${fmt(curVal.pe_at_market_peak, 1)}${curVal.pe_at_market_peak_estimated ? " (a publisher's estimate)" : ""} — below the dot-com peak of ${fmt(topCape.value, 1)} at its market peak (${fmt(dotVal.cape_at_own_peak, 1)} at its own peak month). The market was expensive, but not as expensive as the most expensive peak on record.</p>`;
+
+  /* Depth and speed so far. */
+  const depPara = `<p><strong>Depth and speed.</strong> Two months in, the current fall is ${fmtSigned(cur.drawdown_pct, 1)}% from the peak (low ${fmtSigned(cur.low_pct, 1)}% on ${shortDate(cur.low_date)}). At the same point the dot-com fall was ${fmtSigned(depEp.r2000.at_month_2, 1)}% (low ${fmtSigned(depEp.r2000.low_0_to_2, 1)}%) and the financial crisis ${fmtSigned(depEp.r2007.at_month_2, 1)}% (low ${fmtSigned(depEp.r2007.low_0_to_2, 1)}%) — the current path sits between the two slow grinds. It is nothing like the crashes at this point: 1929 was already ${fmtSigned(depEp.r1929.at_month_2, 1)}% at month +2, 1987 ${fmtSigned(depEp.r1987.at_month_2, 1)}%, COVID ${fmtSigned(depEp.r2020.at_month_2, 1)}%. But a ${fmtSigned(cur.low_pct, 1)}% low two months in is also what a routine correction looks like — 1973 was only ${fmtSigned(depEp.r1973.low_0_to_2, 1)}% at month +2 and still fell ${fmtSigned(eps.r1973.depth_pct, 1)}% before it was over. Depth at this point does not separate a slow grind from a correction.</p>`;
+
+  /* Earnings. */
+  const earn = ctx.earnings.current;
+  const ref07 = ctx.earnings.reference_2007;
+  const earnPara = ctx.earnings.verdict === "different"
+    ? `<p><strong>Earnings.</strong> The fall so far is about prices, not earnings. Trailing P/E has compressed from ${fmt(earn.pe_at_peak, 1)} at the peak month to ${fmt(earn.pe_latest, 1)} in ${monthLabel(earn.pe_latest_date)}${earn.pe_latest_estimated ? " (a publisher's estimate)" : ""} — prices falling faster than trailing earnings. In 2007 the P/E rose from the peak (${fmt(ref07.pe_at_peak, 1)} to ${fmt(ref07.pe_at_month_2, 1)} by month +2, ${fmt(ref07.pe_at_month_12, 1)} by month +12) because earnings collapsed faster than prices; in 2000 it barely moved (${fmt(earnEp.r2000.pe_at_peak, 1)} to ${fmt(earnEp.r2000.pe_at_month_2, 1)}). If the P/E starts rising while prices fall, the story has changed to an earnings recession — that is the first marker to watch.</p>`
+    : `<p><strong>Earnings.</strong> Trailing P/E has risen from ${fmt(earn.pe_at_peak, 1)} at the peak month to ${fmt(earn.pe_latest, 1)} in ${monthLabel(earn.pe_latest_date)}${earn.pe_latest_estimated ? " (a publisher's estimate)" : ""} — earnings are falling faster than prices, the 2007 pattern. In 2007 the P/E rose from the peak (${fmt(ref07.pe_at_peak, 1)} to ${fmt(ref07.pe_at_month_2, 1)} by month +2, ${fmt(ref07.pe_at_month_12, 1)} by month +12) for the same reason; in 2000 it barely moved (${fmt(earnEp.r2000.pe_at_peak, 1)} to ${fmt(earnEp.r2000.pe_at_month_2, 1)}). A rising P/E while prices fall is the first of the three markers — and it has fired.</p>`;
+
+  /* What is being financed. */
+  const fcfNeg = fin.firms_fcf_negative
+    .map(f => `${f.firm.charAt(0).toUpperCase()}${f.firm.slice(1)} ${fmt(f.capex_ocf, 2)}×`)
+    .join(", ");
+  const finPara = fin.verdict === "mixed"
+    ? `<p><strong>What is being financed.</strong> The AI buildout is bigger than the 2000 telecom boom and funded differently. The seven firms in the Fed-seven universe spent $${fmt(fin.fed7_capex_ttm_bn, 0)}bn on capital expenditure over the last twelve months — against $${fmt(fin.fed7_ocf_ttm_bn, 0)}bn of operating cash flow (${fmt(fin.capex_ocf * 100, 0)}%), leaving $${fmt(fin.fed7_fcf_ttm_bn, 0)}bn of free cash flow; their debt is $${fmt(fin.fed7_debt_bn, 0)}bn. The whole US telecom industry spent $${fmt(fin.telecom_2000.capex_2000_bn, 0)}bn at its 2000 peak. But the commitments behind the spending are large: $${fmt(fin.ecb8_off_balance_sheet_bn, 0)}bn of off-balance-sheet leases, purchase and take-or-pay commitments and guarantees across the eight ECB-eight firms — ${fmt(fin.commitments_ocf, 1)} times annual operating cash flow — and two firms already spend beyond their cash flow (${esc(fcfNeg)}, both free-cash-flow negative). In 2000 the spending was debt-funded and ended in bankruptcies; the one dangerous similarity is the supplier standing behind its customers — vendor financing of at least $${fmt(fin.telecom_2000.vendor_financing_1999_bn, 1)}bn in 1999, against Nvidia's $${fmt(fin.nvidia_guarantees_bn, 0)}bn of guarantees and $${fmt(fin.nvidia_neocloud_bn, 0)}bn of neocloud agreements in the bundle.</p>`
+    : `<p><strong>What is being financed.</strong> The seven firms in the Fed-seven universe spent $${fmt(fin.fed7_capex_ttm_bn, 0)}bn on capital expenditure over the last twelve months — against $${fmt(fin.fed7_ocf_ttm_bn, 0)}bn of operating cash flow (${fmt(fin.capex_ocf * 100, 0)}%), so the buildout is now being funded beyond cash flow, the 2000 pattern. The whole US telecom industry spent $${fmt(fin.telecom_2000.capex_2000_bn, 0)}bn at its 2000 peak, debt-funded, and ended in bankruptcies. Commitments behind the spending are $${fmt(fin.ecb8_off_balance_sheet_bn, 0)}bn across the eight ECB-eight firms — ${fmt(fin.commitments_ocf, 1)} times annual operating cash flow.</p>`;
+
+  /* How big is the buildout? The financing dollar figures on
+     denominators: shares of nominal GDP, with the 2000 telecom
+     buildout on the same scale. All values from
+     ctx.financing.scale — recomputed by the builder at every
+     daily build. */
+  const scale = fin.scale;
+  const scaleBlock = scale ? `<p><strong>How big is the buildout?</strong>
+    Dollar figures alone do not say whether this is a bubble-sized
+    claim on the economy or a manageable one, so here they are as
+    shares of GDP. Nominal GDP was $${fmt(scale.gdp_bn, 0)}bn at an
+    annual rate in ${esc(scale.gdp_quarter)} (${esc(scale.gdp_source)}).</p>
+    <table class="pulse-table">
+      <thead><tr><th>Buildout</th><th>Dollars</th><th>GDP denominator</th><th>Share of GDP</th></tr></thead>
+      <tbody>
+        <tr><td>AI capex, Fed-seven, last twelve months</td>
+          <td>$${fmt(scale.capex_bn, 0)}bn</td>
+          <td>$${fmt(scale.gdp_bn, 0)}bn (${esc(scale.gdp_quarter)}, annual rate)</td>
+          <td><strong>${fmt(scale.capex_pct_gdp, 2)}%</strong></td></tr>
+        <tr><td>AI commitments, ECB-eight, off balance sheet</td>
+          <td>$${fmt(scale.commitments_bn, 0)}bn</td>
+          <td>$${fmt(scale.gdp_bn, 0)}bn (${esc(scale.gdp_quarter)}, annual rate)</td>
+          <td><strong>${fmt(scale.commitments_pct_gdp, 2)}%</strong></td></tr>
+        <tr><td>Telecom capex at its 2000 peak</td>
+          <td>$${fmt(scale.telecom_capex_bn, 0)}bn</td>
+          <td>$${fmt(scale.telecom_gdp_bn, 0)}bn (${esc(String(scale.telecom_gdp_year))} annual GDP)</td>
+          <td><strong>${fmt(scale.telecom_pct_gdp, 2)}%</strong></td></tr>
+      </tbody></table>
+    <p>${esc(scale.interpretation)} ${esc(scale.caveat)}
+    ${esc(scale.market_cap_note)}</p>` : "";
+
+  /* Credit and funding stress. */
+  const anchors = fund.anchors;
+  const cpStale = fund.cp_ois.stale && fund.fra_ois.stale;
+  const fundPara = fund.verdict === "different"
+    ? `<p><strong>Credit and funding.</strong> Credit is calm. High-yield spreads are ${fmt(fund.hy_oas.value, 2)}% (${shortDate(fund.hy_oas.date)}), investment-grade ${fmt(fund.ig_oas.value, 2)}%, BBB ${fmt(fund.bbb_oas.value, 2)}%; the OFR Financial Stress Index is ${fmt(fund.ofr_fsi.value, 2)} (${shortDate(fund.ofr_fsi.date)}), well below its average of zero; the cross-currency basis is +${fmt(fund.xccy_basis.value, 1)}bp (${shortDate(fund.xccy_basis.date)}), no dollar shortage. That is calmer than at the 2000 peak (HY OAS ${fmt(anchors.jan_2000_pct, 2)}% in January 2000 and already widening) and roughly where 2007 was before it widened — ${fmt(anchors.jun_2007_low_pct, 2)}% at its tightest in June 2007, crossing 4% by end-July. The 2007 lesson is that the tightest spread in history preceded the widest (${fmt(anchors.dec_2008_peak_pct, 2)}% in December 2008) by eighteen months.${cpStale ? ` Two funding gauges are stopped, not calm: the CP–OIS proxy (last print ${fmt(fund.cp_ois.value, 2)} on ${shortDate(fund.cp_ois.date)}) and the FRA–OIS proxy (${fmt(fund.fra_ois.value, 2)} on ${shortDate(fund.fra_ois.date)}) — FRED halted the underlying CP series, so they carry no current signal.` : ""} The markers that would change this verdict: HY OAS above 5% (nervous) or 8% (something breaking).</p>`
+    : `<p><strong>Credit and funding.</strong> High-yield spreads are ${fmt(fund.hy_oas.value, 2)}% (${shortDate(fund.hy_oas.date)}), investment-grade ${fmt(fund.ig_oas.value, 2)}%, BBB ${fmt(fund.bbb_oas.value, 2)}%; the OFR Financial Stress Index is ${fmt(fund.ofr_fsi.value, 2)} (${shortDate(fund.ofr_fsi.date)}). Spreads have widened past the calm range — the 2000 peak was ${fmt(anchors.jan_2000_pct, 2)}% in January 2000 and rising; 2007 went from ${fmt(anchors.jun_2007_low_pct, 2)}% at its tightest to ${fmt(anchors.dec_2008_peak_pct, 2)}% at the worst. HY OAS above 8% would mean stress is priced in.</p>`;
+
+  /* Macro backdrop. */
+  const curMac = macEp.r2026;
+  const dotMac = macEp.r2000;
+  const mac07 = macEp.r2007;
+  const unrateAt = (id, m) => {
+    const w = wins[id];
+    return w ? w.macro.unrate[m + 36] : null;
+  };
+  const macPara = `<p><strong>Macro.</strong> The backdrop at the peak looks like 2000 and 2007: unemployment ${fmt(curMac.unrate_at_peak, 1)}% (2000: ${fmt(dotMac.unrate_at_peak, 1)}%, 2007: ${fmt(mac07.unrate_at_peak, 1)}%), CPI inflation ${fmt(curMac.cpi_at_peak, 1)}% in ${monthLabel(curMac.cpi_month)}, the latest published month (2000: ${fmt(dotMac.cpi_at_peak, 1)}%, 2007: ${fmt(mac07.cpi_at_peak, 1)}%), Fed funds ${fmt(curMac.fedfunds_at_peak, 2)}%. The difference is direction: rates were cut into this peak (${fmt(curMac.fedfunds_12m_before, 2)}% a year earlier) while 2000 hiked into its peak (${fmt(dotMac.fedfunds_12m_before, 2)}% to ${fmt(dotMac.fedfunds_at_peak, 2)}%) — 2007 also cut into its peak (${fmt(mac07.fedfunds_12m_before, 2)}% to ${fmt(mac07.fedfunds_at_peak, 2)}%). Unemployment has not yet risen: ${fmt(mac.current_unrate_latest, 1)}% in ${monthLabel(addMonths(cur.peak_date, mac.current_unrate_latest_month))}, against ${fmt(curMac.unrate_at_peak, 1)}% at the peak. It never rises before the peak — it reached ${fmt(unrateAt("r2000", 24), 1)}% two years after the 2000 peak and ${fmt(unrateAt("r2007", 24), 1)}% after 2007.</p>`;
+
+  /* Recovery. */
+  const r12 = ctx.recovery.range_at_month_12;
+  const regainYear = id => (eps[id].regain_date || "").slice(0, 4);
+  const recPara = `<p><strong>What happened next.</strong> After a fall of this size at month +2, the range of what followed runs from ${fmtSigned(r12.max, 1)}% a year later (${esc(r12.max_label)}) to ${fmtSigned(r12.min, 1)}% (${esc(r12.min_label)}). The slow grinds kept falling: dot-com ${fmtSigned(recEp.r2000.at_month_12, 1)}% at +12 months, 1973 ${fmtSigned(recEp.r1973.at_month_12, 1)}%, and neither regained its peak for seven years (2007 took until ${regainYear("r2007")}, dot-com until ${regainYear("r2000")}, 1973 until ${regainYear("r1973")}, 1929 until ${regainYear("r1929")}). The fast paths regained theirs quickly: 1987 in under two years with no recession at all, COVID in six months. Real GDP per capita fell ${fmt(Math.abs(recEp.r2007.gdp_pc_min), 1)}% peak-to-trough in 2007, ${fmt(Math.abs(recEp.r2000.gdp_pc_min), 1)}% in 2000, ${fmt(Math.abs(recEp.r1973.gdp_pc_min), 1)}% in 1973 — and never fell in 1987 (${fmt(recEp.r1987.gdp_pc_at_month_12, 1)}% above its peak a year later, ${fmt(recEp.r1987.gdp_pc_at_month_24, 1)}% two years later). What would have to be true for the current episode to follow the 2000 path: earnings stagnate, the P/E stays high, GDP slips into a mild recession, and the fall grinds on for thirty months. For the 1987 path: no recession, earnings hold, the P/E compresses fast, recovery within two years. For the 2007 path: an earnings collapse (P/E rising while prices fall), credit stress (HY OAS above 8%), and unemployment past 6%. None of those three markers has fired. What is unknowable while the episode is in progress: the trough, and the date of it — this page does not forecast either.</p>`;
+
+  host.innerHTML =
+    `<p class="mom-read">${esc(ctx.overall)}</p>` +
+    `<table class="pulse-table">
+      <thead><tr><th>Dimension</th><th>Current episode</th><th>Closest historical analogue</th><th>Verdict</th></tr></thead>
+      <tbody>${rows}</tbody></table>` +
+    markerLine +
+    `<div class="honesty">${valPara}${depPara}${earnPara}${finPara}${scaleBlock}${fundPara}${macPara}${recPara}</div>` +
+    `<p class="blurb">Current episode: peak ${fmt(cur.peak_close)} on ${esc(cur.peak_date)}, latest close ${fmt(cur.latest_close)} on ${esc(cur.latest_date)} (${fmtSigned(cur.drawdown_pct, 1)}%), low ${fmt(cur.low_close)} on ${esc(cur.low_date)} (${fmtSigned(cur.low_pct, 1)}%), ${fmt(cur.months_since_peak, 1)} months in. AI financing as of ${esc(fin.as_of)}; funding indicators as of ${esc(fund.as_of)}; market data through ${esc(ctx.daily_as_of)}. P/E marked * is a publisher's estimate. Verdict rules are stated in the <a href="methodology.md">methodology</a>.</p>`;
+}
+
 async function boot() {
   const data = await loadJSON("crises.json");
+  cachedData = data;
   renderFresh(data);
   renderRead(data);
+  renderTopLine(data);
+  renderWhatChanged(data);
+  renderWhatWouldChange(data);
+  renderFalseAlarm2022(data);
+  renderContext(data);
   renderMarket(data);
   renderMacro(data);
   crisisTable(data);

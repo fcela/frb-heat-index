@@ -3,7 +3,8 @@
 Fetches every live source (Shiller's ``ie_data.xls``, the multpl
 by-month tables, the arestockscheap republication of the multpl
 Shiller series, Yahoo Finance daily closes, the BLS public API for
-NSA CPI and unemployment, FRED fredgraph CSVs for GDPC1, FEDFUNDS,
+NSA CPI and unemployment, FRED fredgraph CSVs for GDPC1, GDP
+(nominal, for the buildout scale block), FEDFUNDS,
 UNRATE and USREC, the Maddison Project Database 2023, and the
 MeasuringWorth GDP/population exports — all free, no key), archives
 the monthly/quarterly/annual series under ``data/crises/``,
@@ -13,6 +14,7 @@ stated rule, builds the normalized windows, and writes:
   data/crises/monthly.csv      (1871-01 to latest complete month)
   data/crises/quarterly.csv    (1947-Q1 to latest quarter)
   data/crises/annual_gdp.csv   (1790 to latest year)
+  data/crises/nominal_gdp.csv  (1947-Q1 to latest quarter)
   data/crises/crises.json      (archive: crises, windows, GDP panels)
   data/crises/_meta.json       (per-series provenance + fetch statuses)
   data/crises/EVIDENCE.md      (audit trail, committed once, not rewritten)
@@ -258,6 +260,53 @@ REP_EXCLUDED_2022 = (
     "(October 12, 2022, 3,577.03) were still computed from the daily "
     "closes; it stays in the eighteen-crisis table as the December "
     "2021 monthly-average peak.")
+
+# Static historical anchors for the "Is this time different?"
+# context section. These are history that does not change, so they
+# are carried as documented constants, not fetched at every build;
+# the live levels they are compared against come from the site's own
+# bundles on every run.
+#
+# High-yield spread anchors: ICE BofA US High Yield Index
+# Option-Adjusted Spread (FRED BAMLH0A0HYM2), compiled history.
+# FRED now carries only a rolling three-year window for this series
+# (since April 2026), so the pre-2023 history cannot be re-fetched
+# from FRED at build time; these four anchor points are the
+# comparison and the live level comes from the pulse bundle.
+CONTEXT_HY_ANCHORS = {
+    "jan_2000_pct": 4.78,       # HY OAS, January 2000 (dot-com peak)
+    "peak_2000_2002_pct": 11.20,  # HY OAS peak, October 10, 2002
+    "jun_2007_low_pct": 2.41,   # HY OAS all-time low, June 1, 2007
+    "dec_2008_peak_pct": 21.82,  # HY OAS all-time peak, December 15, 2008
+    "mar_2020_pct": 10.87,      # HY OAS, March 23, 2020 (COVID trough)
+    "source": ("ICE BofA US High Yield OAS (FRED BAMLH0A0HYM2), "
+               "compiled history: January 2000 4.78%; widening to "
+               "9.16% by end-2000 and 11.20% on October 10, 2002; "
+               "all-time low 2.41% on June 1, 2007; all-time peak "
+               "21.82% on December 15, 2008; 10.87% on March 23, 2020."),
+}
+# Telecom capital spending at the 2000 peak, the comparison for the
+# AI buildout's financing shape: Doms (2004), "The Boom and Bust in
+# Information Technology Investment", FRBSF Economic Review —
+# capital spending by publicly traded US telecom service companies
+# rose from $47bn in 1995 to a peak of $121bn in 2000, then fell by
+# more than half to $49bn in 2002. Telecom was debt-financed
+# (vendor financing alone was at least $25.6bn outstanding at
+# end-1999 across nine major vendors).
+CONTEXT_TELECOM_2000 = {
+    "capex_1995_usd": 47_000_000_000,
+    "capex_2000_usd": 121_000_000_000,
+    "capex_2002_usd": 49_000_000_000,
+    "vendor_financing_1999_usd": 25_600_000_000,
+    "source": ("Doms (2004), 'The Boom and Bust in Information "
+               "Technology Investment', FRBSF Economic Review: "
+               "capital spending by publicly traded US telecom "
+               "service companies, $47bn (1995) to $121bn (2000) "
+               "to $49bn (2002); vendor financing at least $25.6bn "
+               "outstanding at end-1999."),
+}
+# Verdict words the context section may use, in display order.
+CONTEXT_VERDICTS = ("similar", "different", "mixed", "unknown")
 
 # Mean month length in days, for mapping daily closes to fractional
 # months from peak on the daily chart.
@@ -773,6 +822,37 @@ def load_archive_daily(data_dir: Path):
         pl.col("date").str.to_date(),
         pl.col("close").cast(pl.Float64, strict=False),
     ).sort("date")
+
+
+def load_archive_nominal_gdp(data_dir: Path):
+    p = data_dir / "nominal_gdp.csv"
+    if not p.exists():
+        return None
+    return pl.read_csv(p).with_columns(
+        pl.col("date").str.to_date(),
+        pl.col("gdp_bn").cast(pl.Float64, strict=False),
+    ).drop_nulls("gdp_bn").sort("date")
+
+
+def assemble_nominal_gdp(archive, fresh):
+    """Archive nominal GDP + fresh FRED GDP fetch -> quarterly frame
+    (billions of dollars, SAAR). Fresh rows overwrite archived rows
+    on the same date (GDP is revised; the fresh vintage wins). A
+    failed fetch leaves the archive untouched."""
+    rows = {}
+    if archive is not None:
+        for d, v in zip(archive["date"].to_list(),
+                        archive["gdp_bn"].to_list()):
+            if v is not None:
+                rows[d] = float(v)
+    if fresh is not None:
+        for d, v in zip(fresh["date"].to_list(),
+                        fresh["value"].to_list()):
+            if v is not None:
+                rows[d] = float(v)
+    dates = sorted(rows)
+    return pl.DataFrame({"date": dates,
+                         "gdp_bn": [rows[d] for d in dates]})
 
 
 def assemble_daily(archive, fresh):
@@ -1640,6 +1720,2588 @@ def validate_representative(rep, daily, monthly):
 
 
 # ----------------------------------------------------------------------
+# "Is this time different?" — the context section
+# ----------------------------------------------------------------------
+
+
+def _ctx_monthly(monthly, month, col):
+    """Level of `col` at the first of `month` (a dt.date), or None."""
+    row = monthly.filter(pl.col("date") == month)
+    if row.height == 0:
+        return None
+    v = row[col].item()
+    return None if v is None else round(float(v), 2)
+
+
+def _ctx_monthly_flag(monthly, month, col):
+    row = monthly.filter(pl.col("date") == month)
+    if row.height == 0:
+        return False
+    v = row[col].item()
+    return bool(v)
+
+
+def _ctx_last_at_or_before(months, vals, target):
+    """Last value at or before fractional month `target`, or None.
+
+    None when the window does not reach `target` at all: for the
+    current episode, whose window ends at month +2.1, a +12-month
+    lookup must not return the latest value as if it were the
+    +12-month value."""
+    if not months or max(months) < target:
+        return None
+    best = None
+    for m, v in zip(months, vals):
+        if m <= target and v is not None:
+            best = v
+    return best
+
+
+def _ctx_min_in(months, vals, lo, hi):
+    """Minimum value in fractional months [lo, hi], or None."""
+    seen = [v for m, v in zip(months, vals)
+            if lo <= m <= hi and v is not None]
+    return min(seen) if seen else None
+
+
+def _ctx_gdp_at(months, vals, target):
+    """Value at the exact month offset `target`, or None."""
+    for m, v in zip(months, vals):
+        if m == target:
+            return v
+    return None
+
+
+def _ctx_pct1(v):
+    return None if v is None else round(float(v), 1)
+
+
+def _ctx_bn(usd):
+    """Dollars -> $bn, one decimal."""
+    return None if usd is None else round(usd / 1e9, 1)
+
+
+_MONTHS_SHORT = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul",
+                 "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _ctx_short_date(iso):
+    """'2026-12-09' -> 'Dec 9'."""
+    d = dt.date.fromisoformat(iso)
+    return f"{_MONTHS_SHORT[d.month - 1]} {d.day}"
+
+
+def _ctx_month_label(d):
+    """A first-of-month date -> 'Nov 2026'."""
+    return f"{_MONTHS_SHORT[d.month - 1]} {d.year}"
+
+
+def _ctx_direction(new, old):
+    """'rising' / 'falling' / 'unchanged' for new vs old, or None."""
+    if new is None or old is None:
+        return None
+    if new > old:
+        return "rising"
+    if new < old:
+        return "falling"
+    return "unchanged"
+
+
+def _pulse_series(repo, key, component=None):
+    """Daily history of one pulse-bundle indicator, or None.
+
+    The pulse _meta.json carries only the latest value; the full
+    daily series lives in docs/data/pulse.json. None when the file
+    is missing or has no such series — callers then show the
+    current value without history rather than inventing one."""
+    try:
+        full = json.loads((repo / "docs" / "data" / "pulse.json").read_text())
+    except Exception:  # noqa: BLE001 - missing bundle, no history
+        return None
+    for seg in full.get("segments", []):
+        for ind in seg.get("indicators", []):
+            if ind.get("key") == key:
+                return [(pt["date"], round(float(pt["value"]), 3))
+                        for pt in (ind.get("series") or [])
+                        if pt.get("value") is not None
+                        and (component is None
+                             or pt.get("component") == component)]
+    return None
+
+
+def _pulse_hy_series(repo):
+    series = _pulse_series(repo, "hy_oas")
+    if series is None:
+        return None
+    return [(d, round(v, 2)) for d, v in series]
+
+
+def _fastest_rise(series, need):
+    """Fastest rise of at least `need` in a [(date, value)] series.
+
+    Returns {days, from_date, from_value, to_date, to_value} for
+    the shortest calendar span over which the series rose by at
+    least `need`, or None when it never has in the window the
+    bundle carries. The scan is O(n^2) on a three-year daily
+    series, which is small; the inner loop breaks at the first
+    print that clears the bar, so each start costs only its own
+    span."""
+    if not series or need is None or need <= 0:
+        return None
+    best = None
+    for i, (d0, v0) in enumerate(series):
+        start = dt.date.fromisoformat(d0)
+        for d1, v1 in series[i + 1:]:
+            if v1 - v0 >= need:
+                days = (dt.date.fromisoformat(d1) - start).days
+                if best is None or days < best["days"]:
+                    best = {"days": days, "from_date": d0,
+                            "from_value": v0, "to_date": d1,
+                            "to_value": v1}
+                break
+    return best
+
+
+def _percentile(values, q):
+    """The q-th percentile (0..1) of a non-empty list, nearest
+    rank on the sorted values — stated plainly so the number on
+    the page can be re-derived by hand from the bundle."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[int(q * (len(ordered) - 1))]
+
+
+def _series_at_or_before(series, target_iso):
+    """Last (date, value) in a [(date, value)] series at or before
+    target_iso, or None."""
+    best = None
+    for d, v in series:
+        if d <= target_iso:
+            best = (d, v)
+    return best
+
+
+def _top_line_headline(n_fired, val_verdict):
+    """The top-line headline from the marker count and the valuation
+    verdict — the whole answer rule in one place, so the builder
+    and the validator cannot drift apart."""
+    if n_fired == 3:
+        return "Headed for trouble."
+    if n_fired == 2:
+        return "Trouble is building."
+    if n_fired == 1:
+        return "One warning sign has fired."
+    if val_verdict == "similar":
+        return "Expensive, but no crash signal yet."
+    if val_verdict == "mixed":
+        return "No crash signal yet — expensive, not extreme."
+    return "No crash signal yet."
+
+
+# The "what changed" motion note under the top-line answer: how the
+# current episode itself has moved since a week ago. The word follows
+# the week's change in depth vs the peak (percentage points): at
+# least half a point deeper is deepening, at least half a point
+# shallower is recovering, anything between is stalling. Half a
+# point is a stated convention: smaller weekly moves are ordinary
+# noise at this depth, larger ones change how far into the fall the
+# market is. The low since the peak is reported beside the word, so
+# a week that set a new low but closed higher says both things.
+MOTION_THRESHOLD_PP = 0.5
+MOTION_WORDS = ("deepening", "stalling", "recovering")
+
+
+def _motion_word(week_change_pp):
+    """'deepening' / 'stalling' / 'recovering' from the week's
+    change in depth vs the peak, in percentage points (negative =
+    deeper). One place for the rule, so the builder and the
+    validator cannot drift apart."""
+    if week_change_pp <= -MOTION_THRESHOLD_PP:
+        return "deepening"
+    if week_change_pp >= MOTION_THRESHOLD_PP:
+        return "recovering"
+    return "stalling"
+
+
+def _what_changed_note(series, peak_date, peak_close, latest_date):
+    """The motion note from the daily closes.
+
+    `series` is [(date, close)] sorted by date (the daily archive /
+    assembled daily frame). Depth is percent change vs the peak
+    close (0 at the peak), now, a week ago (last close at or before
+    seven days before the latest), and a month ago (thirty days,
+    the dashboard's month convention). The low is the minimum close
+    from the peak date to the latest close, with the same low as it
+    stood a week ago, so "the low moved this week" is a comparison,
+    not an impression. No answer history is reconstructed: the
+    monthly markers carry no publication vintage in the archive, so
+    last week's headline cannot be rebuilt honestly from it."""
+    def at_or_before(target):
+        best = None
+        for d, v in series:
+            if d <= target:
+                best = (d, v)
+        return best
+
+    def entry(pair):
+        d, v = pair
+        return {"date": str(d), "close": round(float(v), 2),
+                "depth_pct": round((v / peak_close - 1) * 100, 2)}
+
+    def signed(v):
+        return f"{v:+.1f}%".replace("-", "\u2212").replace("+", "")
+
+    now_pair = at_or_before(latest_date)
+    week_pair = at_or_before(latest_date - dt.timedelta(days=7))
+    month_pair = at_or_before(latest_date - dt.timedelta(days=30))
+    if now_pair is None or week_pair is None or month_pair is None:
+        raise RuntimeError(
+            "what changed: daily closes do not reach a week and a "
+            "month before the latest close")
+    now, week, month = entry(now_pair), entry(week_pair), entry(month_pair)
+    week_change = round(now["depth_pct"] - week["depth_pct"], 2)
+    month_change = round(now["depth_pct"] - month["depth_pct"], 2)
+    word = _motion_word(week_change)
+    since_peak = [(d, v) for d, v in series
+                  if peak_date <= d <= now_pair[0]]
+    if not since_peak:
+        raise RuntimeError(
+            "what changed: no daily closes from the peak date to "
+            "the latest close")
+    low = entry(min(since_peak, key=lambda kv: kv[1]))
+    week_cutoff = latest_date - dt.timedelta(days=7)
+    low_week_seg = [(d, v) for d, v in since_peak if d <= week_cutoff]
+    low_week = (entry(min(low_week_seg, key=lambda kv: kv[1]))
+                if low_week_seg else None)
+    low_moved = (low_week is not None
+                 and low["close"] < low_week["close"])
+    if word == "deepening":
+        change_frag = f"{abs(week_change):.1f}pp deeper than a week ago"
+    elif word == "recovering":
+        change_frag = f"{abs(week_change):.1f}pp shallower than a week ago"
+    else:
+        change_frag = (f"within {MOTION_THRESHOLD_PP:.1f}pp of a week "
+                       f"ago ({abs(week_change):.1f}pp)")
+    if low_moved:
+        low_frag = (f"The low since the peak moved this week, to "
+                    f"{signed(low['depth_pct'])} on "
+                    f"{_ctx_short_date(low['date'])} (from "
+                    f"{signed(low_week['depth_pct'])} on "
+                    f"{_ctx_short_date(low_week['date'])}).")
+    elif low_week is not None:
+        low_frag = (f"The low since the peak has not moved this "
+                    f"week: {signed(low['depth_pct'])} on "
+                    f"{_ctx_short_date(low['date'])}.")
+    else:
+        low_frag = (f"The low since the peak is "
+                    f"{signed(low['depth_pct'])} on "
+                    f"{_ctx_short_date(low['date'])}.")
+    text = (f"What changed: the fall is {word} \u2014 "
+            f"{signed(now['depth_pct'])} vs the peak now "
+            f"({_ctx_short_date(now['date'])}), "
+            f"{signed(week['depth_pct'])} a week ago "
+            f"({_ctx_short_date(week['date'])}), "
+            f"{signed(month['depth_pct'])} a month ago "
+            f"({_ctx_short_date(month['date'])}), {change_frag}. "
+            f"{low_frag}")
+    return {
+        "text": text,
+        "word": word,
+        "threshold_pp": MOTION_THRESHOLD_PP,
+        "as_of": now["date"],
+        "peak_date": str(peak_date),
+        "peak_close": round(float(peak_close), 2),
+        "now": now,
+        "week_ago": week,
+        "month_ago": month,
+        "week_change_pp": week_change,
+        "month_change_pp": month_change,
+        "low": low,
+        "low_week_ago": low_week,
+        "low_moved_week": low_moved,
+    }
+
+
+# The 2022 false alarm: the comparison episode that is deliberately
+# NOT one of the seven charted episodes (see REP_EXCLUDED_2022). Its
+# peak is determined the same way as the charted episodes' peaks —
+# the maximum daily close inside a calendar search window spanning
+# the run-up — and its trough is the minimum close after the peak
+# before the price regains the peak.
+FALSE_ALARM_2022_SEARCH = (dt.date(2021, 1, 1), dt.date(2022, 12, 31))
+FALSE_ALARM_VERDICTS = ("like_2022", "like_2000_2007", "mixed")
+
+
+def _ctx_long_date(iso):
+    """'2022-01-03' -> 'Jan 3, 2022'."""
+    d = dt.date.fromisoformat(iso)
+    return f"{_MONTHS_SHORT[d.month - 1]} {d.day}, {d.year}"
+
+
+def _false_alarm_nearest(current, v2022, v2000, v2007):
+    """Which side a nearest-distance mark points to: the current
+    value against 2022's, and against the nearer of 2000/2007.
+    'unknown' when any input is missing."""
+    if None in (current, v2022, v2000, v2007):
+        return "unknown"
+    if abs(current - v2022) <= min(abs(current - v2000),
+                                   abs(current - v2007)):
+        return "like_2022"
+    return "like_2000_2007"
+
+
+def _false_alarm_verdict(marks):
+    """The 2022 verdict from its six marks: majority of the marks
+    that point somewhere; a tie (or no mark pointing anywhere) is
+    mixed. One place for the rule, so the builder and the
+    validator cannot drift apart."""
+    n22 = sum(1 for m in marks if m["points_to"] == "like_2022")
+    ncrash = sum(1 for m in marks
+                 if m["points_to"] == "like_2000_2007")
+    if n22 > ncrash:
+        verdict = "like_2022"
+    elif ncrash > n22:
+        verdict = "like_2000_2007"
+    else:
+        verdict = "mixed"
+    return verdict, n22, ncrash
+
+
+def _scale_interpretation(capex_pct, telecom_pct):
+    """The one-sentence scale reading, by a stated rule: compare the
+    AI capex share of GDP with the 2000 telecom capex share of GDP,
+    both computed the same way. Larger, smaller, or the same (within
+    0.05pp) — never a hardcoded judgement."""
+    ratio = capex_pct / telecom_pct
+    if capex_pct > telecom_pct + 0.05:
+        word = "a larger"
+    elif capex_pct < telecom_pct - 0.05:
+        word = "a smaller"
+    else:
+        word = "about the same"
+    return (f"On the same scale, today's AI capex is {word} claim on "
+            f"the economy than telecom capex was at its 2000 peak — "
+            f"{capex_pct:.2f}% of GDP against {telecom_pct:.2f}% "
+            f"({ratio:.1f} times the share) — so in GDP terms the "
+            f"buildout is "
+            f"{'already bigger than' if word == 'a larger' else 'not yet bigger than' if word == 'a smaller' else 'about the size of'} "
+            f"the telecom boom, whatever the funding difference.")
+
+
+def _buildout_scale(financing, nominal_gdp):
+    """The AI buildout on denominators a reader can judge: capex and
+    commitments as shares of nominal GDP, and the 2000 telecom
+    buildout on the same scale.
+
+    Denominators: nominal GDP is FRED series GDP (BEA, billions of
+    dollars, SAAR), archived in data/crises/nominal_gdp.csv and
+    re-fetched at every build. Today's shares use the latest
+    published quarter's SAAR level — one year's GDP at that
+    quarter's pace. The 2000 share uses the mean of the four 2000
+    quarters (each SAAR), which is 2000 annual GDP, against the
+    Doms (2004) telecom capex figure already carried in
+    CONTEXT_TELECOM_2000. Capex is a trailing-twelve-month flow, so
+    its share is flow over flow; commitments are a multi-year stock
+    of obligations, so their share is a stock measured against one
+    year's GDP, not annual spending — the block says so.
+
+    No share of market value is computed: the AI financing bundle
+    carries no firm market capitalisations and the pulse bundle's
+    S&P 500 series is an index level, not a market cap, so there is
+    no honest market-value denominator in the repo. The block states
+    that plainly instead of importing an aggregator number."""
+    if nominal_gdp is None or nominal_gdp.height == 0:
+        raise RuntimeError(
+            "nominal GDP archive missing: cannot build the scale "
+            "block (data/crises/nominal_gdp.csv)")
+    dates = nominal_gdp["date"].to_list()
+    vals = nominal_gdp["gdp_bn"].to_list()
+    gdp_date, gdp_bn = dates[-1], float(vals[-1])
+    q2000 = [float(v) for d, v in zip(dates, vals) if d.year == 2000]
+    if len(q2000) != 4:
+        raise RuntimeError(
+            f"nominal GDP archive has {len(q2000)} quarters for "
+            "2000, expected 4")
+    gdp_2000_bn = sum(q2000) / 4
+    capex_bn = financing["fed7_capex_ttm_bn"]
+    commitments_bn = financing["ecb8_off_balance_sheet_bn"]
+    telecom_bn = financing["telecom_2000"]["capex_2000_bn"]
+    capex_pct = capex_bn / gdp_bn * 100
+    commitments_pct = commitments_bn / gdp_bn * 100
+    telecom_pct = telecom_bn / gdp_2000_bn * 100
+    return {
+        "gdp_bn": round(gdp_bn, 1),
+        "gdp_date": str(gdp_date),
+        "gdp_quarter": (f"{gdp_date.year}-Q"
+                        f"{(gdp_date.month - 1) // 3 + 1}"),
+        "gdp_source": ("FRED GDP (BEA nominal GDP, billions of "
+                       "dollars, SAAR, via FRED fredgraph CSV)"),
+        "gdp_source_url": ("https://fred.stlouisfed.org/graph/"
+                           "fredgraph.csv?id=GDP"),
+        "capex_bn": capex_bn,
+        "capex_pct_gdp": round(capex_pct, 2),
+        "commitments_bn": commitments_bn,
+        "commitments_pct_gdp": round(commitments_pct, 2),
+        "telecom_capex_bn": telecom_bn,
+        "telecom_gdp_bn": round(gdp_2000_bn, 1),
+        "telecom_gdp_year": 2000,
+        "telecom_pct_gdp": round(telecom_pct, 2),
+        "telecom_source": financing["telecom_2000"]["source"],
+        "capex_share_vs_telecom": round(capex_pct / telecom_pct, 2),
+        "interpretation": _scale_interpretation(capex_pct,
+                                                telecom_pct),
+        "caveat": ("Capex is a trailing-twelve-month flow; "
+                   "commitments are a stock of multi-year "
+                   "obligations, so their share measures the stock "
+                   "against one year's GDP, not one year of "
+                   "spending."),
+        "market_cap_note": ("No share of market value is shown: "
+                            "the AI financing bundle carries no "
+                            "firm market capitalisations and the "
+                            "pulse bundle's S&P 500 series is an "
+                            "index level, not a market cap, so the "
+                            "site has no honest market-value "
+                            "denominator."),
+    }
+
+
+def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
+                  daily=None, macro_frames=None, nominal_gdp=None):
+    """Representative episodes + monthly frame + the site's AI
+    financing and pulse bundles -> the `context` bundle section for
+    the "Is this time different?" part of the page.
+
+    Every number is computed here from the assembled frames and the
+    two bundles in the tree (docs/data/ai_financing.json,
+    docs/data/pulse/_meta.json); the AI aggregates are re-derived
+    from the per-firm stack and checked against the bundle's own
+    aggregates, and a mismatch raises (the caller falls back to the
+    archived context). Nothing is hardcoded except the documented
+    historical anchors in CONTEXT_HY_ANCHORS and
+    CONTEXT_TELECOM_2000, which are history that does not change.
+
+    Verdict rules, stated so the page can be checked against them:
+    - valuation: current CAPE at the market-peak month vs the
+      highest completed episode's: >= 90% -> similar; 75-90% ->
+      mixed; below 75% -> different.
+    - depth: the nearest analogue is the episode whose low in months
+      0..2 is closest to the current episode's; the verdict is
+      always mixed — a fall of this size two months in is consistent
+      with both the worst slow grinds and a routine correction.
+    - earnings: the current trailing P/E has fallen since the peak
+      month (multiple compression) -> different from 2007, where the
+      P/E rose from the peak because earnings collapsed faster than
+      prices; risen -> similar to 2007.
+    - financing: aggregate capex below annual operating cash flow
+      with positive free cash flow -> mixed (cash-flow funded in
+      aggregate, but commitments are several times annual cash flow
+      and some firms are already FCF-negative); capex at or above
+      cash flow -> similar to 2000's debt-funded boom.
+    - funding: HY OAS below 5% -> different (no stress priced);
+      5-8% -> mixed; above 8% -> similar (stress priced).
+    - macro: unemployment and CPI YoY at the peak within 1pp and
+      0.5pp of the dot-com peak's -> similar; one of the two within
+      -> mixed; neither -> different.
+    - recovery: always unknown — the range of what followed a fall
+      of this size is the honest statement, not a forecast.
+    The "three markers" are computed, not asserted: a rising P/E
+    (latest P/E above the peak month's), HY OAS above 5%, and
+    unemployment more than 0.5pp above its peak-month level.
+
+    The top-line answer follows from the markers and the valuation
+    verdict only: three markers fired -> "Headed for trouble.";
+    two -> "Trouble is building."; one -> "One warning sign has
+    fired."; none fired -> "No crash signal yet", qualified by how
+    expensive the market is (valuation similar: "Expensive, but no
+    crash signal yet."; mixed: "No crash signal yet — expensive,
+    not extreme."). The deciding numbers (depth vs peak, HY OAS,
+    P/E direction) ride in the answer sentence, so the answer is
+    checkable at a glance. The marker dashboard shows, per marker,
+    the current value, its threshold, fired-or-not, and recent
+    direction — a week and a month ago for HY OAS (daily series in
+    the pulse bundle), a month ago for P/E and unemployment (monthly
+    series, so no weekly value).
+
+    Directly under the answer box, the "what changed" note says how
+    the current episode itself has moved: depth vs the peak now, a
+    week ago, and a month ago from the daily closes, whether the low
+    since the peak moved this week, and one word for the motion —
+    deepening, stalling, or recovering — from the week's depth
+    change against a stated half-point threshold (see
+    _motion_word). It covers the market's own path only; the
+    markers' motion is the dashboard's, and no answer history is
+    reconstructed, because the monthly markers carry no publication
+    vintage in the archive.
+
+    The "what would change the answer" block lists the conditions
+    under which the current episode would start to look like a
+    real crash path, each with its current value, trigger value,
+    distance to the trigger, and what firing would mean: the three
+    markers (with their distances — HY OAS in basis points plus
+    the fastest widening of that size in the pulse bundle's daily
+    history, P/E in points and percent, unemployment in
+    percentage points), depth itself (the 20% bear-market line,
+    the price level it is, and when the completed episodes
+    crossed it and what followed), the OFR Financial Stress Index
+    (trigger 0, its average-stress level, with stressed values
+    from the pulse bundle's own history back to 2000), and the AI
+    financing trigger (aggregate capex reaching operating cash
+    flow — the financing verdict's own rule; guidance cuts and
+    commitment defaults are not in any bundle the site tracks, so
+    that condition is stated qualitatively and said to be so).
+    The two halted CP spreads are never used as live triggers.
+    A fired condition says so in its row, and the block's intro
+    counts fired markers exactly as the top-line rule does.
+
+    The buildout scale block (inside the financing dimension)
+    puts the dollar figures on denominators: Fed-seven capex and
+    ECB-eight commitments as shares of the latest quarter's nominal
+    GDP (FRED GDP, SAAR), and 2000 telecom capex as a share of 2000
+    annual GDP (mean of the four SAAR quarters), both shares
+    computed the same way. The interpretation sentence follows a
+    stated rule — larger, smaller, or about the same claim on GDP
+    than telecom's, within 0.05pp counting as the same. No market-
+    value share is computed, because no bundle carries a market
+    capitalisation; the block says so.
+
+    The "2022 false alarm" block puts 2022 — the recent fall that
+    recovered without a recession, deliberately not one of the
+    seven charted episodes — next to the current episode and next
+    to 2000/2007 on the marks that decided the outcome. Its peak
+    is the maximum daily close in 2021-01-01..2022-12-31 from the
+    daily archive; trough, depth, and regain follow the charted
+    episodes' definitions. Six marks, each pointing to 2022, to
+    2000/2007, or unknown: valuation (nearest CAPE at the peak
+    month), depth at month +2 (nearest), earnings (trailing P/E
+    compressing since the peak month -> 2022, rising -> 2007's
+    signature), credit (HY OAS below 5% -> no stress priced, the
+    2022 outcome; at or above 5% -> the crash path; 2022's own
+    spread is not in the bundle, whose HY history starts in 2023,
+    so this mark is against the stress threshold, not against a
+    2022 level, and the table says so), unemployment (rise of
+    more than 0.5pp from the peak month -> the crash path,
+    otherwise 2022), and macro backdrop (nearest CPI YoY at the
+    peak month). The verdict is the majority of the marks that
+    point somewhere; a tie is mixed, with the marks on each side
+    named. It recomputes at every build; nothing is hardcoded."""
+    episodes = rep["episodes"]
+    windows = rep["windows"]
+    current = next(e for e in episodes if e["status"] == "incomplete")
+    completed = [e for e in episodes if e["status"] == "complete"]
+    cur_w = windows[current["id"]]
+    cur_daily = cur_w["daily"]
+    peak_month = dt.date.fromisoformat(
+        current["peak_date"]).replace(day=1)
+
+    # --- the current episode's daily facts (from the meta block,
+    # computed in build() from the assembled daily frame) ---
+    latest_close = current_episode["latest_daily_close"]
+    latest_date = current_episode["latest_daily_close_date"]
+    low_close = current_episode["low_since_peak_close"]
+    low_date = current_episode["low_since_peak_close_date"]
+    peak_close = current_episode["record_daily_close"]
+    months_in = round(
+        (dt.date.fromisoformat(latest_date)
+         - dt.date.fromisoformat(current["peak_date"])).days
+        / MEAN_MONTH_DAYS, 1)
+    cur_block = {
+        "label": current["label"],
+        "peak_date": current["peak_date"],
+        "peak_close": peak_close,
+        "latest_date": latest_date,
+        "latest_close": latest_close,
+        "drawdown_pct": _ctx_pct1(
+            (latest_close / peak_close - 1) * 100),
+        "low_date": low_date,
+        "low_close": low_close,
+        "low_pct": _ctx_pct1((low_close / peak_close - 1) * 100),
+        "months_since_peak": months_in,
+    }
+
+    # --- valuation: CAPE and trailing P/E at the market-peak month,
+    # and at each series' own peak month ---
+    val_eps = []
+    for ep in episodes:
+        pm = dt.date.fromisoformat(ep["peak_date"]).replace(day=1)
+        own = ep["monthly_peak_months"]
+        cape_own = None
+        pe_own = None
+        if own.get("cape"):
+            cape_own = _ctx_monthly(
+                monthly, dt.date.fromisoformat(own["cape"]), "cape")
+        if own.get("pe"):
+            pe_own = _ctx_monthly(
+                monthly, dt.date.fromisoformat(own["pe"]),
+                "pe_trailing")
+        val_eps.append({
+            "id": ep["id"],
+            "label": ep["label"],
+            "cape_at_market_peak": _ctx_monthly(monthly, pm, "cape"),
+            "pe_at_market_peak": _ctx_monthly(
+                monthly, pm, "pe_trailing"),
+            "pe_at_market_peak_estimated": _ctx_monthly_flag(
+                monthly, pm, "pe_estimated"),
+            "cape_at_own_peak": cape_own,
+            "pe_at_own_peak": pe_own,
+        })
+    cur_val = val_eps[-1]
+    top_cape = max((e for e in val_eps[:-1]),
+                   key=lambda e: e["cape_at_market_peak"] or -1)
+    ratio = (cur_val["cape_at_market_peak"]
+             / top_cape["cape_at_market_peak"])
+    if ratio >= 0.90:
+        val_verdict = "similar"
+    elif ratio >= 0.75:
+        val_verdict = "mixed"
+    else:
+        val_verdict = "different"
+    capes = sorted((e["cape_at_market_peak"] for e in val_eps
+                    if e["cape_at_market_peak"] is not None),
+                   reverse=True)
+    pes = sorted((e["pe_at_market_peak"] for e in val_eps
+                  if e["pe_at_market_peak"] is not None),
+                 reverse=True)
+    valuation = {
+        "episodes": val_eps,
+        "current_cape_rank": capes.index(
+            cur_val["cape_at_market_peak"]) + 1,
+        "current_pe_rank": pes.index(
+            cur_val["pe_at_market_peak"]) + 1,
+        "highest_cape": {"label": top_cape["label"],
+                         "value": top_cape["cape_at_market_peak"]},
+        "cape_ratio_to_highest": round(ratio, 2),
+        "verdict": val_verdict,
+    }
+
+    # --- depth and speed so far: daily value at month +2 and the low
+    # in months 0..2, per episode ---
+    depth_eps = []
+    for ep in episodes:
+        w = windows[ep["id"]]["daily"]
+        depth_eps.append({
+            "id": ep["id"],
+            "label": ep["label"],
+            "at_month_2": _ctx_pct1(_ctx_last_at_or_before(
+                w["months"], w["nominal"], 2.0)),
+            "low_0_to_2": _ctx_pct1(_ctx_min_in(
+                w["months"], w["nominal"], 0.0, 2.0)),
+        })
+    cur_depth = depth_eps[-1]
+    nearest = min(
+        (e for e in depth_eps[:-1] if e["low_0_to_2"] is not None),
+        key=lambda e: abs(e["low_0_to_2"] - cur_depth["low_0_to_2"]))
+    depth = {
+        "episodes": depth_eps,
+        "nearest_analogue": nearest["id"],
+        "nearest_analogue_label": nearest["label"],
+        "verdict": "mixed",
+    }
+
+    # --- earnings: trailing P/E at the peak month, one and two months
+    # on, and a year on; the current episode's latest P/E ---
+    earn_eps = []
+    for ep in episodes:
+        pm = dt.date.fromisoformat(ep["peak_date"]).replace(day=1)
+        earn_eps.append({
+            "id": ep["id"],
+            "label": ep["label"],
+            "pe_at_peak": _ctx_monthly(monthly, pm, "pe_trailing"),
+            "pe_at_month_1": _ctx_monthly(
+                monthly, _add_months(pm, 1), "pe_trailing"),
+            "pe_at_month_2": _ctx_monthly(
+                monthly, _add_months(pm, 2), "pe_trailing"),
+            "pe_at_month_12": _ctx_monthly(
+                monthly, _add_months(pm, 12), "pe_trailing"),
+        })
+    cur_earn = earn_eps[-1]
+    pe_latest = None
+    pe_latest_date = None
+    pe_latest_est = False
+    dates = monthly["date"].to_list()
+    pes_list = monthly["pe_trailing"].to_list()
+    est_list = monthly["pe_estimated"].to_list()
+    for d, v, f in zip(dates, pes_list, est_list):
+        if v is not None:
+            pe_latest = round(float(v), 2)
+            pe_latest_date = str(d)
+            pe_latest_est = bool(f)
+    pe_change = ((pe_latest - cur_earn["pe_at_peak"])
+                 / cur_earn["pe_at_peak"] * 100
+                 if pe_latest is not None
+                 and cur_earn["pe_at_peak"] is not None else None)
+    earnings = {
+        "episodes": earn_eps,
+        "current": {
+            "pe_at_peak": cur_earn["pe_at_peak"],
+            "pe_latest": pe_latest,
+            "pe_latest_date": pe_latest_date,
+            "pe_latest_estimated": pe_latest_est,
+            "change_pct": _ctx_pct1(pe_change),
+        },
+        # 2007 is the reference for the earnings-collapse case: its
+        # P/E rose from the peak because earnings fell faster than
+        # prices.
+        "reference_2007": next(e for e in earn_eps
+                               if e["id"] == "r2007"),
+        "verdict": "different" if (pe_change is not None
+                                   and pe_change < 0) else "similar",
+    }
+
+    # --- what is being financed: the AI buildout, re-derived from
+    # the site's AI financing bundle ---
+    ai_path = repo / "docs" / "data" / "ai_financing.json"
+    ai = json.loads(ai_path.read_text())
+    stack = {row["firm"]: row for row in ai["latest_stack"]}
+    fed7 = ai["aggregates"]["latest_fed7"]["firms_in_universe"]
+    ecb8 = ai["aggregates"]["latest_ecb8"]["firms_in_universe"]
+
+    def _rederive(firms):
+        tot = {"leases_not_yet_commenced": 0.0,
+               "purchase_take_or_pay": 0.0,
+               "guarantees_max": 0.0,
+               "ocf_ttm_usd": 0.0,
+               "capex_ttm_usd": 0.0,
+               "fcf_ttm_usd": 0.0,
+               "debt_usd": 0.0}
+        for firm in firms:
+            row = stack[firm]
+            for c in row.get("commitments") or []:
+                if c["category"] in tot and c.get("value_usd"):
+                    tot[c["category"]] += c["value_usd"]
+            for key in ("ocf_ttm_usd", "capex_ttm_usd", "fcf_ttm_usd",
+                        "debt_usd"):
+                if row.get(key) is not None:
+                    tot[key] += row[key]
+        return tot
+
+    def _check(derived, published, label):
+        for key, pub in published.items():
+            if key not in derived or pub is None:
+                continue
+            got = derived[key]
+            if pub == 0:
+                ok = got == 0
+            else:
+                ok = abs(got - pub) / abs(pub) < 0.005
+            if not ok:
+                raise RuntimeError(
+                    f"AI financing re-derivation mismatch ({label} "
+                    f"{key}): derived {got:.0f} vs bundle {pub:.0f}")
+
+    fed7_pub = ai["aggregates"]["latest_fed7"]
+    ecb8_pub = ai["aggregates"]["latest_ecb8"]
+    fed7_der = _rederive(fed7)
+    ecb8_der = _rederive(ecb8)
+    _check(fed7_der, {k: fed7_pub[k] for k in
+                      ("leases_not_yet_commenced",
+                       "purchase_take_or_pay", "guarantees_max",
+                       "ocf_ttm_usd", "capex_ttm_usd", "debt_usd")},
+           "fed7")
+    _check(ecb8_der, {k: ecb8_pub[k] for k in
+                      ("leases_not_yet_commenced",
+                       "purchase_take_or_pay", "guarantees_max")},
+           "ecb8")
+    obs_fed7 = (fed7_der["leases_not_yet_commenced"]
+                + fed7_der["purchase_take_or_pay"]
+                + fed7_der["guarantees_max"])
+    obs_ecb8 = (ecb8_der["leases_not_yet_commenced"]
+                + ecb8_der["purchase_take_or_pay"]
+                + ecb8_der["guarantees_max"])
+    if (abs(obs_fed7 - fed7_pub["off_balance_sheet_total_usd"])
+            / fed7_pub["off_balance_sheet_total_usd"] >= 0.005
+            or abs(obs_ecb8 - ecb8_pub["off_balance_sheet_total_usd"])
+            / ecb8_pub["off_balance_sheet_total_usd"] >= 0.005):
+        raise RuntimeError(
+            "AI financing re-derivation mismatch: off-balance-sheet "
+            f"totals derived {obs_fed7:.0f}/{obs_ecb8:.0f} vs bundle "
+            f"{fed7_pub['off_balance_sheet_total_usd']:.0f}/"
+            f"{ecb8_pub['off_balance_sheet_total_usd']:.0f}")
+    fcf_negative = sorted(
+        [{"firm": firm,
+          "capex_ocf": round(stack[firm]["capex_ocf"], 2),
+          "fcf_ttm_bn": _ctx_bn(stack[firm]["fcf_ttm_usd"])}
+         for firm in fed7
+         if stack[firm].get("fcf_ttm_usd") is not None
+         and stack[firm]["fcf_ttm_usd"] < 0],
+        key=lambda r: r["fcf_ttm_bn"])
+    capex_ocf = fed7_der["capex_ttm_usd"] / fed7_der["ocf_ttm_usd"]
+    nv_row = stack["nvidia"]
+    nv_commitments = {c["category"]: c["value_usd"]
+                      for c in nv_row.get("commitments") or []}
+    financing = {
+        "as_of": ai["generated_at"],
+        "nvidia_guarantees_bn": _ctx_bn(
+            nv_commitments.get("guarantees_max")),
+        # Neocloud cloud-service agreements: carried as a visible
+        # record in the AI bundle, excluded from the off-balance-sheet
+        # totals above.
+        "nvidia_neocloud_bn": _ctx_bn(
+            nv_commitments.get("additional_commitments_neocloud")),
+        "fed7_capex_ttm_bn": _ctx_bn(fed7_der["capex_ttm_usd"]),
+        "fed7_ocf_ttm_bn": _ctx_bn(fed7_der["ocf_ttm_usd"]),
+        "fed7_fcf_ttm_bn": _ctx_bn(fed7_der["fcf_ttm_usd"]),
+        "fed7_debt_bn": _ctx_bn(fed7_der["debt_usd"]),
+        "capex_ocf": round(capex_ocf, 2),
+        "ecb8_off_balance_sheet_bn": _ctx_bn(obs_ecb8),
+        "fed7_off_balance_sheet_bn": _ctx_bn(obs_fed7),
+        "commitments_ocf": round(
+            obs_ecb8 / fed7_der["ocf_ttm_usd"], 1),
+        "firms_fcf_negative": fcf_negative,
+        "per_firm_capex_ocf": sorted(
+            [{"firm": firm,
+              "capex_ocf": (round(stack[firm]["capex_ocf"], 2)
+                            if stack[firm].get("capex_ocf") is not None
+                            else None)}
+             for firm in fed7],
+            key=lambda r: (r["capex_ocf"] is None, r["capex_ocf"])),
+        "telecom_2000": {
+            "capex_1995_bn": _ctx_bn(
+                CONTEXT_TELECOM_2000["capex_1995_usd"]),
+            "capex_2000_bn": _ctx_bn(
+                CONTEXT_TELECOM_2000["capex_2000_usd"]),
+            "capex_2002_bn": _ctx_bn(
+                CONTEXT_TELECOM_2000["capex_2002_usd"]),
+            "vendor_financing_1999_bn": _ctx_bn(
+                CONTEXT_TELECOM_2000["vendor_financing_1999_usd"]),
+            "source": CONTEXT_TELECOM_2000["source"],
+        },
+        "verdict": ("mixed" if capex_ocf < 1.0
+                    and fed7_der["fcf_ttm_usd"] > 0 else "similar"),
+    }
+
+    if nominal_gdp is None:
+        nominal_gdp = load_archive_nominal_gdp(
+            repo / "data" / "crises")
+    financing["scale"] = _buildout_scale(financing, nominal_gdp)
+
+    # --- credit and funding stress: the site's Early Warning
+    # indicators, live values from the pulse bundle ---
+    pulse = json.loads(
+        (repo / "docs" / "data" / "pulse" / "_meta.json").read_text())
+    pind = pulse["indicators"]
+
+    def _pind(key):
+        e = pind[key]
+        return {"value": e["last_value"],
+                "date": e["last_observation"],
+                "status": e["status"],
+                "series_id": e["series_id"],
+                "source_url": e["source_url"]}
+
+    hy = _pind("ficc/hy_oas")
+    ig = _pind("ficc/ig_oas")
+    bbb = _pind("ficc/bbb_oas")
+    ofr = _pind("firmwide/ofr_fsi")
+    xccy = _pind("plumbing/xccy_basis")
+    bill = _pind("sovereign/bill_share_marketable")
+    wam = _pind("sovereign/marketable_wam")
+    cp = _pind("firmwide/cp_ois")
+    fra = _pind("firmwide/fra_ois")
+
+    def _stale(entry):
+        # A funding spread that has not printed in over ten days is
+        # not live — it is stopped, and the page says so rather than
+        # carrying the last print as current.
+        d = dt.date.fromisoformat(entry["date"])
+        ref = dt.date.fromisoformat(daily_as_of)
+        return (ref - d).days > 10
+
+    for entry, label in ((cp, "CP-OIS"), (fra, "FRA-OIS")):
+        entry["stale"] = _stale(entry)
+        entry["status_label"] = (
+            "stopped — underlying FRED series halted; last print "
+            f"{entry['date']}" if entry["stale"] else entry["status"])
+    hy_val = hy["value"]
+    if hy_val < 5.0:
+        fund_verdict = "different"
+    elif hy_val <= 8.0:
+        fund_verdict = "mixed"
+    else:
+        fund_verdict = "similar"
+    funding = {
+        "as_of": pulse["built_at_utc"][:10],
+        "hy_oas": hy, "ig_oas": ig, "bbb_oas": bbb,
+        "ofr_fsi": {"value": ofr["value"]["OFR FSI"],
+                    "us_value": ofr["value"]["United States"],
+                    "date": ofr["date"], "status": ofr["status"],
+                    "series_id": ofr["series_id"],
+                    "source_url": ofr["source_url"]},
+        "xccy_basis": xccy, "bill_share": bill, "marketable_wam": wam,
+        "cp_ois": cp, "fra_ois": fra,
+        "anchors": CONTEXT_HY_ANCHORS,
+        "verdict": fund_verdict,
+    }
+
+    # --- macro backdrop: unemployment, Fed funds, CPI YoY at the
+    # market-peak month, per episode ---
+    macro_eps = []
+    for ep in episodes:
+        w = windows[ep["id"]]["macro"]
+        months = w["months"]
+        i0 = months.index(0)
+        cpi = w["cpi_yoy"][i0]
+        cpi_month = dt.date.fromisoformat(
+            ep["peak_date"]).replace(day=1)
+        if cpi is None:
+            # October 2025 CPI was never published, so the current
+            # episode has no CPI YoY at its peak month; take the
+            # latest published month at or before the peak instead
+            # and say which month it is.
+            for j in range(i0, -1, -1):
+                if w["cpi_yoy"][j] is not None:
+                    cpi = w["cpi_yoy"][j]
+                    cpi_month = _add_months(cpi_month, months[j])
+                    break
+        macro_eps.append({
+            "id": ep["id"],
+            "label": ep["label"],
+            "unrate_at_peak": _ctx_pct1(w["unrate"][i0]),
+            "fedfunds_at_peak": _ctx_pct1(w["fedfunds"][i0]),
+            "fedfunds_12m_before": _ctx_pct1(w["fedfunds"][i0 - 12]),
+            "cpi_at_peak": _ctx_pct1(cpi),
+            "cpi_month": str(cpi_month),
+        })
+    cur_macro = macro_eps[-1]
+    dotcom_macro = next(e for e in macro_eps if e["id"] == "r2000")
+    within = []
+    if (cur_macro["unrate_at_peak"] is not None
+            and dotcom_macro["unrate_at_peak"] is not None):
+        within.append(abs(cur_macro["unrate_at_peak"]
+                          - dotcom_macro["unrate_at_peak"]) <= 1.0)
+    if (cur_macro["cpi_at_peak"] is not None
+            and dotcom_macro["cpi_at_peak"] is not None):
+        within.append(abs(cur_macro["cpi_at_peak"]
+                          - dotcom_macro["cpi_at_peak"]) <= 0.5)
+    if all(within) and within:
+        macro_verdict = "similar"
+    elif any(within):
+        macro_verdict = "mixed"
+    else:
+        macro_verdict = "different"
+    # Unemployment since the peak: the latest non-null value at or
+    # after month 0 in the current episode's macro window.
+    unrate_latest = None
+    unrate_latest_month = None
+    cur_mac_w = cur_w["macro"]
+    for j in range(len(cur_mac_w["months"]) - 1, -1, -1):
+        if cur_mac_w["months"][j] >= 0 \
+                and cur_mac_w["unrate"][j] is not None:
+            unrate_latest = cur_mac_w["unrate"][j]
+            unrate_latest_month = cur_mac_w["months"][j]
+            break
+    unrate_rising = (unrate_latest is not None
+                     and cur_macro["unrate_at_peak"] is not None
+                     and unrate_latest
+                     > cur_macro["unrate_at_peak"] + 0.5)
+    macro = {
+        "episodes": macro_eps,
+        "current_unrate_latest": _ctx_pct1(unrate_latest),
+        "current_unrate_latest_month": unrate_latest_month,
+        "unrate_rising": unrate_rising,
+        "verdict": macro_verdict,
+    }
+
+    # --- recovery: what the next 12-36 months actually held, per
+    # episode, in nominal price and in real GDP per capita ---
+    rec_eps = []
+    for ep in episodes:
+        w = windows[ep["id"]]
+        dw = w["daily"]
+        gw = w["gdp"]
+        gdp_key = "gdppc" if gw["panel"] == "historical" else "gdpc1_pc"
+        rec_eps.append({
+            "id": ep["id"],
+            "label": ep["label"],
+            "at_month_12": _ctx_pct1(_ctx_last_at_or_before(
+                dw["months"], dw["nominal"], 12.0)),
+            "at_month_24": _ctx_pct1(_ctx_last_at_or_before(
+                dw["months"], dw["nominal"], 24.0)),
+            "at_month_36": _ctx_pct1(_ctx_last_at_or_before(
+                dw["months"], dw["nominal"], 36.0)),
+            "trough_pct": ep["depth_pct"],
+            "months_to_trough": ep["months_to_trough"],
+            "regain_date": ep["regain_date"],
+            "gdp_pc_at_month_12": _ctx_pct1(_ctx_gdp_at(
+                gw["months"], gw[gdp_key], 12)),
+            "gdp_pc_at_month_24": _ctx_pct1(_ctx_gdp_at(
+                gw["months"], gw[gdp_key], 24)),
+            # Post-peak minimum only: the full-window minimum is
+            # dominated by pre-peak growth (GDP was lower three
+            # years before every peak), which is not a fall.
+            "gdp_pc_min": _ctx_pct1(min(
+                (v for m, v in zip(gw["months"], gw[gdp_key])
+                 if m >= 0 and v is not None),
+                default=None)),
+        })
+    at12 = [e for e in rec_eps[:-1] if e["at_month_12"] is not None]
+    lo12 = min(at12, key=lambda e: e["at_month_12"])
+    hi12 = max(at12, key=lambda e: e["at_month_12"])
+    recovery = {
+        "episodes": rec_eps,
+        "range_at_month_12": {
+            "min": lo12["at_month_12"], "min_label": lo12["label"],
+            "max": hi12["at_month_12"], "max_label": hi12["label"]},
+        "verdict": "unknown",
+    }
+
+    # --- the three markers that set the bad paths apart ---
+    markers = {
+        "pe_rising": pe_change is not None and pe_change > 0,
+        "hy_above_5": hy_val >= 5.0,
+        "unemployment_rising": unrate_rising,
+    }
+
+    # --- marker dashboard: current value, threshold, fired-or-not,
+    # and recent direction, per marker. Direction comes from data
+    # already in the tree: the pulse bundle's daily HY OAS history
+    # (a week and a month ago), the monthly P/E series (a month
+    # ago), and the current episode's monthly unemployment window
+    # (a month ago). P/E and unemployment are monthly, so they have
+    # no weekly value — the dashboard says so instead of inventing
+    # one. A missing history (no pulse.json on the run) leaves the
+    # direction blank with a note, never a made-up number. ---
+    pe_latest_month = dt.date.fromisoformat(pe_latest_date)
+    pe_month_ago_date = _add_months(pe_latest_month, -1)
+    pe_month_ago = _ctx_monthly(monthly, pe_month_ago_date, "pe_trailing")
+    hy_series = _pulse_hy_series(repo)
+    hy_date = dt.date.fromisoformat(hy["date"])
+    hy_week = (_series_at_or_before(
+        hy_series, str(hy_date - dt.timedelta(days=7)))
+        if hy_series else None)
+    hy_month = (_series_at_or_before(
+        hy_series, str(hy_date - dt.timedelta(days=30)))
+        if hy_series else None)
+    unrate_month_ago = None
+    unrate_month_ago_offset = None
+    if unrate_latest_month is not None:
+        mac_months = cur_mac_w["months"]
+        mac_unrate = cur_mac_w["unrate"]
+        if unrate_latest_month in mac_months:
+            j = mac_months.index(unrate_latest_month)
+            if j > 0 and mac_unrate[j - 1] is not None:
+                unrate_month_ago = _ctx_pct1(mac_unrate[j - 1])
+                unrate_month_ago_offset = mac_months[j - 1]
+    unrate_latest_1 = _ctx_pct1(unrate_latest)
+    unrate_month_label = (
+        _ctx_month_label(_add_months(peak_month, unrate_latest_month))
+        if unrate_latest_month is not None else None)
+    marker_dashboard = [
+        {
+            "id": "pe",
+            "label": "Trailing P/E",
+            "current": pe_latest,
+            "current_date": pe_latest_date,
+            "current_date_label": _ctx_month_label(pe_latest_month),
+            "digits": 2,
+            "unit": "",
+            "threshold_label": (
+                "Rising vs the peak month "
+                f"({cur_earn['pe_at_peak']:.1f})"
+                if cur_earn["pe_at_peak"] is not None else
+                "Rising vs the peak month"),
+            "threshold_value": cur_earn["pe_at_peak"],
+            "fired": markers["pe_rising"],
+            "week_ago": None,
+            "week_ago_date": None,
+            "week_ago_label": None,
+            "week_ago_note": "Monthly series — no weekly value.",
+            "month_ago": pe_month_ago,
+            "month_ago_date": str(pe_month_ago_date),
+            "month_ago_label": _ctx_month_label(pe_month_ago_date),
+            "direction": _ctx_direction(pe_latest, pe_month_ago),
+            "direction_basis": "month ago",
+        },
+        {
+            "id": "hy_oas",
+            "label": "HY OAS",
+            "current": hy_val,
+            "current_date": hy["date"],
+            "current_date_label": _ctx_short_date(hy["date"]),
+            "digits": 2,
+            "unit": "%",
+            "threshold_label": "At or above 5%",
+            "threshold_value": 5.0,
+            "fired": markers["hy_above_5"],
+            "week_ago": hy_week[1] if hy_week else None,
+            "week_ago_date": hy_week[0] if hy_week else None,
+            "week_ago_label": (_ctx_short_date(hy_week[0])
+                               if hy_week else None),
+            "week_ago_note": (None if hy_week else
+                              "No HY history in the pulse bundle "
+                              "on this run."),
+            "month_ago": hy_month[1] if hy_month else None,
+            "month_ago_date": hy_month[0] if hy_month else None,
+            "month_ago_label": (_ctx_short_date(hy_month[0])
+                                if hy_month else None),
+            "direction": _ctx_direction(
+                hy_val, hy_week[1] if hy_week else None),
+            "direction_basis": "week ago" if hy_week else None,
+        },
+        {
+            "id": "unemployment",
+            "label": "Unemployment",
+            "current": unrate_latest_1,
+            "current_date": (
+                str(_add_months(peak_month, unrate_latest_month))
+                if unrate_latest_month is not None else None),
+            "current_date_label": unrate_month_label,
+            "digits": 1,
+            "unit": "%",
+            "threshold_label": (
+                "More than 0.5pp above the peak-month level "
+                f"({cur_macro['unrate_at_peak']:.1f}%)"
+                if cur_macro["unrate_at_peak"] is not None else
+                "More than 0.5pp above the peak-month level"),
+            "threshold_value": (
+                round(cur_macro["unrate_at_peak"] + 0.5, 1)
+                if cur_macro["unrate_at_peak"] is not None else None),
+            "fired": markers["unemployment_rising"],
+            "week_ago": None,
+            "week_ago_date": None,
+            "week_ago_label": None,
+            "week_ago_note": "Monthly series — no weekly value.",
+            "month_ago": unrate_month_ago,
+            "month_ago_date": (
+                str(_add_months(peak_month, unrate_month_ago_offset))
+                if unrate_month_ago_offset is not None else None),
+            "month_ago_label": (
+                _ctx_month_label(_add_months(
+                    peak_month, unrate_month_ago_offset))
+                if unrate_month_ago_offset is not None else None),
+            "direction": _ctx_direction(
+                unrate_latest_1, unrate_month_ago),
+            "direction_basis": "month ago",
+        },
+    ]
+
+    # --- top-line answer: one headline and two plain sentences
+    # answering "are we headed for trouble?", from the markers and
+    # the valuation verdict only (see _top_line_headline). The
+    # deciding numbers ride in the first sentence, so the answer is
+    # checkable at a glance. ---
+    fired_ids = [mid for mid, flag in (
+        ("pe", markers["pe_rising"]),
+        ("hy_oas", markers["hy_above_5"]),
+        ("unemployment", markers["unemployment_rising"])) if flag]
+    n_fired = len(fired_ids)
+    headline = _top_line_headline(n_fired, val_verdict)
+    peak_label = _ctx_month_label(peak_month)
+    drop_frag = (
+        f"{abs(cur_block['drawdown_pct']):.1f}% below its {peak_label} "
+        f"peak (low {abs(cur_block['low_pct']):.1f}% on "
+        f"{_ctx_short_date(low_date)})"
+        if cur_block["drawdown_pct"] is not None
+        and cur_block["low_pct"] is not None else
+        "below its peak")
+    ratio_pct = round(ratio * 100) if ratio is not None else None
+    if val_verdict == "similar":
+        val_frag = (
+            "the second-most expensive ever by CAPE "
+            f"({cur_val['cape_at_market_peak']:.1f}, {ratio_pct}% of "
+            "the dot-com peak)")
+    elif val_verdict == "mixed":
+        val_frag = (
+            "expensive but below the most expensive peak (CAPE "
+            f"{cur_val['cape_at_market_peak']:.1f}, {ratio_pct}% of "
+            "dot-com)")
+    else:
+        val_frag = (
+            "nowhere near the most expensive peaks (CAPE "
+            f"{cur_val['cape_at_market_peak']:.1f}, {ratio_pct}% of "
+            "dot-com)")
+    if pe_latest is not None and pe_change is not None:
+        pe_frag = (
+            f"trailing P/E has {'risen' if pe_change > 0 else 'compressed'} "
+            f"{abs(pe_change):.1f}% since the peak "
+            f"({cur_earn['pe_at_peak']:.1f} → {pe_latest:.1f} in "
+            f"{_ctx_month_label(pe_latest_month)})")
+        pe_short = (
+            f"trailing P/E has {'risen' if pe_change > 0 else 'compressed'} "
+            f"{abs(pe_change):.1f}% since the peak")
+    else:
+        pe_frag = "trailing P/E is not available this month"
+        pe_short = pe_frag
+    if hy_val is not None:
+        hy_frag = (f"HY OAS is {hy_val:.2f}% "
+                   f"({_ctx_short_date(hy['date'])}), "
+                   f"{'above' if markers['hy_above_5'] else 'below'} "
+                   "the 5% marker")
+        hy_short = (f"HY OAS is {hy_val:.2f}%, "
+                    f"{'above' if markers['hy_above_5'] else 'below'} "
+                    "the 5% marker")
+    else:
+        hy_frag = "HY OAS is not available"
+        hy_short = hy_frag
+    if unrate_latest_1 is not None:
+        un_frag = (
+            f"unemployment is {unrate_latest_1:.1f}% "
+            f"({unrate_month_label}), "
+            f"{'above' if markers['unemployment_rising'] else 'below'} "
+            f"its {cur_macro['unrate_at_peak']:.1f}% peak-month level")
+        un_short = (
+            f"unemployment is {unrate_latest_1:.1f}%, "
+            f"{'above' if markers['unemployment_rising'] else 'below'} "
+            "its peak-month level")
+    else:
+        un_frag = "unemployment is not available"
+        un_short = un_frag
+    fired_frags = {"pe": pe_short, "hy_oas": hy_short,
+                   "unemployment": un_short}
+    all_frags = {"pe": pe_frag, "hy_oas": hy_frag,
+                 "unemployment": un_frag}
+    closing = ("The test is what happens next, not what has happened "
+               "so far.")
+    if n_fired == 0:
+        answer = (
+            f"The market is {drop_frag} and {val_frag} — but none of "
+            "the three markers that set the bad paths apart has "
+            f"fired: {pe_frag}, {hy_frag}, and {un_frag}. {closing}")
+    elif n_fired == 1:
+        others = [m for m in ("pe", "hy_oas", "unemployment")
+                  if m != fired_ids[0]]
+        answer = (
+            "One of the three markers that set the bad paths apart "
+            f"has fired — {fired_frags[fired_ids[0]]} — while "
+            f"{all_frags[others[0]]} and {all_frags[others[1]]}; "
+            f"the market is {drop_frag} and {val_frag}. {closing}")
+    elif n_fired == 2:
+        missing = [m for m in ("pe", "hy_oas", "unemployment")
+                   if m not in fired_ids][0]
+        answer = (
+            "Two of the three markers that set the bad paths apart "
+            f"have fired — {fired_frags[fired_ids[0]]} and "
+            f"{fired_frags[fired_ids[1]]} — while "
+            f"{all_frags[missing]}; the market is {drop_frag} and "
+            f"{val_frag}. {closing}")
+    else:
+        answer = (
+            "All three markers that set the bad paths apart have "
+            f"fired — {fired_frags['pe']}, {fired_frags['hy_oas']}, "
+            f"and {fired_frags['unemployment']}; the market is "
+            f"{drop_frag} and {val_frag}. {closing}")
+    top_line = {
+        "headline": headline,
+        "answer": answer,
+        "fired_count": n_fired,
+        "fired": fired_ids,
+        "valuation_verdict": val_verdict,
+        "as_of": daily_as_of,
+        "deciding": {
+            "drawdown_pct": cur_block["drawdown_pct"],
+            "low_pct": cur_block["low_pct"],
+            "peak_date": current["peak_date"],
+            "latest_date": latest_date,
+            "low_date": low_date,
+            "hy_oas": hy_val,
+            "hy_oas_date": hy["date"],
+            "pe_latest": pe_latest,
+            "pe_latest_date": pe_latest_date,
+            "pe_change_pct": _ctx_pct1(pe_change),
+            "cape_at_peak": cur_val["cape_at_market_peak"],
+            "cape_ratio_to_highest_pct": ratio_pct,
+            "unrate_latest": unrate_latest_1,
+            "unrate_at_peak": cur_macro["unrate_at_peak"],
+        },
+    }
+
+    # --- what changed: the current episode's own motion since a
+    # week ago, from the daily closes (the assembled frame on the
+    # live build, else the archive — the same fallback the 2022
+    # block uses). ---
+    wc_daily = daily
+    if wc_daily is None:
+        wc_daily = load_archive_daily(repo / "data" / "crises")
+    if wc_daily is None:
+        raise RuntimeError(
+            "what changed: no daily closes (none passed and no "
+            "archive in the tree)")
+    what_changed = _what_changed_note(
+        list(zip(wc_daily["date"].to_list(),
+                 wc_daily["close"].to_list())),
+        dt.date.fromisoformat(current["peak_date"]), peak_close,
+        dt.date.fromisoformat(latest_date))
+
+    # --- what would change the answer: the conditions under which
+    # this episode would start to look like a real crash path,
+    # each with current value, trigger, distance, and meaning.
+    # Every number is computed here from the blocks above and the
+    # pulse bundle's daily histories; a condition that has fired
+    # says so, and the intro counts fired markers exactly as the
+    # top-line rule does. ---
+    hy_need_bp = round((5.0 - hy_val) * 100) if hy_val is not None else None
+    hy_fastest = (_fastest_rise(hy_series, 5.0 - hy_val)
+                  if hy_series and hy_val is not None
+                  and hy_val < 5.0 else None)
+    if markers["hy_above_5"]:
+        hy_distance = (
+            f"Fired — {round((hy_val - 5.0) * 100)}bp past the "
+            "trigger.")
+        hy_meaning = (
+            "Credit is pricing stress: the funding verdict is no "
+            "longer \"different\", and one of the three markers "
+            "behind the top-line answer has fired. Above 8% would "
+            "mean stress is fully priced in.")
+    else:
+        hy_distance = f"{hy_need_bp}bp of widening."
+        if hy_fastest is not None:
+            hy_distance += (
+                " The fastest widening of that size in the daily "
+                "history the pulse bundle carries "
+                f"({hy_series[0][0]} to {hy_series[-1][0]}) took "
+                f"{hy_fastest['days']} days: "
+                f"{hy_fastest['from_value']:.2f}% on "
+                f"{hy_fastest['from_date']} to "
+                f"{hy_fastest['to_value']:.2f}% on "
+                f"{hy_fastest['to_date']}.")
+        else:
+            hy_distance += (
+                " No widening of that size appears in the daily "
+                "history the pulse bundle carries.")
+        hy_meaning = (
+            "Credit starts pricing stress: the funding verdict "
+            "flips from \"different\" to \"mixed\", and one of the "
+            "three markers behind the top-line answer fires. "
+            "Above 8% would mean stress is fully priced in.")
+    pe_need = (round(cur_earn["pe_at_peak"] - pe_latest, 2)
+               if pe_latest is not None
+               and cur_earn["pe_at_peak"] is not None else None)
+    pe_need_pct = (round(pe_need / pe_latest * 100, 1)
+                   if pe_need is not None and pe_latest else None)
+    if markers["pe_rising"]:
+        pe_distance = (
+            f"Fired — {abs(pe_need):.2f} points above the "
+            "peak-month level.")
+        pe_meaning = (
+            "Earnings are collapsing faster than prices — the "
+            "2007 signature, and one of the three markers behind "
+            "the top-line answer has fired.")
+    else:
+        pe_distance = (
+            f"A rise of more than {pe_need:.2f} points "
+            f"(+{pe_need_pct:.1f}%) in the trailing P/E."
+            if pe_need is not None else "Not available this month.")
+        pe_meaning = (
+            "The fall stops being about prices and becomes an "
+            "earnings collapse — the 2007 signature (its P/E rose "
+            f"{earnings['reference_2007']['pe_at_peak']:.1f} to "
+            f"{earnings['reference_2007']['pe_at_month_2']:.1f} by "
+            "month +2) — and one of the three markers behind the "
+            "top-line answer fires.")
+    un_trigger = (round(cur_macro["unrate_at_peak"] + 0.5, 1)
+                  if cur_macro["unrate_at_peak"] is not None else None)
+    un_need = (round(un_trigger - unrate_latest_1, 1)
+               if un_trigger is not None
+               and unrate_latest_1 is not None else None)
+    if markers["unemployment_rising"]:
+        un_distance = (
+            f"Fired — {abs(un_need):.1f}pp past the trigger."
+            if un_need is not None else "Fired.")
+        un_meaning = (
+            "The labour market is deteriorating, not just the "
+            "market — one of the three markers behind the "
+            "top-line answer has fired.")
+    else:
+        un_distance = (
+            f"More than {un_need:.1f}pp of rise from here."
+            if un_need is not None else "Not available this month.")
+        un_meaning = (
+            "The labour market starts deteriorating, not just "
+            "the market — one of the three markers behind the "
+            "top-line answer fires. Unemployment never rises "
+            "before the peak; this is the marker that confirms a "
+            "recession path rather than predicting one.")
+    bear_level = round(peak_close * 0.8, 2)
+    bear_further_pct = _ctx_pct1((bear_level / latest_close - 1) * 100)
+    bear_fired = (cur_block["low_pct"] is not None
+                  and cur_block["low_pct"] <= -20.0)
+    crossings = []
+    for ep in completed:
+        dw = windows[ep["id"]]["daily"]
+        cross = next((m for m, v in zip(dw["months"], dw["nominal"])
+                      if m >= 0 and v is not None and v <= -20.0),
+                     None)
+        crossings.append({
+            "id": ep["id"], "label": ep["label"],
+            "crossed_month": (round(cross, 1)
+                              if cross is not None else None),
+            "trough_pct": ep["depth_pct"],
+            "months_to_trough": ep["months_to_trough"],
+        })
+    crossed = [c for c in crossings if c["crossed_month"] is not None]
+    slow = [c for c in crossed if c["crossed_month"] >= 6]
+    fast = [c for c in crossed if c["crossed_month"] < 6]
+    if bear_fired:
+        bear_distance = (
+            f"Fired — the low so far is "
+            f"{cur_block['low_pct']:.1f}%, past the −20% line.")
+    else:
+        bear_distance = (
+            f"{abs(bear_further_pct):.1f}% below the latest close "
+            f"({latest_close:,.2f}); "
+            f"{round(20.0 + cur_block['low_pct'], 1):.1f}pp deeper "
+            f"than the low so far ({cur_block['low_pct']:.1f}%).")
+    bear_meaning = (
+        "By the usual definition this is a bear market, not a "
+        "correction. All six completed episodes here crossed "
+        "−20% — the set is selected for deep falls, so crossing "
+        "alone proves little — but the timing split them: "
+        + ", ".join(f"{c['label']} at month "
+                    f"+{c['crossed_month']:.1f} (trough "
+                    f"{c['trough_pct']:.1f}%)" for c in fast)
+        + " were crashes already; "
+        + ", ".join(f"{c['label']} not until month "
+                    f"+{c['crossed_month']:.1f} (trough "
+                    f"{c['trough_pct']:.1f}%)" for c in slow)
+        + " were slow grinds that kept falling long after "
+        "crossing. At "
+        "month +2 the current low "
+        f"({cur_depth['low_0_to_2']:.1f}%) sits with the slow "
+        "grinds, and depth at this point does not separate a "
+        "grind from a routine correction.")
+    ofr_val = funding["ofr_fsi"]["value"]
+    ofr_series = _pulse_series(repo, "ofr_fsi", component="OFR FSI")
+    ofr_values = [v for _, v in ofr_series] if ofr_series else []
+    ofr_p90 = _percentile(ofr_values, 0.90)
+    ofr_max = (max(ofr_series, key=lambda dv: dv[1])
+               if ofr_series else None)
+    ofr_fired = ofr_val is not None and ofr_val >= 0
+    if ofr_fired:
+        ofr_distance = (
+            f"Fired — {ofr_val:.2f} is at or above the "
+            "average-stress line.")
+    else:
+        ofr_distance = (
+            f"{abs(ofr_val):.2f} index points below the "
+            "average-stress line.")
+    ofr_meaning = (
+        "Funding and market stress corroborate the spreads: the "
+        "index is built from 33 market variables, so a move "
+        "through zero is stress broadening beyond high yield. "
+        "It is not one of the three markers, so it does not "
+        "change the headline by itself."
+        + (f" For scale, the 90th percentile of its history in "
+           f"the pulse bundle ({ofr_series[0][0]} to "
+           f"{ofr_series[-1][0]}) is {ofr_p90:.2f}, and its "
+           f"maximum is {ofr_max[1]:.2f} on {ofr_max[0]}."
+           if ofr_series and ofr_p90 is not None else
+           " No OFR history in the pulse bundle on this run, so "
+           "no stressed reference value is shown."))
+    ai_fired = capex_ocf >= 1.0
+    ai_headroom_bn = financing["fed7_fcf_ttm_bn"]
+    ai_ocf_fall_pct = _ctx_pct1((1 - capex_ocf) * 100)
+    if ai_fired:
+        ai_distance = (
+            f"Fired — capex is {capex_ocf:.2f}× operating cash "
+            "flow.")
+        ai_meaning = (
+            "The buildout is being funded beyond cash flow — the "
+            "financing verdict flips to \"similar\" to 2000's "
+            "debt-funded boom, and the commitments behind the "
+            f"spending (${financing['ecb8_off_balance_sheet_bn']:,.0f}bn, "
+            f"{financing['commitments_ocf']:.1f}× annual operating "
+            "cash flow) have to be serviced from borrowing or "
+            "cuts.")
+    else:
+        ai_distance = (
+            f"Capex could rise ${ai_headroom_bn:,.0f}bn at "
+            "unchanged cash flow — or operating cash flow fall "
+            f"{ai_ocf_fall_pct:.1f}% at unchanged capex — before "
+            "the two meet.")
+        ai_meaning = (
+            "The buildout stops being cash-flow funded in "
+            "aggregate and the financing verdict flips to "
+            "\"similar\" to 2000's debt-funded boom. The sharper "
+            "crack — capex guidance cuts, or a commitment "
+            "counterparty failing to pay — has no numeric trigger "
+            "in any bundle this site tracks; it would show up "
+            "first in the quarterly filings behind the AI "
+            "financing bundle, against commitments of "
+            f"${financing['ecb8_off_balance_sheet_bn']:,.0f}bn "
+            f"({financing['commitments_ocf']:.1f}× annual "
+            "operating cash flow). That condition is qualitative, "
+            "and this row says so rather than inventing a number.")
+    # What had (not) fired by month +2 in the completed episodes:
+    # the honest caveat on reading the current silence.
+    pe_fired_by_2 = [e["label"] for e in earn_eps[:-1]
+                     if e["pe_at_month_2"] is not None
+                     and e["pe_at_peak"] is not None
+                     and e["pe_at_month_2"] > e["pe_at_peak"]]
+    un_fired_by_2 = []
+    for ep in completed:
+        mw = windows[ep["id"]]["macro"]
+        if 0 in mw["months"] and 2 in mw["months"]:
+            u0 = mw["unrate"][mw["months"].index(0)]
+            u2 = mw["unrate"][mw["months"].index(2)]
+            if u0 is not None and u2 is not None and u2 > u0 + 0.5:
+                un_fired_by_2.append(ep["label"])
+    if n_fired == 0:
+        wwc_intro = (
+            "None of the three markers has fired, so the answer "
+            "above stands. It changes if any of these conditions "
+            "is met — each row gives the current value, the "
+            "trigger, and the distance between them, recomputed "
+            "at every daily build.")
+    elif n_fired == 1:
+        wwc_intro = (
+            "One of the three markers has fired, and the answer "
+            "above has already changed with it. The remaining "
+            "conditions below are what would make it worse — "
+            "each row gives the current value, the trigger, and "
+            "the distance between them, recomputed at every "
+            "daily build.")
+    else:
+        wwc_intro = (
+            f"{n_fired} of the three markers have fired, and the "
+            "answer above reflects that. The conditions below "
+            "are the full set, fired and not — each row gives "
+            "the current value, the trigger, and the distance "
+            "between them, recomputed at every daily build.")
+    wwc_caveat = (
+        "Read the silence with care: at month +2 in the "
+        "completed episodes, the P/E marker had fired in only "
+        + (", ".join(pe_fired_by_2) if pe_fired_by_2 else "none")
+        + ", and the unemployment marker in only "
+        + (", ".join(un_fired_by_2) if un_fired_by_2 else "none")
+        + " (HY OAS history in the bundle starts in 2023, so it "
+        "cannot be checked at month +2 for the older episodes). "
+        "Markers that have not fired two months in are weak "
+        "evidence; the distances above are the thing to watch.")
+    what_would_change = {
+        "intro": wwc_intro,
+        "caveat": wwc_caveat,
+        "fired_count": n_fired,
+        "rows": [
+            {
+                "id": "hy_oas", "marker": True,
+                "condition": "HY OAS reaches 5%",
+                "current": (f"{hy_val:.2f}% "
+                            f"({_ctx_short_date(hy['date'])})"),
+                "trigger": "5.00%",
+                "distance": hy_distance,
+                "meaning": hy_meaning,
+                "fired": markers["hy_above_5"],
+                "current_value": hy_val, "trigger_value": 5.0,
+                "distance_bp": hy_need_bp,
+                "fastest_widening": hy_fastest,
+            },
+            {
+                "id": "pe", "marker": True,
+                "condition": ("Trailing P/E rises above its "
+                              "peak-month level"),
+                "current": (f"{pe_latest:.2f} "
+                            f"({_ctx_month_label(pe_latest_month)})"
+                            if pe_latest is not None
+                            else "Not available"),
+                "trigger": (f"Above {cur_earn['pe_at_peak']:.1f} "
+                            "(peak month)"),
+                "distance": pe_distance,
+                "meaning": pe_meaning,
+                "fired": markers["pe_rising"],
+                "current_value": pe_latest,
+                "trigger_value": cur_earn["pe_at_peak"],
+                "distance_points": pe_need,
+                "distance_pct": pe_need_pct,
+            },
+            {
+                "id": "unemployment", "marker": True,
+                "condition": ("Unemployment rises more than "
+                              "0.5pp above its peak-month level"),
+                "current": (f"{unrate_latest_1:.1f}% "
+                            f"({unrate_month_label})"
+                            if unrate_latest_1 is not None
+                            else "Not available"),
+                "trigger": (f"Above {un_trigger:.1f}% "
+                            f"(peak month "
+                            f"{cur_macro['unrate_at_peak']:.1f}% "
+                            "+ 0.5pp)"),
+                "distance": un_distance,
+                "meaning": un_meaning,
+                "fired": markers["unemployment_rising"],
+                "current_value": unrate_latest_1,
+                "trigger_value": un_trigger,
+                "distance_pp": un_need,
+            },
+            {
+                "id": "depth", "marker": False,
+                "condition": ("The fall reaches 20% — a bear "
+                              "market"),
+                "current": (f"{cur_block['drawdown_pct']:.1f}% "
+                            f"({_ctx_short_date(latest_date)}; "
+                            f"low {cur_block['low_pct']:.1f}% on "
+                            f"{_ctx_short_date(low_date)})"),
+                "trigger": (f"−20.0% from the peak — a close at "
+                            f"or below {bear_level:,.2f} "
+                            f"(peak {peak_close:,.2f})"),
+                "distance": bear_distance,
+                "meaning": bear_meaning,
+                "fired": bear_fired,
+                "current_value": cur_block["drawdown_pct"],
+                "low_value": cur_block["low_pct"],
+                "trigger_value": -20.0,
+                "trigger_level": bear_level,
+                "further_fall_pct": bear_further_pct,
+                "crossings": crossings,
+            },
+            {
+                "id": "ofr_fsi", "marker": False,
+                "condition": ("OFR Financial Stress Index "
+                              "reaches 0 (average stress)"),
+                "current": (f"{ofr_val:.2f} "
+                            f"({_ctx_short_date(funding['ofr_fsi']['date'])})"),
+                "trigger": "0.00",
+                "distance": ofr_distance,
+                "meaning": ofr_meaning,
+                "fired": ofr_fired,
+                "current_value": ofr_val, "trigger_value": 0.0,
+                "distance_points": round(0.0 - ofr_val, 3),
+                "history_p90": (round(ofr_p90, 2)
+                                if ofr_p90 is not None else None),
+                "history_max": ({"date": ofr_max[0],
+                                 "value": ofr_max[1]}
+                                if ofr_max else None),
+                "history_from": (ofr_series[0][0]
+                                 if ofr_series else None),
+            },
+            {
+                "id": "ai_capex", "marker": False,
+                "condition": ("AI capex reaches operating cash "
+                              "flow (Fed-seven aggregate)"),
+                "current": (
+                    f"${financing['fed7_capex_ttm_bn']:,.0f}bn "
+                    "capex vs "
+                    f"${financing['fed7_ocf_ttm_bn']:,.0f}bn "
+                    f"operating cash flow ({capex_ocf:.2f}×, "
+                    "trailing twelve months)"),
+                "trigger": "Capex = operating cash flow (1.00×)",
+                "distance": ai_distance,
+                "meaning": ai_meaning,
+                "fired": ai_fired,
+                "current_value": round(capex_ocf, 2),
+                "trigger_value": 1.0,
+                "headroom_bn": ai_headroom_bn,
+                "ocf_fall_pct": ai_ocf_fall_pct,
+                "commitments_bn":
+                    financing["ecb8_off_balance_sheet_bn"],
+                "commitments_ocf": financing["commitments_ocf"],
+            },
+        ],
+    }
+
+    # --- the 2022 false alarm: 2022 next to the current episode
+    # and next to 2000/2007, on the marks that decided the
+    # outcome. 2022 stays out of the seven charted episodes; this
+    # is a comparison table, not an eighth line. Every number is
+    # computed here from the daily archive, the monthly frame, the
+    # macro frames, and the pulse bundle's HY history. ---
+    fa_daily = daily
+    if fa_daily is None:
+        fa_daily = load_archive_daily(repo / "data" / "crises")
+    if fa_daily is None:
+        raise RuntimeError(
+            "2022 false alarm: no daily closes (none passed and "
+            "no archive in the tree)")
+    fa_closes = dict(zip(fa_daily["date"].to_list(),
+                         fa_daily["close"].to_list()))
+    fa_dates = fa_daily["date"].to_list()
+    fa_lo, fa_hi = FALSE_ALARM_2022_SEARCH
+    fa_seg = [(d, v) for d, v in fa_closes.items()
+              if fa_lo <= d <= fa_hi]
+    if not fa_seg:
+        raise RuntimeError(
+            f"2022 false alarm: no daily closes in {fa_lo}..{fa_hi}")
+    fa_peak_date, fa_peak_close = max(fa_seg, key=lambda kv: kv[1])
+    fa_trough_date = fa_trough_close = fa_regain_date = None
+    for d in fa_dates:
+        if d <= fa_peak_date:
+            continue
+        v = fa_closes[d]
+        if v >= fa_peak_close:
+            fa_regain_date = d
+            break
+        if fa_trough_close is None or v < fa_trough_close:
+            fa_trough_date, fa_trough_close = d, v
+    fa_depth = (-round((fa_peak_close - fa_trough_close)
+                       / fa_peak_close * 100, 2)
+                if fa_trough_close is not None else None)
+    # Depth at month +2 and the low in months 0..2, on the same
+    # rounded fractional-month grid as the representative daily
+    # windows, so the four episodes are measured identically.
+    fa_months, fa_nominal = [], []
+    for d in fa_dates:
+        off = round((d - fa_peak_date).days / MEAN_MONTH_DAYS, 2)
+        if 0.0 <= off <= 2.0:
+            fa_months.append(off)
+            fa_nominal.append(
+                round((fa_closes[d] / fa_peak_close - 1) * 100, 4))
+    # The last close at or before month +2 on that grid (the
+    # grid's last point is month +1.97, so the window helper's
+    # reach check does not apply to a completed episode).
+    fa_at_2 = _ctx_pct1(fa_nominal[-1] if fa_nominal else None)
+    fa_low_0_2 = _ctx_pct1(_ctx_min_in(
+        fa_months, fa_nominal, 0.0, 2.0))
+    # Macro lookups: the assembled frames when the caller passes
+    # them (the live build), else rebuilt from the archived
+    # windows (keep-last-good; the same fallback the macro
+    # windows themselves use).
+    fa_macro = macro_frames
+    if fa_macro is None:
+        fa_macro = macro_from_windows(
+            load_archive_bundle(repo / "data" / "crises"))
+    fa_lookups = {}
+    for key in ("unrate", "fedfunds", "cpi_yoy"):
+        df = fa_macro.get(key) if fa_macro else None
+        fa_lookups[key] = (dict(zip(df["date"].to_list(),
+                                    df["value"].to_list()))
+                           if df is not None and df.height else {})
+
+    def _fa_macro_at(key, month):
+        v = fa_lookups[key].get(month)
+        return None if v is None else float(v)
+
+    def _fa_cpi_at(peak_m):
+        # CPI YoY at the peak month, or the latest published month
+        # at or before it (October 2025 CPI was never published,
+        # so the current episode's peak month has none) — the
+        # macro block's own convention, with the month stated.
+        cand = [(d, v) for d, v in fa_lookups["cpi_yoy"].items()
+                if d <= peak_m and v is not None]
+        if not cand:
+            return None, None
+        d, v = max(cand, key=lambda kv: kv[0])
+        return _ctx_pct1(v), d
+
+    ep_by_id = {e["id"]: e for e in episodes}
+    val_by_id = {e["id"]: e for e in val_eps}
+    depth_by_id = {e["id"]: e for e in depth_eps}
+    earn_by_id = {e["id"]: e for e in earn_eps}
+    # (column id, label, representative id or None for 2022)
+    fa_specs = [
+        ("2022", "2022 false alarm", None),
+        ("current", current["label"], current["id"]),
+        ("2000", "Dot-com (2000)", "r2000"),
+        ("2007", "Financial crisis (2007)", "r2007"),
+    ]
+    fa_eps = []
+    for col_id, label, rep_id in fa_specs:
+        if rep_id is None:
+            pk_date, pk_close = fa_peak_date, fa_peak_close
+            tr_date, tr_close = fa_trough_date, fa_trough_close
+            tr_depth, regain = fa_depth, fa_regain_date
+            cape_pk = _ctx_monthly(
+                monthly, pk_date.replace(day=1), "cape")
+            pe_pk = _ctx_monthly(
+                monthly, pk_date.replace(day=1), "pe_trailing")
+            pe_pk_est = _ctx_monthly_flag(
+                monthly, pk_date.replace(day=1), "pe_estimated")
+            at_2, low_0_2 = fa_at_2, fa_low_0_2
+        else:
+            ep = ep_by_id[rep_id]
+            pk_date = dt.date.fromisoformat(ep["peak_date"])
+            pk_close = ep["peak_close"]
+            tr_date = (dt.date.fromisoformat(ep["trough_date"])
+                       if ep["trough_date"] else None)
+            tr_close = ep["trough_close"]
+            tr_depth = ep["depth_pct"]
+            regain = (dt.date.fromisoformat(ep["regain_date"])
+                      if ep["regain_date"] else None)
+            cape_pk = val_by_id[rep_id]["cape_at_market_peak"]
+            pe_pk = val_by_id[rep_id]["pe_at_market_peak"]
+            pe_pk_est = val_by_id[rep_id][
+                "pe_at_market_peak_estimated"]
+            at_2 = depth_by_id[rep_id]["at_month_2"]
+            low_0_2 = depth_by_id[rep_id]["low_0_to_2"]
+        pk_month = pk_date.replace(day=1)
+        if col_id == "current":
+            pe_later = pe_latest
+            pe_later_label = (
+                f"{_ctx_month_label(pe_latest_month)}, latest"
+                if pe_latest is not None else "latest")
+            un_later = unrate_latest_1
+            un_later_label = (
+                f"{unrate_month_label}, latest"
+                if unrate_latest_1 is not None else "latest")
+        else:
+            pe_later = _ctx_monthly(
+                monthly, _add_months(pk_month, 2), "pe_trailing")
+            pe_later_label = "month +2"
+            un_later = _ctx_pct1(_fa_macro_at(
+                "unrate", _add_months(pk_month, 2)))
+            un_later_label = "month +2"
+        pe_change_fa = (_ctx_pct1((pe_later - pe_pk) / pe_pk * 100)
+                        if pe_later is not None and pe_pk
+                        else None)
+        un_pk = _ctx_pct1(_fa_macro_at("unrate", pk_month))
+        un_change = (round(un_later - un_pk, 1)
+                     if un_later is not None and un_pk is not None
+                     else None)
+        ff_pk = _fa_macro_at("fedfunds", pk_month)
+        cpi_pk, cpi_m = _fa_cpi_at(pk_month)
+        fa_eps.append({
+            "id": col_id,
+            "label": label,
+            "peak_date": str(pk_date),
+            "peak_close": round(pk_close, 2),
+            "peak_month": str(pk_month),
+            "trough_date": str(tr_date) if tr_date else None,
+            "trough_close": tr_close,
+            "depth_pct": tr_depth,
+            "months_to_trough": (
+                _months_between(pk_date, tr_date)
+                if tr_date else None),
+            "regain_date": str(regain) if regain else None,
+            "months_to_regain": (
+                _months_between(pk_date, regain)
+                if regain else None),
+            "cape_at_peak": cape_pk,
+            "pe_at_peak": pe_pk,
+            "pe_at_peak_estimated": pe_pk_est,
+            "depth_at_month_2": at_2,
+            "low_0_to_2": low_0_2,
+            "pe_later": pe_later,
+            "pe_later_label": pe_later_label,
+            "pe_change_pct": pe_change_fa,
+            "unrate_at_peak": un_pk,
+            "unrate_later": un_later,
+            "unrate_later_label": un_later_label,
+            "unrate_change_pp": un_change,
+            "fedfunds_at_peak": (round(ff_pk, 2)
+                                 if ff_pk is not None else None),
+            "cpi_at_peak": cpi_pk,
+            "cpi_month": str(cpi_m) if cpi_m else None,
+        })
+    fa22, fa_cur, fa_2000, fa_2007 = fa_eps
+    # HY OAS: the current episode from the pulse bundle's daily
+    # history; 2022 only if that history ever reaches it (it
+    # starts in 2023, so the cell states that instead of a
+    # number); 2000/2007 from the documented anchors, labelled
+    # with their own dates, never as exact peak/trough prints.
+    hy_start = hy_series[0][0] if hy_series else None
+    hy_at_cur_peak = (_series_at_or_before(
+        hy_series, current["peak_date"]) if hy_series else None)
+    fa_cur["hy_at_peak"] = (hy_at_cur_peak[1]
+                            if hy_at_cur_peak else None)
+    fa_cur["hy_at_peak_date"] = (hy_at_cur_peak[0]
+                                 if hy_at_cur_peak else None)
+    fa_cur["hy_latest"] = hy_val
+    fa_cur["hy_latest_date"] = hy["date"]
+    fa22_hy_peak = (_series_at_or_before(
+        hy_series, fa22["peak_date"])
+        if hy_series and hy_start <= fa22["peak_date"] else None)
+    fa22_hy_trough = (_series_at_or_before(
+        hy_series, fa22["trough_date"])
+        if hy_series and fa22["trough_date"]
+        and hy_start <= fa22["trough_date"] else None)
+    fa22["hy_at_peak"] = (fa22_hy_peak[1] if fa22_hy_peak
+                          else None)
+    fa22["hy_at_trough"] = (fa22_hy_trough[1] if fa22_hy_trough
+                            else None)
+    fa22["hy_history_from"] = hy_start
+    for e in (fa_2000, fa_2007):
+        e["hy_at_peak"] = None
+        e["hy_at_trough"] = None
+
+    def _fa_signed(v):
+        return "—" if v is None else f"{v:+.1f}%".replace("-", "−")
+
+    def _fa_num(v, digits=1):
+        return "—" if v is None else f"{v:.{digits}f}"
+
+    def _fa_peak_cell(e):
+        return (f"{_ctx_long_date(e['peak_date'])} — "
+                f"{e['peak_close']:,.2f}")
+
+    def _fa_trough_cell(e):
+        if e["id"] == "current":
+            return (f"No trough yet — low "
+                    f"{_fa_signed(cur_block['low_pct'])} on "
+                    f"{_ctx_long_date(low_date)}")
+        cell = (f"{_ctx_long_date(e['trough_date'])} — "
+                f"{e['trough_close']:,.2f} "
+                f"({_fa_signed(e['depth_pct'])}, "
+                f"{e['months_to_trough']:.1f} months to trough")
+        if e["regain_date"]:
+            cell += (f"; peak regained "
+                     f"{_ctx_long_date(e['regain_date'])})")
+        else:
+            cell += "; peak not yet regained)"
+        return cell
+
+    def _fa_hy_cell(e):
+        if e["id"] == "2022":
+            if e["hy_at_peak"] is not None:
+                return (f"{e['hy_at_peak']:.2f}% at the peak → "
+                        f"{e['hy_at_trough']:.2f}% at the trough")
+            return ("Not tracked — the bundle's HY history "
+                    f"starts {e['hy_history_from']}, after the "
+                    "2022 trough")
+        if e["id"] == "current":
+            return (f"{e['hy_at_peak']:.2f}% at the peak "
+                    f"({_ctx_short_date(e['hy_at_peak_date'])}) → "
+                    f"{e['hy_latest']:.2f}% latest "
+                    f"({_ctx_short_date(e['hy_latest_date'])})"
+                    if e["hy_at_peak"] is not None else
+                    f"{e['hy_latest']:.2f}% latest")
+        if e["id"] == "2000":
+            return (f"{CONTEXT_HY_ANCHORS['jan_2000_pct']:.2f}% "
+                    "in Jan 2000 → "
+                    f"{CONTEXT_HY_ANCHORS['peak_2000_2002_pct']:.2f}% "
+                    "on Oct 10, 2002 (anchors)")
+        return (f"{CONTEXT_HY_ANCHORS['jun_2007_low_pct']:.2f}% "
+                "on Jun 1, 2007, its tightest → "
+                f"{CONTEXT_HY_ANCHORS['dec_2008_peak_pct']:.2f}% "
+                "on Dec 15, 2008 (anchors)")
+
+    fa_rows = [
+        {"mark": "Peak (daily close)",
+         "values": [_fa_peak_cell(e) for e in fa_eps]},
+        {"mark": "Trough, depth, and regain",
+         "values": [_fa_trough_cell(e) for e in fa_eps]},
+        {"mark": "CAPE at the peak month",
+         "values": [f"{_fa_num(e['cape_at_peak'])} "
+                    f"({_ctx_month_label(dt.date.fromisoformat(e['peak_month']))})"
+                    for e in fa_eps]},
+        {"mark": "Trailing P/E at the peak month",
+         "values": [f"{_fa_num(e['pe_at_peak'])}"
+                    f"{'*' if e['pe_at_peak_estimated'] else ''}"
+                    for e in fa_eps]},
+        {"mark": "Depth at month +2 (low in months 0–2)",
+         "values": [f"{_fa_signed(e['depth_at_month_2'])} "
+                    f"(low {_fa_signed(e['low_0_to_2'])})"
+                    for e in fa_eps]},
+        {"mark": "P/E path since the peak (the earnings marker)",
+         "values": [
+             f"{_fa_num(e['pe_at_peak'])} → "
+             f"{_fa_num(e['pe_later'])} by {e['pe_later_label']} "
+             f"({_fa_signed(e['pe_change_pct'])}, "
+             f"{'compressing' if (e['pe_change_pct'] or 0) <= 0 else 'rising'})"
+             for e in fa_eps]},
+        {"mark": "Unemployment, peak month → month +2",
+         "values": [
+             f"{_fa_num(e['unrate_at_peak'])}% → "
+             f"{_fa_num(e['unrate_later'])}% "
+             f"({e['unrate_later_label']})"
+             for e in fa_eps]},
+        {"mark": "Fed funds / CPI inflation at the peak",
+         "values": [
+             f"{_fa_num(e['fedfunds_at_peak'], 2)}% / "
+             f"CPI {_fa_num(e['cpi_at_peak'])}% "
+             f"({_ctx_month_label(dt.date.fromisoformat(e['cpi_month']))}"
+             f"{'' if e['cpi_month'] == e['peak_month'] else ', latest published at the peak'})"
+             if e["cpi_month"] else
+             f"{_fa_num(e['fedfunds_at_peak'], 2)}% / CPI —"
+             for e in fa_eps]},
+        {"mark": "HY OAS, peak → trough (anchors where the "
+                 "bundle has no daily history)",
+         "values": [_fa_hy_cell(e) for e in fa_eps]},
+    ]
+
+    # The six marks and the verdict (rule in the docstring and
+    # the methodology; _false_alarm_verdict is the whole rule).
+    fa_marks = [
+        {"id": "valuation", "label": "valuation at the peak",
+         "points_to": _false_alarm_nearest(
+             fa_cur["cape_at_peak"], fa22["cape_at_peak"],
+             fa_2000["cape_at_peak"], fa_2007["cape_at_peak"]),
+         "detail": (
+             f"CAPE {fa_cur['cape_at_peak']:.1f} now against "
+             f"{fa22['cape_at_peak']:.1f} in 2022, "
+             f"{fa_2000['cape_at_peak']:.1f} in 2000 and "
+             f"{fa_2007['cape_at_peak']:.1f} in 2007")},
+        {"id": "depth", "label": "depth at month +2",
+         "points_to": _false_alarm_nearest(
+             fa_cur["depth_at_month_2"],
+             fa22["depth_at_month_2"],
+             fa_2000["depth_at_month_2"],
+             fa_2007["depth_at_month_2"]),
+         "detail": (
+             f"{_fa_signed(fa_cur['depth_at_month_2'])} at "
+             f"month +2 against "
+             f"{_fa_signed(fa22['depth_at_month_2'])} in 2022, "
+             f"{_fa_signed(fa_2000['depth_at_month_2'])} in 2000 "
+             f"and {_fa_signed(fa_2007['depth_at_month_2'])} in "
+             "2007 — and the lows in months 0–2 are within a "
+             "couple of points of each other in all four, so "
+             "depth barely separates them")},
+        {"id": "earnings", "label": "earnings (P/E path)",
+         "points_to": (
+             "unknown" if fa_cur["pe_change_pct"] is None else
+             "like_2022" if fa_cur["pe_change_pct"] <= 0
+             else "like_2000_2007"),
+         "detail": (
+             f"the P/E has moved "
+             f"{_fa_signed(fa_cur['pe_change_pct'])} since the "
+             f"peak month; in 2022 it moved "
+             f"({_fa_signed(fa22['pe_change_pct'])} by month "
+             f"+2); in 2007 it rose "
+             f"({_fa_signed(fa_2007['pe_change_pct'])} by month "
+             "+2) because earnings collapsed faster than prices "
+             f"(2000 also compressed at first, "
+             f"{_fa_signed(fa_2000['pe_change_pct'])})")},
+        {"id": "credit", "label": "credit (HY OAS)",
+         "points_to": (
+             "unknown" if hy_val is None else
+             "like_2022" if hy_val < 5.0 else "like_2000_2007"),
+         "detail": (
+             f"HY OAS is {hy_val:.2f}%, "
+             f"{'below' if hy_val < 5.0 else 'at or above'} the "
+             "5% stress marker"
+             + (" — no credit event priced, the 2022 outcome"
+                if hy_val < 5.0 else
+                " — credit is pricing stress")
+             + "; 2022's own spread is not in the "
+             "bundle, so this mark is against the threshold, "
+             "not against a 2022 level")},
+        {"id": "unemployment", "label": "unemployment",
+         "points_to": (
+             "unknown" if fa_cur["unrate_change_pp"] is None else
+             "like_2000_2007"
+             if fa_cur["unrate_change_pp"] > 0.5
+             else "like_2022"),
+         "detail": (
+             f"unemployment is {fa_cur['unrate_later']:.1f}% "
+             f"({fa_cur['unrate_later_label']}) against "
+             f"{fa_cur['unrate_at_peak']:.1f}% at the peak "
+             f"month; in 2022 it fell "
+             f"({fa22['unrate_at_peak']:.1f}% → "
+             f"{fa22['unrate_later']:.1f}% by month +2) and "
+             "never fired the marker — but it is a late marker: "
+             "by month +2 it had not fired in 2000 or 2007 "
+             "either")},
+        {"id": "macro_backdrop", "label": "macro backdrop",
+         "points_to": _false_alarm_nearest(
+             fa_cur["cpi_at_peak"], fa22["cpi_at_peak"],
+             fa_2000["cpi_at_peak"], fa_2007["cpi_at_peak"]),
+         "detail": (
+             f"CPI inflation at the peak is "
+             f"{fa_cur['cpi_at_peak']:.1f}% with Fed funds at "
+             f"{fa_cur['fedfunds_at_peak']:.2f}%; 2022 peaked "
+             f"into {fa22['cpi_at_peak']:.1f}% inflation with "
+             f"Fed funds at {fa22['fedfunds_at_peak']:.2f}% and "
+             "hikes ahead of it — an inflation shock being "
+             "fought — while 2000 and 2007 peaked at "
+             f"{fa_2000['cpi_at_peak']:.1f}% and "
+             f"{fa_2007['cpi_at_peak']:.1f}% inflation")},
+    ]
+    fa_verdict, fa_n22, fa_ncrash = _false_alarm_verdict(fa_marks)
+    fa_like22 = [m["label"] for m in fa_marks
+                 if m["points_to"] == "like_2022"]
+    fa_like_crash = [m["label"] for m in fa_marks
+                     if m["points_to"] == "like_2000_2007"]
+    if fa_verdict == "like_2022":
+        fa_headline = ("More like 2022 so far — a valuation fall "
+                       "with no earnings or credit event yet.")
+    elif fa_verdict == "like_2000_2007":
+        fa_headline = ("More like 2000/2007 so far than like "
+                       "the 2022 false alarm.")
+    elif ({"valuation", "macro_backdrop"}
+          <= {m["id"] for m in fa_marks
+              if m["points_to"] == "like_2000_2007"}
+          and {"earnings", "credit"}
+          <= {m["id"] for m in fa_marks
+              if m["points_to"] == "like_2022"}):
+        fa_headline = ("Mixed — the starting conditions look "
+                       "like 2000/2007, the outcome marks so "
+                       "far look like 2022.")
+    else:
+        fa_headline = ("Mixed — some marks point to 2022, "
+                       "others to 2000/2007.")
+    fa_verdict_text = (
+        f"On the six marks, {fa_n22} point to 2022 "
+        f"({', '.join(fa_like22) if fa_like22 else 'none'}) and "
+        f"{fa_ncrash} point to 2000/2007 "
+        f"({', '.join(fa_like_crash) if fa_like_crash else 'none'}). "
+        + "; ".join(
+            f"{m['label']}: {m['detail']}" for m in fa_marks)
+        + ". The verdict follows the stated rule — majority of "
+        "the marks, a tie is mixed — and recomputes at every "
+        "daily build.")
+    fa_intro = (
+        f"2022 is the only recent false alarm: the market peaked "
+        f"on {_ctx_long_date(fa22['peak_date'])} at "
+        f"{fa22['peak_close']:,.2f}, fell "
+        f"{abs(fa22['depth_pct']):.1f}% to "
+        f"{fa22['trough_close']:,.2f} on "
+        f"{_ctx_long_date(fa22['trough_date'])} "
+        f"({fa22['months_to_trough']:.1f} months to the trough), "
+        f"and regained the peak on "
+        f"{_ctx_long_date(fa22['regain_date'])}. It stays out of "
+        "the seven charted episodes — the shallowest fall of the "
+        "set, its slow-grind shape duplicating 1973–74 — but it "
+        "is the comparison the current episode invites: is this "
+        "2022 again, a valuation fall that recovers, or the "
+        "start of 2000/2007? The table puts the four episodes "
+        "side by side on the marks that decided the outcome, at "
+        "the same point in each fall (month +2, where the "
+        "current episode is now; the current P/E and "
+        "unemployment rows use the latest published month and "
+        "say so).")
+    fa_caveat = (
+        "Read it with care. Two of the outcome marks are late: "
+        "unemployment had not fired by month +2 in 2000 or 2007 "
+        "either, and the P/E compressed at first in 2000 before "
+        "earnings stagnated. Credit cannot be compared level "
+        "for level: the bundle's HY history starts "
+        f"{hy_start}, after the 2022 trough, and FRED carries "
+        "only a rolling three-year window for the series, so "
+        "the 2022 cell is left empty rather than filled from an "
+        "unverifiable source; the 2000/2007 cells are the "
+        "documented anchors with their own dates. The current "
+        "peak is the latest high to date, not a confirmed peak, "
+        "and month +2 is where the current episode is now — "
+        "2022 at month +2 had most of its fall still ahead of "
+        "it. Verdict rule and definitions are in the "
+        "methodology.")
+    false_alarm_2022 = {
+        "intro": fa_intro,
+        "columns": [{"id": e["id"], "label": e["label"]}
+                    for e in fa_eps],
+        "episodes": fa_eps,
+        "rows": fa_rows,
+        "marks": fa_marks,
+        "counts": {"like_2022": fa_n22,
+                   "like_2000_2007": fa_ncrash},
+        "verdict": fa_verdict,
+        "headline": fa_headline,
+        "verdict_text": fa_verdict_text,
+        "caveat": fa_caveat,
+        "search_window": [str(fa_lo), str(fa_hi)],
+    }
+
+    # --- the comparison table, in display order ---
+    def _fmt_pct(v, digits=1):
+        return "—" if v is None else f"{v:+.{digits}f}%"
+
+    verdicts = [
+        {
+            "dimension": "valuation",
+            "short": "valuation",
+            "title": "Valuation at the peak",
+            "current": (
+                f"CAPE {cur_val['cape_at_market_peak']:.1f}, "
+                f"trailing P/E {cur_val['pe_at_market_peak']:.1f}"
+                f"{'*' if cur_val['pe_at_market_peak_estimated'] else ''}"),
+            "analogue": (
+                f"{top_cape['label']} — CAPE "
+                f"{top_cape['cape_at_market_peak']:.1f}, P/E "
+                f"{next(e['pe_at_market_peak'] for e in val_eps if e['id'] == top_cape['id']):.1f}"),
+            "verdict": val_verdict,
+            "verdict_label": {
+                "similar": "Similar — second-most expensive ever",
+                "mixed": "Mixed — expensive, not the most expensive",
+                "different": "Different — nowhere near the famous peaks",
+            }[val_verdict],
+        },
+        {
+            "dimension": "depth",
+            "short": "depth and speed",
+            "title": "Depth and speed so far",
+            "current": (
+                f"{_fmt_pct(cur_block['drawdown_pct'])} on "
+                f"{_ctx_short_date(latest_date)} "
+                f"(low {_fmt_pct(cur_block['low_pct'])} on "
+                f"{_ctx_short_date(low_date)})"),
+            "analogue": (
+                f"{nearest['label']} — "
+                f"{_fmt_pct(next(e['at_month_2'] for e in depth_eps if e['id'] == nearest['id']))} "
+                f"at month +2 (low "
+                f"{_fmt_pct(nearest['low_0_to_2'])})"),
+            "verdict": "mixed",
+            "verdict_label": "Mixed — matches the slow grinds, not a crash",
+        },
+        {
+            "dimension": "earnings",
+            "short": "earnings",
+            "title": "Earnings: prices or earnings?",
+            "current": (
+                f"P/E {cur_earn['pe_at_peak']:.1f} → "
+                f"{pe_latest:.1f}, compressing "
+                f"({_fmt_pct(pe_change)})"),
+            "analogue": (
+                "Financial crisis — P/E rose "
+                f"{earnings['reference_2007']['pe_at_peak']:.1f} → "
+                f"{earnings['reference_2007']['pe_at_month_2']:.1f} "
+                "by month +2"),
+            "verdict": earnings["verdict"],
+            "verdict_label": {
+                "different": "Different — prices, not earnings, so far",
+                "similar": "Similar to 2007 — earnings are collapsing",
+            }[earnings["verdict"]],
+        },
+        {
+            "dimension": "financing",
+            "short": "financing",
+            "title": "What is being financed",
+            "current": (
+                f"${financing['fed7_capex_ttm_bn']:,.0f}bn capex, "
+                f"{financing['capex_ocf'] * 100:.0f}% of cash flow; "
+                f"${financing['ecb8_off_balance_sheet_bn']:,.0f}bn commitments"),
+            "analogue": (
+                "2000 telecom — "
+                f"${financing['telecom_2000']['capex_2000_bn']:,.0f}bn, debt-funded"),
+            "verdict": financing["verdict"],
+            "verdict_label": {
+                "mixed": "Mixed — bigger than 2000, funded differently",
+                "similar": "Similar to 2000 — spending beyond cash flow",
+            }[financing["verdict"]],
+        },
+        {
+            "dimension": "funding",
+            "short": "funding",
+            "title": "Credit and funding stress",
+            "current": (
+                f"HY OAS {hy_val:.2f}%, OFR FSI "
+                f"{ofr['value']['OFR FSI']:.2f}"),
+            "analogue": (
+                "2007 — HY OAS "
+                f"{CONTEXT_HY_ANCHORS['jun_2007_low_pct']:.2f}% at its "
+                "tightest, then "
+                f"{CONTEXT_HY_ANCHORS['dec_2008_peak_pct']:.2f}%"),
+            "verdict": fund_verdict,
+            "verdict_label": {
+                "different": "Different — no stress priced",
+                "mixed": "Mixed — spreads widening",
+                "similar": "Similar — stress is priced in",
+            }[fund_verdict],
+        },
+        {
+            "dimension": "macro",
+            "short": "macro",
+            "title": "Macro backdrop",
+            "current": (
+                f"Unemployment {cur_macro['unrate_at_peak']:.1f}%, "
+                f"Fed funds {cur_macro['fedfunds_at_peak']:.1f}%, "
+                f"CPI {cur_macro['cpi_at_peak']:.1f}%"),
+            "analogue": (
+                f"{dotcom_macro['label']} — "
+                f"{dotcom_macro['unrate_at_peak']:.1f}%, "
+                f"{dotcom_macro['fedfunds_at_peak']:.1f}%, "
+                f"{dotcom_macro['cpi_at_peak']:.1f}%"),
+            "verdict": macro_verdict,
+            "verdict_label": {
+                "similar": "Similar — the same backdrop as 2000 and 2007",
+                "mixed": "Mixed — part of the backdrop matches",
+                "different": "Different — a different backdrop",
+            }[macro_verdict],
+        },
+        {
+            "dimension": "recovery",
+            "short": "recovery",
+            "title": "What happened next",
+            "current": "In progress — no trough yet",
+            "analogue": (
+                f"Range at +12 months: "
+                f"{_fmt_pct(hi12['at_month_12'])} ({hi12['label']}) to "
+                f"{_fmt_pct(lo12['at_month_12'])} ({lo12['label']})"),
+            "verdict": "unknown",
+            "verdict_label": "Unknown — the path alone cannot tell",
+        },
+    ]
+
+    similar = [v["short"] for v in verdicts if v["verdict"] == "similar"]
+    different = [v["short"] for v in verdicts
+                 if v["verdict"] == "different"]
+    mixed = [v["short"] for v in verdicts if v["verdict"] == "mixed"]
+    overall_parts = []
+    if similar:
+        overall_parts.append("Similar on " + ", ".join(similar) + ".")
+    if different:
+        overall_parts.append("Different on " + ", ".join(different)
+                             + " so far.")
+    if mixed:
+        overall_parts.append("Mixed on " + ", ".join(mixed) + ".")
+    overall_parts.append(
+        "The fall so far matches the early months of the two slow "
+        "grinds, and none of the three markers that set the bad "
+        "paths apart — a rising P/E, widening credit, rising "
+        "unemployment — has fired. The test is what happens next, "
+        "not what has happened so far.")
+    context = {
+        "as_of": as_of,
+        "daily_as_of": daily_as_of,
+        "ai_as_of": ai["generated_at"],
+        "funding_as_of": pulse["built_at_utc"][:10],
+        "current": cur_block,
+        "valuation": valuation,
+        "depth": depth,
+        "earnings": earnings,
+        "financing": financing,
+        "funding": funding,
+        "macro": macro,
+        "recovery": recovery,
+        "markers": markers,
+        "top_line": top_line,
+        "what_changed": what_changed,
+        "marker_dashboard": marker_dashboard,
+        "what_would_change": what_would_change,
+        "false_alarm_2022": false_alarm_2022,
+        "verdicts": verdicts,
+        "overall": " ".join(overall_parts),
+    }
+    return context
+
+
+def validate_context(context, rep):
+    """Gates for the context section: every verdict is one of the
+    allowed words, the table has one row per dimension, and the
+    numbers behind the verdicts recompute from the representative
+    windows."""
+    assert context["current"]["label"] == "Current (2026)"
+    dims = [v["dimension"] for v in context["verdicts"]]
+    assert dims == ["valuation", "depth", "earnings", "financing",
+                    "funding", "macro", "recovery"], dims
+    for v in context["verdicts"]:
+        assert v["verdict"] in CONTEXT_VERDICTS, v
+        assert v["current"] and v["analogue"] and v["verdict_label"], v
+    for block in ("valuation", "depth", "earnings", "financing",
+                  "funding", "macro", "recovery"):
+        assert context[block]["verdict"] in CONTEXT_VERDICTS, block
+    # The depth analogue must be the episode whose low in months
+    # 0..2 is closest to the current episode's.
+    cur_low = context["depth"]["episodes"][-1]["low_0_to_2"]
+    nearest = min(
+        (e for e in context["depth"]["episodes"][:-1]
+         if e["low_0_to_2"] is not None),
+        key=lambda e: abs(e["low_0_to_2"] - cur_low))
+    assert context["depth"]["nearest_analogue"] == nearest["id"]
+    # The valuation verdict must follow the CAPE ratio rule.
+    val = context["valuation"]
+    ratio = val["cape_ratio_to_highest"]
+    want = ("similar" if ratio >= 0.90 else
+            "mixed" if ratio >= 0.75 else "different")
+    assert val["verdict"] == want, (val["verdict"], ratio)
+    # The funding verdict must follow the HY OAS rule.
+    hy = context["funding"]["hy_oas"]["value"]
+    want = ("different" if hy < 5.0 else
+            "mixed" if hy <= 8.0 else "similar")
+    assert context["funding"]["verdict"] == want, hy
+    # The earnings verdict must follow the P/E direction.
+    chg = context["earnings"]["current"]["change_pct"]
+    want = "different" if (chg is not None and chg < 0) else "similar"
+    assert context["earnings"]["verdict"] == want, chg
+    # The top-line answer must follow the marker/valuation rule,
+    # and its deciding numbers must match the sibling blocks.
+    tl = context["top_line"]
+    fired = [mid for mid, flag in (
+        ("pe", context["markers"]["pe_rising"]),
+        ("hy_oas", context["markers"]["hy_above_5"]),
+        ("unemployment", context["markers"]["unemployment_rising"]))
+        if flag]
+    assert tl["fired_count"] == len(fired), tl
+    assert tl["fired"] == fired, tl
+    assert tl["headline"] == _top_line_headline(
+        len(fired), context["valuation"]["verdict"]), tl
+    assert tl["valuation_verdict"] == context["valuation"]["verdict"]
+    assert tl["as_of"] == context["daily_as_of"], tl
+    assert tl["answer"] and tl["headline"], tl
+    dec = tl["deciding"]
+    assert dec["drawdown_pct"] == context["current"]["drawdown_pct"]
+    assert dec["low_pct"] == context["current"]["low_pct"]
+    assert dec["hy_oas"] == context["funding"]["hy_oas"]["value"]
+    assert dec["pe_latest"] == context["earnings"]["current"]["pe_latest"]
+    assert dec["pe_change_pct"] == context["earnings"]["current"]["change_pct"]
+    assert dec["unrate_latest"] == context["macro"]["current_unrate_latest"]
+    assert dec["cape_at_peak"] == \
+        context["valuation"]["episodes"][-1]["cape_at_market_peak"]
+    # The dashboard: one row per marker, in order, fired flags and
+    # current values matching the markers and the sibling blocks;
+    # monthly markers have no weekly value, and the direction word
+    # follows the stated basis.
+    dash = {r["id"]: r for r in context["marker_dashboard"]}
+    assert list(dash) == ["pe", "hy_oas", "unemployment"], dash
+    assert dash["pe"]["fired"] == context["markers"]["pe_rising"]
+    assert dash["hy_oas"]["fired"] == context["markers"]["hy_above_5"]
+    assert dash["unemployment"]["fired"] == \
+        context["markers"]["unemployment_rising"]
+    assert dash["pe"]["current"] == context["earnings"]["current"]["pe_latest"]
+    assert dash["hy_oas"]["current"] == context["funding"]["hy_oas"]["value"]
+    assert dash["unemployment"]["current"] == \
+        context["macro"]["current_unrate_latest"]
+    assert dash["pe"]["week_ago"] is None
+    assert dash["pe"]["week_ago_note"], dash["pe"]
+    assert dash["unemployment"]["week_ago"] is None
+    assert dash["unemployment"]["week_ago_note"], dash["unemployment"]
+    assert dash["pe"]["direction"] == _ctx_direction(
+        dash["pe"]["current"], dash["pe"]["month_ago"])
+    assert dash["unemployment"]["direction"] == _ctx_direction(
+        dash["unemployment"]["current"], dash["unemployment"]["month_ago"])
+    if dash["hy_oas"]["week_ago"] is not None:
+        assert dash["hy_oas"]["direction"] == _ctx_direction(
+            dash["hy_oas"]["current"], dash["hy_oas"]["week_ago"])
+    # What changed: the motion word follows the stated threshold
+    # rule on the week's depth change, the depths recompute from
+    # the closes against the peak, now and the low match the
+    # current block, and the low-moved flag matches the two lows.
+    wc = context["what_changed"]
+    assert wc["word"] in MOTION_WORDS, wc
+    assert wc["threshold_pp"] == MOTION_THRESHOLD_PP, wc
+    assert wc["word"] == _motion_word(wc["week_change_pp"]), wc
+    assert wc["week_change_pp"] == round(
+        wc["now"]["depth_pct"] - wc["week_ago"]["depth_pct"], 2), wc
+    assert wc["month_change_pp"] == round(
+        wc["now"]["depth_pct"] - wc["month_ago"]["depth_pct"], 2), wc
+    for e in (wc["now"], wc["week_ago"], wc["month_ago"], wc["low"]):
+        assert abs(e["depth_pct"]
+                   - (e["close"] / wc["peak_close"] - 1) * 100) < 0.02, e
+    assert wc["as_of"] == wc["now"]["date"] == context["daily_as_of"], wc
+    assert wc["week_ago"]["date"] < wc["now"]["date"], wc
+    assert wc["month_ago"]["date"] < wc["week_ago"]["date"], wc
+    assert abs(wc["now"]["depth_pct"]
+               - context["current"]["drawdown_pct"]) < 0.06, wc
+    assert abs(wc["low"]["depth_pct"]
+               - context["current"]["low_pct"]) < 0.06, wc
+    assert wc["low"]["date"] == context["current"]["low_date"], wc
+    if wc["low_week_ago"] is not None:
+        assert wc["low_moved_week"] == (
+            wc["low"]["close"] < wc["low_week_ago"]["close"]), wc
+    assert wc["text"].startswith("What changed: the fall is "
+                                 + wc["word"]), wc["text"]
+    assert "None" not in wc["text"] and "nan" not in wc["text"].lower()
+    # What would change the answer: one row per condition, in
+    # order; the three marker rows' fired flags match the markers
+    # and the top-line count; every distance recomputes from the
+    # sibling blocks; no halted CP spread appears as a trigger.
+    wwc = context["what_would_change"]
+    rows = {r["id"]: r for r in wwc["rows"]}
+    assert list(rows) == ["hy_oas", "pe", "unemployment", "depth",
+                          "ofr_fsi", "ai_capex"], rows
+    assert wwc["fired_count"] == tl["fired_count"], wwc
+    assert rows["hy_oas"]["fired"] == context["markers"]["hy_above_5"]
+    assert rows["pe"]["fired"] == context["markers"]["pe_rising"]
+    assert rows["unemployment"]["fired"] == \
+        context["markers"]["unemployment_rising"]
+    for r in wwc["rows"]:
+        assert r["condition"] and r["current"] and r["trigger"], r
+        assert r["distance"] and r["meaning"], r
+        assert "CP–OIS" not in r["condition"]
+        assert "FRA–OIS" not in r["condition"]
+        if r["fired"]:
+            assert r["distance"].startswith("Fired"), r
+    hy_row = rows["hy_oas"]
+    assert hy_row["current_value"] == hy
+    assert hy_row["trigger_value"] == 5.0
+    assert hy_row["distance_bp"] == round((5.0 - hy) * 100)
+    pe_row = rows["pe"]
+    assert pe_row["current_value"] == \
+        context["earnings"]["current"]["pe_latest"]
+    assert pe_row["trigger_value"] == \
+        context["earnings"]["current"]["pe_at_peak"]
+    assert pe_row["distance_points"] == round(
+        pe_row["trigger_value"] - pe_row["current_value"], 2)
+    un_row = rows["unemployment"]
+    assert un_row["current_value"] == \
+        context["macro"]["current_unrate_latest"]
+    assert un_row["trigger_value"] == round(
+        context["macro"]["episodes"][-1]["unrate_at_peak"] + 0.5, 1)
+    assert un_row["distance_pp"] == round(
+        un_row["trigger_value"] - un_row["current_value"], 1)
+    depth_row = rows["depth"]
+    assert depth_row["current_value"] == \
+        context["current"]["drawdown_pct"]
+    assert depth_row["low_value"] == context["current"]["low_pct"]
+    assert depth_row["trigger_value"] == -20.0
+    assert depth_row["trigger_level"] == round(
+        context["current"]["peak_close"] * 0.8, 2)
+    assert depth_row["fired"] == (
+        context["current"]["low_pct"] <= -20.0)
+    assert [c["id"] for c in depth_row["crossings"]] == \
+        [e["id"] for e in rep["episodes"]
+         if e["status"] == "complete"]
+    ofr_row = rows["ofr_fsi"]
+    assert ofr_row["current_value"] == \
+        context["funding"]["ofr_fsi"]["value"]
+    assert ofr_row["trigger_value"] == 0.0
+    assert ofr_row["distance_points"] == round(
+        -ofr_row["current_value"], 3)
+    assert ofr_row["fired"] == (ofr_row["current_value"] >= 0)
+    ai_row = rows["ai_capex"]
+    assert ai_row["current_value"] == context["financing"]["capex_ocf"]
+    assert ai_row["trigger_value"] == 1.0
+    assert ai_row["headroom_bn"] == \
+        context["financing"]["fed7_fcf_ttm_bn"]
+    assert ai_row["fired"] == (
+        context["financing"]["capex_ocf"] >= 1.0)
+    assert wwc["intro"] and wwc["caveat"], wwc
+    if tl["fired_count"] == 0:
+        assert wwc["intro"].startswith(
+            "None of the three markers has fired"), wwc["intro"]
+    # The buildout scale block: every share recomputes from the
+    # financing block's dollar figures and the stated GDP
+    # denominators, and the interpretation follows the stated rule.
+    fin = context["financing"]
+    scale = fin["scale"]
+    assert scale["capex_bn"] == fin["fed7_capex_ttm_bn"], scale
+    assert scale["commitments_bn"] == \
+        fin["ecb8_off_balance_sheet_bn"], scale
+    assert scale["telecom_capex_bn"] == \
+        fin["telecom_2000"]["capex_2000_bn"], scale
+    assert abs(scale["capex_pct_gdp"]
+               - scale["capex_bn"] / scale["gdp_bn"] * 100) < 0.02, \
+        scale
+    assert abs(scale["commitments_pct_gdp"]
+               - scale["commitments_bn"] / scale["gdp_bn"] * 100) \
+        < 0.02, scale
+    assert abs(scale["telecom_pct_gdp"]
+               - scale["telecom_capex_bn"]
+               / scale["telecom_gdp_bn"] * 100) < 0.02, scale
+    assert abs(scale["capex_share_vs_telecom"]
+               - scale["capex_pct_gdp"]
+               / scale["telecom_pct_gdp"]) < 0.02, scale
+    assert scale["interpretation"] == _scale_interpretation(
+        scale["capex_pct_gdp"], scale["telecom_pct_gdp"]), scale
+    assert scale["gdp_quarter"] and scale["gdp_source"], scale
+    assert scale["caveat"] and scale["market_cap_note"], scale
+    # The 2022 false alarm: four columns in order, six marks in
+    # order, the verdict and counts following the majority rule,
+    # and 2022's depth recomputing from its peak/trough closes.
+    # 2022 is a comparison column, never an eighth charted
+    # episode: the representative set stays at seven.
+    assert len(rep["episodes"]) == 7, rep["episodes"]
+    fa = context["false_alarm_2022"]
+    assert [c["id"] for c in fa["columns"]] == \
+        ["2022", "current", "2000", "2007"], fa["columns"]
+    assert [e["id"] for e in fa["episodes"]] == \
+        ["2022", "current", "2000", "2007"], fa["episodes"]
+    assert [m["id"] for m in fa["marks"]] == \
+        ["valuation", "depth", "earnings", "credit",
+         "unemployment", "macro_backdrop"], fa["marks"]
+    for m in fa["marks"]:
+        assert m["points_to"] in ("like_2022", "like_2000_2007",
+                                  "unknown"), m
+        assert m["label"] and m["detail"], m
+    verdict, n22, ncrash = _false_alarm_verdict(fa["marks"])
+    assert fa["verdict"] == verdict, fa["verdict"]
+    assert fa["verdict"] in FALSE_ALARM_VERDICTS, fa["verdict"]
+    assert fa["counts"] == {"like_2022": n22,
+                            "like_2000_2007": ncrash}, fa["counts"]
+    assert fa["intro"] and fa["headline"] and fa["verdict_text"]
+    assert fa["caveat"], fa
+    for r in fa["rows"]:
+        assert r["mark"] and len(r["values"]) == 4, r
+        assert all(v and "None" not in v and "nan" not in v.lower()
+                   for v in r["values"]), r
+    fa22 = fa["episodes"][0]
+    depth22 = -round((fa22["peak_close"] - fa22["trough_close"])
+                     / fa22["peak_close"] * 100, 2)
+    assert abs(depth22 - fa22["depth_pct"]) < 0.01, fa22
+    assert fa22["peak_date"] < fa22["trough_date"] \
+        < fa22["regain_date"], fa22
+    # The earnings/credit/unemployment marks must follow their
+    # stated thresholds against the sibling blocks.
+    fa_cur = fa["episodes"][1]
+    earn_mark = next(m for m in fa["marks"]
+                     if m["id"] == "earnings")
+    assert earn_mark["points_to"] == (
+        "like_2022" if fa_cur["pe_change_pct"] <= 0
+        else "like_2000_2007"), earn_mark
+    credit_mark = next(m for m in fa["marks"]
+                       if m["id"] == "credit")
+    assert credit_mark["points_to"] == (
+        "like_2022" if hy < 5.0 else "like_2000_2007"), credit_mark
+    assert fa_cur["hy_latest"] == hy, fa_cur
+
+
+# ----------------------------------------------------------------------
 # GDP episodes (NBER recessions from USREC; archive fallback when the
 # USREC fetch fails)
 # ----------------------------------------------------------------------
@@ -2031,6 +4693,7 @@ def build(transports=None, repo=None, today=None) -> dict:
     arch_annual = load_archive_annual(data_dir)
     arch_bundle = load_archive_bundle(data_dir)
     arch_daily = load_archive_daily(data_dir)
+    arch_nominal_gdp = load_archive_nominal_gdp(data_dir)
 
     # ---------------- fetch ----------------
     shiller = _fetch(statuses, "shiller",
@@ -2060,6 +4723,8 @@ def build(transports=None, repo=None, today=None) -> dict:
                            transport=transports.get("fred_fedfunds"))
     fred_gdpc1 = _fetch(statuses, "fred_gdpc1", fetch_fred_series,
                         "GDPC1", transport=transports.get("fred_gdpc1"))
+    fred_gdp = _fetch(statuses, "fred_gdp", fetch_fred_series,
+                      "GDP", transport=transports.get("fred_gdp"))
     fred_usrec = _fetch(statuses, "fred_usrec", fetch_fred_series,
                         "USREC", transport=transports.get("fred_usrec"))
     maddison = _fetch(statuses, "maddison", fetch_maddison,
@@ -2137,6 +4802,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         fresh_pop = _interpolate_population(
             mw_pop, last_year_needed=last_q_year)
     quarterly = assemble_quarterly(arch_quarterly, fred_gdpc1, fresh_pop)
+    nominal_gdp = assemble_nominal_gdp(arch_nominal_gdp, fred_gdp)
 
     # ---------------- annual ----------------
     annual = assemble_annual(arch_annual, maddison, mw_gdp, mw_pop)
@@ -2240,6 +4906,8 @@ def build(transports=None, repo=None, today=None) -> dict:
     monthly.write_csv(data_dir / "monthly.csv")
     quarterly.write_csv(data_dir / "quarterly.csv")
     annual.write_csv(data_dir / "annual_gdp.csv")
+    if nominal_gdp.height:
+        nominal_gdp.write_csv(data_dir / "nominal_gdp.csv")
     if daily is not None:
         daily.write_csv(data_dir / "daily.csv")
 
@@ -2267,6 +4935,8 @@ def build(transports=None, repo=None, today=None) -> dict:
         "unrate": _last_non_null_date(macro["unrate"], "value"),
         "fedfunds": _last_non_null_date(macro["fedfunds"], "value"),
         "gdpc1": str(quarterly["date"].max()),
+        "nominal_gdp": (str(nominal_gdp["date"].max())
+                        if nominal_gdp.height else None),
         "population": str(quarterly["date"].max()),
         "usrec": usrec_as_of,
         "gdppc": (str(annual.filter(
@@ -2309,6 +4979,28 @@ def build(transports=None, repo=None, today=None) -> dict:
         if current_daily:
             current_episode.update(current_daily)
 
+    # ---------------- context section ----------------
+    # Recomputed from the assembled frames and the site's AI
+    # financing and pulse bundles in the tree, so the "where are we"
+    # numbers stay current on every run. If the bundles are missing
+    # or the AI re-derivation disagrees with them, keep the last
+    # archived context and record the error — the run never fails
+    # over the context section, and the page never shows a context
+    # built from unchecked inputs.
+    context = None
+    if current_episode is not None:
+        try:
+            context = build_context(rep, monthly, repo, current_episode,
+                                    as_of, daily_as_of,
+                                    daily=daily, macro_frames=macro,
+                                    nominal_gdp=nominal_gdp)
+            validate_context(context, rep)
+        except Exception as e:  # noqa: BLE001 - keep-last-good policy
+            statuses["context"] = {"status": "error",
+                                   "error": str(e)[:200]}
+    if context is None and arch_bundle is not None:
+        context = arch_bundle.get("context")
+
     pkg = {
         "meta": {
             "as_of": as_of,
@@ -2325,6 +5017,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         "crises": crises_out,
         "windows": windows,
         "representative": rep,
+        "context": context,
         "gdp_episodes": {
             "meta": {
                 "rule": "Episodes are NBER business-cycle recessions. Peak month = month before FRED USREC first turns 1 in each episode; trough = last recession month. Peak quarter = calendar quarter containing the peak month. Depth = peak-to-trough percent fall in real GDP per capita.",
@@ -2444,6 +5137,15 @@ def build(transports=None, repo=None, today=None) -> dict:
                 "status": statuses.get("fred_gdpc1", {}).get("status", "error"),
                 "last_observation": last_obs["gdpc1"],
                 "n_observations": quarterly.height,
+            },
+            "nominal_gdp": {
+                "source": "FRED GDP (BEA)",
+                "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDP",
+                "definition": "Nominal GDP, billions of dollars, SAAR",
+                "frequency": "quarterly",
+                "status": statuses.get("fred_gdp", {}).get("status", "error"),
+                "last_observation": last_obs["nominal_gdp"],
+                "n_observations": nominal_gdp.height,
             },
         },
     }

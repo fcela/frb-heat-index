@@ -78,7 +78,10 @@ charts narrow, for readability. The seven are the known crises:
 (−25.4%) is the shallowest of the set and its slow-grind shape
 duplicates 1973–74, so it adds no comparison the other seven do not
 already give. Its peak (January 3, 2022, 4,796.56) and trough
-(October 12, 2022, 3,577.03) were still computed from the daily closes.
+(October 12, 2022, 3,577.03) were still computed from the daily closes,
+and it gets its own comparison section below ("The 2022 false
+alarm") — a table next to the current episode and 2000/2007, not
+an eighth charted line.
 
 ### How each peak was determined (all from the data, at build time)
 
@@ -148,6 +151,410 @@ CAPE levels at each episode's CAPE peak month: 1929: 32.56; 1973:
 current: 2026-Q3 (latest published; the market-peak quarter 2026-Q4
 is not yet published).
 
+## Is this time different? (context section)
+
+The charts show the shape of each fall. The context section answers
+the question the current episode raises — is this the start of
+something like 2000 or 2007, or nothing like them — by comparing the
+current episode against the six completed ones on seven dimensions,
+one row per dimension: the current number, the closest historical
+analogue, and a verdict (similar / different / mixed / unknown).
+Every number is computed by the builder (`src/crises/build_crises.py`,
+`build_context`) from the assembled frames and the site's own AI
+financing and pulse bundles, at every daily build — the "where are
+we" numbers stay current, and the verdicts follow the rules below,
+not anyone's judgement. The section does not forecast a trough or a
+date; the recovery row states the range of what followed a fall of
+this size, and that is the honest statement.
+
+- **Valuation at the peak.** CAPE and trailing P/E at each episode's
+  market-peak month, from the monthly series (the current episode's
+  P/E is a publisher's estimate, flagged in the data). Verdict from
+  the current CAPE against the highest completed episode's CAPE
+  (dot-com, 43.22 at its market peak): 90% or more of it — similar;
+  75–90% — mixed; below 75% — different. On the December 10, 2026
+  build: current CAPE 40.60 (94% of dot-com), P/E 25.4 — similar,
+  the second-most expensive ever by CAPE and third-highest by P/E
+  (dot-com 28.31, COVID 26.42).
+- **Depth and speed so far.** Daily close at month +2 and the low in
+  months 0–2, per episode, from the daily windows. The nearest
+  analogue is the episode whose low in months 0–2 is closest to the
+  current episode's. The verdict is always mixed: a fall of this size
+  two months in is consistent with both the worst slow grinds and a
+  routine correction, and the section says so. On this build: current
+  −7.2% on December 9 (low −11.6% on November 20); nearest analogue
+  dot-com, −8.4% at month +2 (low −11.2%).
+- **Earnings: prices or earnings?** Trailing P/E at the peak month,
+  one and two months on, and a year on, from the monthly series; the
+  current episode's latest P/E. Verdict: the current P/E has fallen
+  since the peak month (multiple compression — prices falling faster
+  than trailing earnings) — different from 2007, where the P/E rose
+  from the peak because earnings collapsed faster than prices; risen
+  — similar to 2007. On this build: current P/E 25.4 → 23.7 in
+  November 2026 (−6.8%) — different; 2007 rose 20.68 → 22.35 by
+  month +2 and 27.22 by month +12.
+- **What is being financed.** The AI buildout from the site's AI
+  financing bundle (`docs/data/ai_financing.json`), re-derived in the
+  builder from the per-firm stack and checked against the bundle's
+  own aggregates (a mismatch fails the build of the section and the
+  last archived context is kept): Fed-seven capital expenditure and
+  operating cash flow over the last twelve months, free cash flow,
+  debt, and the ECB-eight off-balance-sheet commitments, against the
+  2000 telecom boom. Verdict: aggregate capex below annual operating
+  cash flow with positive free cash flow — mixed (cash-flow funded in
+  aggregate, but commitments are several times annual cash flow and
+  some firms are already FCF-negative); capex at or above cash flow
+  — similar to 2000's debt-funded boom. On this build: Fed-seven
+  capex $702bn against $923bn of operating cash flow (76%), free cash
+  flow +$221bn, debt $642bn; ECB-eight commitments $4,842bn, 5.2
+  times annual operating cash flow; Oracle (capex 1.61× cash flow)
+  and Amazon (1.28×) are free-cash-flow negative — mixed. The 2000
+  comparison is Doms (2004), FRBSF Economic Review: capital spending
+  by publicly traded US telecom service companies, $47bn (1995) to
+  $121bn (2000) to $49bn (2002); vendor financing at least $25.6bn
+  outstanding at end-1999. The bundle's Nvidia guarantees ($118bn)
+  and neocloud agreements ($32bn, excluded from the commitment
+  totals) are the supplier-standing-behind-customers figure.
+- **How big is the buildout?** Directly after the financing
+  paragraph, inside this section, the buildout's dollar figures are
+  put on denominators a reader can judge, because "$4.8 trillion of
+  commitments" alone does not say whether the claim on the economy
+  is bubble-sized or manageable, and raw dollars do not compare
+  across the 26 years since 2000. The denominator is nominal GDP:
+  FRED series GDP (BEA, billions of dollars, seasonally adjusted
+  annual rate, via the FRED fredgraph CSV), archived in
+  `data/crises/nominal_gdp.csv` (1947-Q1 to the latest quarter) and
+  re-fetched at every daily build; a failed fetch keeps the archive.
+  Today's shares use the latest published quarter's SAAR level — one
+  year's GDP at that quarter's pace: Fed-seven trailing-twelve-month
+  capex over that GDP, and ECB-eight off-balance-sheet commitments
+  over the same GDP. Capex is a flow, so its share is flow over
+  flow; commitments are a stock of multi-year obligations, so their
+  share measures the stock against one year's GDP, not one year of
+  spending, and the block says so. The 2000 comparison is on the
+  same scale, computed the same way: Doms (2004) telecom capex at
+  its 2000 peak ($121bn, as above) over 2000 annual nominal GDP,
+  where annual GDP is the mean of the four 2000 quarters of the same
+  FRED series (each quarter is already an annual rate). The
+  interpretation sentence follows a stated rule, recomputed at
+  every build: the AI capex share of GDP against the telecom share
+  — larger, smaller, or about the same (within 0.05 percentage
+  points counts as the same) — with the ratio of the two shares. No
+  share of market value is shown: the AI financing bundle carries
+  no firm market capitalisations and the pulse bundle's S&P 500
+  series is an index level, not a market cap, so the site has no
+  honest market-value denominator and does not import an aggregator
+  number. The commitments share of the firms' own operating cash
+  flow (5.2 times) is stated in the financing paragraph above and
+  is not repeated as if new. On this build: nominal GDP $33,056bn
+  at an annual rate in 2026-Q3; AI capex $702bn is 2.12% of GDP;
+  ECB-eight commitments $4,842bn are 14.65% of one year's GDP;
+  telecom capex $121bn was 1.18% of 2000 GDP ($10,251bn) — so
+  today's AI capex is a larger claim on the economy than telecom
+  capex was at its peak, 1.8 times the share.
+- **Credit and funding stress.** Live values from the site's pulse
+  bundle (`docs/data/pulse/_meta.json`): HY, IG and BBB option-adjusted
+  spreads, the OFR Financial Stress Index, the cross-currency basis,
+  bill share and marketable WAM. Verdict from the HY OAS level: below
+  5% — different (no stress priced); 5–8% — mixed; above 8% —
+  similar (stress priced). On this build: HY OAS 3.55% (December 4),
+  IG 0.94%, BBB 1.18%, OFR FSI −2.23 (December 3), cross-currency
+  basis +74.8bp (December 1) — different. The two CP spreads are
+  stopped, not calm: the CP–OIS proxy last printed −0.07 on November
+  24 and the FRA–OIS proxy −0.11 on November 18 — FRED halted the
+  underlying CP series, so they carry no current signal, and the
+  builder marks any funding spread with no print in over ten days as
+  stopped. The historical HY anchors are compiled history of the ICE
+  BofA US High Yield OAS (FRED BAMLH0A0HYM2): January 2000 4.78%,
+  widening to 9.16% by end-2000 and 11.20% on October 10, 2002;
+  all-time low 2.41% on June 1, 2007; all-time peak 21.82% on
+  December 15, 2008; 10.87% on March 23, 2020. FRED now carries only
+  a rolling three-year window for this series, so the history is
+  carried as documented constants, not re-fetched.
+- **Macro backdrop.** Unemployment, Fed funds, and CPI YoY at the
+  market-peak month, per episode, from the macro windows. October
+  2025 CPI was never published, so the current episode's CPI YoY at
+  its peak month is null; the section uses the latest published month
+  at or before the peak (September 2026, 3.74%) and says which month
+  it is. Verdict against the dot-com peak: unemployment within 1pp
+  and CPI within 0.5pp — similar; one of the two within — mixed;
+  neither — different. On this build: current 4.1% / 3.88% / 3.7%
+  against dot-com 4.0% / 5.85% / 3.8% — similar. Rates were cut into
+  this peak (4.09% a year earlier) while 2000 hiked into its peak
+  (4.81% to 5.85%); 2007 also cut into its peak (5.25% to 4.76%).
+- **What happened next.** For each completed episode, the nominal
+  price change at +12, +24 and +36 months from the daily windows,
+  the trough depth, months to trough, regain date, and real GDP per
+  capita at +12 and +24 months and its post-peak minimum from the GDP
+  windows. The verdict is always unknown: the range of what followed
+  a fall of this size is the statement, not a forecast. On this
+  build: at +12 months, +15.6% (COVID) to −37.1% (financial crisis).
+
+**The three markers.** The bad paths are set apart from the benign
+ones by three things, and the section checks all three from the
+numbers above: a rising trailing P/E (earnings collapsing faster than
+prices, the 2007 signature), HY OAS at or above 5% (credit widening),
+and unemployment more than 0.5pp above its peak-month level. On the
+December 10, 2026 build none of the three has fired: the P/E is
+falling, HY OAS is 3.55%, unemployment is 4.0% in November against
+4.1% at the peak.
+
+**The top-line answer and the marker dashboard.** At the top of the
+page, above the charts, a short answer box and a marker dashboard
+give the one-stop-shop read, both recomputed by the builder
+(`build_context`) at every daily build from the numbers above —
+never a hardcoded judgement. The answer is one headline and two
+plain sentences: the headline and the first sentence follow from how
+many of the three markers have fired plus the valuation verdict —
+three fired, "Headed for trouble."; two, "Trouble is building.";
+one, "One warning sign has fired."; none fired, "No crash signal
+yet", qualified by how expensive the market is (valuation similar:
+"Expensive, but no crash signal yet."; mixed: "No crash signal yet
+— expensive, not extreme."). The first sentence carries the deciding
+numbers — the depth vs the peak (and the low so far), the HY OAS
+level against its 5% marker, the P/E direction since the peak, and
+the unemployment level against its peak-month level — so the answer
+is checkable at a glance; the second sentence is the standing
+caveat that the test is what happens next, not what has happened so
+far. The dashboard has one row per marker: the current value and
+its date, the threshold that fires it, fired-or-not, and recent
+direction. Direction comes from data already in the tree: HY OAS
+is daily, so it shows the value a week ago and a month ago from the
+pulse bundle's daily history (`docs/data/pulse.json`, FRED
+BAMLH0A0HYM2); trailing P/E and unemployment are monthly, so they
+show the value a month ago — from the monthly P/E series and from
+the current episode's monthly unemployment window — and say plainly
+that they have no weekly value. If a history is missing on a run,
+the row shows the current value without direction and says why;
+nothing is invented. On this build: "Expensive, but no crash signal
+yet." — the market 7.2% below its October 2026 peak (low 11.6% on
+November 20) and the second-most expensive ever by CAPE (40.6, 94%
+of the dot-com peak), with the P/E compressed 6.8% since the peak
+(25.4 → 23.7 in November), HY OAS 3.55% on December 4 (3.68% a week
+ago, 3.32% a month ago), and unemployment 4.0% in November (4.1% a
+month ago, 4.1% at the peak).
+
+**What changed.** Directly under the answer box, a one-or-two-line
+note says how the current episode itself has moved since a week
+ago, recomputed by the builder (`build_context`) at every daily
+build from the daily closes (`data/crises/daily.csv`, Yahoo ^GSPC)
+— never hardcoded. It gives the depth vs the peak close (percent
+change, 0 at the peak) now, a week ago, and a month ago, where "a
+week ago" is the last close at or before seven days before the
+latest close and "a month ago" the last close at or before thirty
+days before it (the dashboard's month convention), with each date
+stated. One word carries the motion, by a stated rule on the
+week's change in depth, in percentage points: at least 0.5pp
+deeper than a week ago is "deepening", at least 0.5pp shallower
+is "recovering", and anything between is "stalling". Half a point
+is a stated convention, not an estimated breakpoint: smaller
+weekly moves are ordinary noise at this depth, larger ones change
+how far into the fall the market is. The note also says whether
+the low since the peak moved this week — the minimum close from
+the peak date to the latest close, compared with the same low as
+it stood a week ago — so a week that set a new low but closed
+higher says both things instead of hiding one behind the word.
+The note covers the market's own path only: the markers' motion
+is in the dashboard below it, and the note does not say whether
+the top-line answer itself changed over the week, because the
+monthly markers (trailing P/E, unemployment) carry no publication
+vintage in the archive, so last week's headline cannot be
+rebuilt honestly from it. On this build: "What changed: the fall
+is deepening — −7.2% vs the peak now (Dec 9), −5.3% a week ago
+(Dec 2), −3.4% a month ago (Nov 9), 1.8pp deeper than a week ago.
+The low since the peak has not moved this week: −11.6% on
+Nov 20."
+
+**What would change the answer.** Directly below the answer box and
+the marker dashboard, a trigger table lists the conditions under
+which the current episode would start to look like a real crash
+path: condition, current value, trigger value, distance to the
+trigger, fired-or-not, and what firing would mean. Every number is
+recomputed by the builder (`build_context`) at every daily build
+from the same blocks as the dashboard and the comparison table —
+nothing is hardcoded — and a fired condition says so in its row.
+The intro counts fired markers exactly as the top-line rule does,
+so the table and the headline cannot disagree. The conditions and
+the basis for each threshold:
+
+- **HY OAS reaches 5%.** The funding verdict's own boundary (below
+  5% different, 5–8% mixed, above 8% similar): 5% sits above the
+  calm range the anchors show (2.41% at the June 2007 tightest,
+  4.78% in January 2000 and already widening) and below the levels
+  that priced real stress (10.87% in March 2020, 21.82% in
+  December 2008). It is a stated convention, not an estimated
+  breakpoint. Distance is in basis points, with the fastest
+  widening of that size in the daily history the pulse bundle
+  carries (FRED BAMLH0A0HYM2, a rolling three-year window since
+  April 2026, so the speed check covers only that window — it
+  cannot say how fast 2007 widened, and does not pretend to). On
+  this build: 3.55% on December 4, 145bp away; the fastest
+  widening of that size in the window took 13 days (3.09% on
+  March 25, 2025 to 4.61% on April 7, 2025).
+- **Trailing P/E rises above its peak-month level.** The earnings
+  marker's definition: a P/E rising while prices fall means
+  earnings are collapsing faster than prices, the 2007 signature.
+  Distance is in P/E points and percent. On this build: 23.68 in
+  November 2026 against 25.4 at the peak month — a rise of more
+  than 1.72 points (+7.3%) fires it.
+- **Unemployment rises more than 0.5pp above its peak-month
+  level.** The macro marker's definition: half a point is several
+  times a typical month's move (the median absolute monthly change
+  in the current episode's ±36-month window is 0.1pp), so it is a
+  deterioration, not noise, and it is measured from the peak month
+  because unemployment never rises before the peak. On this build:
+  4.0% in November 2026 against 4.1% at the peak — more than 0.6pp
+  of rise fires it (above 4.6%).
+- **The fall reaches 20%.** The usual bear-market definition, and
+  the same 20% bar the crisis rule uses (there on monthly
+  averages; here on daily closes, so the trigger is a close at or
+  below 80% of the peak close). The row gives that price level,
+  the further fall it is from the latest close, and when each
+  completed episode first closed 20% below its peak and where it
+  eventually troughed — with the caveat that the episode set is
+  selected for deep falls, so crossing alone proves little; the
+  timing is the information. On this build: −7.2% on December 9
+  (low −11.6% on November 20), trigger a close at or below
+  6,255.14 against a peak of 7,818.93 — 13.8% below the latest
+  close. The crashes crossed within two months (COVID +0.7, 1929
+  +1.4, 1987 +1.8); the slow grinds took nine months or more
+  (financial crisis +9.0, 1973–74 +10.5, dot-com +11.6) and kept
+  falling long after crossing.
+- **OFR Financial Stress Index reaches 0.** Zero is the index's
+  average-stress level by construction (the pulse bundle's
+  definition: 0 = average stress, positive = above average), so
+  the trigger is stress broadening beyond high yield into the 33
+  market variables the index combines. It is not one of the three
+  markers and does not change the headline by itself. Stressed
+  reference values come from the pulse bundle's own daily history
+  (from January 2000): the 90th percentile and the maximum. The
+  two halted CP spreads (CP–OIS, FRA–OIS) are never used as live
+  triggers. On this build: −2.23 on December 3, 2.23 points below
+  the line; 90th percentile 4.56, maximum 29.32 on October 10,
+  2008.
+- **AI capex reaches operating cash flow.** The financing
+  verdict's own rule (capex at or above cash flow flips it to
+  "similar" to 2000), on the Fed-seven trailing-twelve-month
+  aggregates re-derived from the AI financing bundle. Distance is
+  stated both ways: the capex rise at unchanged cash flow, and
+  the cash-flow fall at unchanged capex. The sharper crack —
+  capex guidance cuts, or a commitment counterparty failing to
+  pay — has no numeric trigger in any bundle this site tracks;
+  the row states that condition qualitatively and says so,
+  against the commitment total the bundle does track. On this
+  build: $702bn capex against $923bn operating cash flow
+  (0.76×); capex could rise $221bn, or cash flow fall 23.9%,
+  before the two meet; commitments $4,842bn, 5.2 times annual
+  operating cash flow.
+
+The table closes with a caveat computed from the episode windows:
+at month +2 in the completed episodes, the P/E marker had fired in
+only the financial crisis and the unemployment marker in only
+COVID (HY OAS cannot be checked that far back in the bundle's
+window). Markers that have not fired two months in are weak
+evidence; the distances are the thing to watch.
+
+**The 2022 false alarm.** Directly below the trigger table, a
+comparison section asks the reader's natural question — is this
+2022 again? 2022 is the only recent false alarm: the market fell
+about a quarter and recovered without a recession (the bundle's
+NBER episode list has no peak between February 2020 and the
+latest data). It is still not one of the seven charted episodes,
+for the stated reason — the shallowest fall of the set, its
+slow-grind shape duplicating 1973–74 — and this section does not
+add it as an eighth line. It puts 2022 next to the current
+episode and next to 2000/2007 in a table, on the marks that
+decided the outcome, every number recomputed by the builder
+(`build_context`) at every daily build from the site's own
+archives and bundles.
+
+Definitions. The 2022 peak is determined the same way as the
+charted episodes' peaks: the maximum daily close (Yahoo ^GSPC,
+`data/crises/daily.csv`) inside a calendar search window
+spanning the run-up, 2021-01-01–2022-12-31. The trough is the
+minimum close after the peak before the price regains the peak;
+depth is percent change vs the peak; months are fractional
+(days / 30.4375). On the December 10, 2026 build: peak
+January 3, 2022 at 4,796.56; trough October 12, 2022 at
+3,577.03, −25.4%, 9.3 months to the trough; peak regained
+January 19, 2024. Valuation is CAPE and trailing P/E at each
+episode's market-peak month from the monthly series (the
+current P/E is a publisher's estimate, flagged). Depth at
+month +2 is the daily close at fractional month +2 on the same
+rounded grid as the representative daily windows, with the low
+in months 0–2 beside it. The P/E path and unemployment compare
+the peak month with month +2; for the current episode, whose
+month +2 monthly prints are not yet published, they use the
+latest published month and the table says which. Unemployment,
+Fed funds (monthly average), and CPI YoY at the peak come from
+the macro frames; where CPI YoY at the peak month is null
+(October 2025 CPI was never published, so the current peak
+month has none), the latest published month at or before the
+peak is used and stated, as in the macro dimension above.
+
+HY OAS is the one mark that cannot be compared level for
+level. The pulse bundle's daily HY history starts
+October 16, 2023, after the 2022 trough, and FRED
+(BAMLH0A0HYM2) now carries only a rolling three-year window
+for the series, so 2022 spreads cannot be re-fetched from the
+primary source at build time. The 2022 cell therefore states
+that the spread is not tracked and is left empty; no value is
+filled in from an unverifiable source. The current episode's
+cell is the pulse bundle's daily history (value at the peak
+date and the latest value); the 2000/2007 cells are the
+documented anchors above with their own dates (January 2000
+4.78% → October 10, 2002 11.20%; June 1, 2007 2.41%, its
+tightest → December 15, 2008 21.82%), labelled as anchors, not
+as exact peak/trough prints. If the bundle's HY history ever
+reaches 2022, the builder fills the cell from it automatically.
+
+The verdict rule. Six marks, each pointing to 2022, to
+2000/2007, or unknown when its inputs are missing:
+
+- **Valuation at the peak** — nearest CAPE at the peak month:
+  the current value against 2022's, and against the nearer of
+  2000/2007.
+- **Depth at month +2** — nearest depth at month +2, the same
+  comparison.
+- **Earnings (P/E path)** — trailing P/E compressing since the
+  peak month points to 2022 (a valuation fall); rising points
+  to 2000/2007, the 2007 signature of earnings collapsing
+  faster than prices. (2000 also compressed at first; the
+  table shows it.)
+- **Credit (HY OAS)** — below 5% points to 2022 (no credit
+  event priced, the 2022 outcome); at or above 5% points to
+  2000/2007. This mark is against the stress threshold, not
+  against a 2022 level, because the 2022 level is not tracked;
+  the section says so.
+- **Unemployment** — a rise of more than 0.5pp from the
+  peak-month level points to 2000/2007; otherwise 2022. It is
+  a late marker: by month +2 it had not fired in 2000 or 2007
+  either, and the caveat says so.
+- **Macro backdrop** — nearest CPI YoY at the peak month, the
+  same comparison as valuation. This is the mark that
+  separates 2022's backdrop from the others: 2022 peaked into
+  high inflation with Fed funds near zero and hikes ahead of
+  it, an inflation shock being fought.
+
+The verdict is the majority of the marks that point somewhere;
+a tie is mixed, with the marks on each side named in the
+verdict text. It is never a hardcoded judgement. On the
+December 10, 2026 build the marks split 3–3, so the verdict is
+mixed: valuation (CAPE 40.6 against 36.9 in 2022, 43.2 in
+2000, 27.3 in 2007), depth at month +2 (−6.7% against −9.8%
+in 2022, −8.4% in 2000, −3.9% in 2007; the lows in months 0–2
+are −11.9%, −11.6%, −11.2% and −10.1%, so depth barely
+separates the four), and macro backdrop (CPI 3.7% and Fed
+funds 3.88% now; 2022 peaked at CPI 7.5% with Fed funds
+0.08%; 2000 at 3.8% / 5.85%, 2007 at 3.5% / 4.76%) point to
+2000/2007, while earnings (P/E 25.4 → 23.7, −6.8%, as in
+2022's 23.1 → 22.2, −4.0%; 2007 rose 20.7 → 22.4, +8.1%),
+credit (HY OAS 3.55%, below the 5% marker; 3.03% at the peak
+on October 6), and unemployment (4.1% at the peak → 4.0% in
+November 2026; 2022 fell 4.0% → 3.7% by month +2) point to
+2022. In words: the starting conditions look like 2000/2007,
+the outcome marks so far look like 2022.
+
 ## What the rule misses
 
 Four well-known falls do not meet the 20% bar on monthly-average data
@@ -198,11 +605,25 @@ below the line. The other three are not plotted anywhere.
   CAPE at peak, unemployment, federal funds rate, CPI inflation, BEA
   real GDP per capita, BEA real GDP, Maddison GDP per capita,
   MeasuringWorth real GDP — each plotting the representative episodes
-  overlaid. No chart plots two quantities, and nothing is hidden behind
-  a tab, toggle, or selector. The crisis table stays a table. The old
+  overlaid. No chart plots two quantities, and no quantity is hidden
+  behind a tab, toggle, or selector. The crisis table stays a table. The old
   drawdown chart is gone: it plotted the nominal series a second time
   (drawdown was numerically identical to the nominal window), so the
   nominal chart carries the trough labels instead.
+- **Hiding an episode hides it on every chart.** Clicking an episode in
+  the legend above the charts hides that episode's line, trough label
+  and callout on all twelve charts at once; clicking again brings it
+  back, and "Show all" restores everything. Hiding never hides a
+  quantity — every quantity keeps its chart — and at least one episode
+  always stays visible, so the guard refuses to hide the last one. A
+  chart whose own episodes are all hidden (the historical GDP charts
+  when 1929 is hidden) says so instead of going blank. Visibility is a
+  reader-side choice in the page session: it is never written into the
+  bundle, and the daily rebuild does not touch it. Trough labels are
+  placed from the visible lines only, so a hidden line never crowds a
+  visible label. The crisis table and the "Is this time different?"
+  verdicts are not affected by hiding: the table is the full record of
+  all eighteen crises, and the verdicts are computed from the bundle.
 - **Normalization is percent change vs peak, exactly 0.0 at the peak
   offset** for every rebased window (asserted at every build, along with
   depths recomputed from the series): y[t] / y[peak] − 1, in percent.
