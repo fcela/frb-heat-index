@@ -26,6 +26,19 @@
   .neg { color: #b2182b; } .pos { color: #2166ac; }
   .honesty p { margin: 0 0 0.6rem; }
   .honesty p:last-child { margin-bottom: 0; }
+  /* Legend toggle chips: real buttons, so they work from the
+     keyboard as well as the mouse. A hidden episode's chip is
+     dimmed with its label struck through; "Show all" is a small
+     pill button, disabled while nothing is hidden. */
+  .legend-chip { background: none; border: none; padding: 0; font: inherit;
+    color: inherit; cursor: pointer; white-space: nowrap; margin-right: 1.1rem; }
+  .legend-chip:hover strong, .legend-chip:focus-visible strong { text-decoration: underline; }
+  .legend-chip.is-hidden { opacity: 0.45; }
+  .legend-chip.is-hidden strong { text-decoration: line-through; }
+  .legend-reset { font: inherit; font-size: 0.85rem; padding: 0.1rem 0.6rem;
+    border: 1px solid #a8a294; border-radius: 999px; background: transparent;
+    color: inherit; cursor: pointer; white-space: nowrap; }
+  .legend-reset:disabled { opacity: 0.4; cursor: default; }
 </style>
 <script>
   // Set theme before first paint to avoid a flash.
@@ -120,7 +133,9 @@
         fastest recovery of all), and the <strong>Current (2026)</strong>
         episode — the live one to watch. 2022 was considered and left out:
         its fall was the shallowest of the set and its slow-grind shape
-        duplicates 1973–74. The current episode is dashed navy.</p>
+        duplicates 1973–74. The current episode is dashed navy.
+        Click an episode in the legend to hide it on every chart — click
+        again to bring it back, or use Show all.</p>
       <div id="market"></div>
       <div id="cape-peak"></div>
     </section>
