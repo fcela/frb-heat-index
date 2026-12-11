@@ -67,7 +67,7 @@ def _boom(url, timeout=60):
 FAILING_TRANSPORTS = {k: _boom for k in (
     "shiller", "multpl_price", "multpl_cape", "asc_pe", "bls", "yahoo",
     "fred_unrate", "fred_fedfunds", "fred_gdpc1", "fred_gdp",
-    "fred_usrec",
+    "fred_usrec", "fred_macro",
     "maddison", "measuringworth_gdp", "measuringworth_pop")}
 
 
@@ -2537,6 +2537,37 @@ def test_vintage_without_dividends_has_null_total_return():
     assert "data-crisis-tr" in js and "hasTr" in js
 
 
+def test_macro_archive_fetch_and_keep_last_good():
+    """Each FRED series becomes a monthly column; weekly claims are
+    averaged; a series that fails keeps its archived column."""
+    from src.crises import regime
+    import polars as pl
+
+    def fake(fid, transport=None):
+        if fid == "GS10":
+            raise RuntimeError("down")
+        if fid == "ICSA":
+            return pl.DataFrame({"date": [dt.date(2020, 3, 7), dt.date(2020, 3, 14), dt.date(2020, 4, 4)],
+                                 "value": [200.0, 300.0, 6000.0]})
+        return pl.DataFrame({"date": [dt.date(2020, 3, 1), dt.date(2020, 4, 1)], "value": [1.0, 2.0]})
+    frames, st = regime.fetch_macro(fake)
+    assert st["status"] == "live" and st["partial"][0].startswith("GS10")
+    assert "gs10" not in frames
+    assert frames["claims"]["value"].to_list() == [250.0, 6000.0]
+    archive = pl.DataFrame({"date": [dt.date(2019, 1, 1)], **{c: [9.0] for c in regime.MACRO_COLS}},
+                           schema={"date": pl.Date, **{c: pl.Float64 for c in regime.MACRO_COLS}})
+    out = regime.assemble(archive, frames)
+    # fetched columns replace history; the failed one keeps the archive
+    assert regime.column(out, "gs10") == {dt.date(2019, 1, 1): 9.0}
+    assert regime.column(out, "unrate") == {dt.date(2020, 3, 1): 1.0, dt.date(2020, 4, 1): 2.0}
+    with tempfile.TemporaryDirectory() as td:
+        out.write_csv(Path(td) / regime.ARCHIVE_NAME)
+        back = regime.load_archive(Path(td))
+        assert back.equals(out)
+    _, st2 = regime.fetch_macro(lambda fid, transport=None: (_ for _ in ()).throw(RuntimeError("x")))
+    assert st2["status"] == "error"
+
+
 def test_bundle_data_edges_and_fetch_summary():
     """The page's dated caveats and its source-status line read these
     meta fields, computed at every build rather than typed in."""
@@ -2549,7 +2580,7 @@ def test_bundle_data_edges_and_fetch_summary():
         "in_progress_month": "2026-12-01",
         "dividend_last": None}, meta["data_edges"]
     fs = meta["fetch_summary"]
-    assert fs["live"] == [] and len(fs["failed"]) == 14, fs
+    assert fs["live"] == [] and len(fs["failed"]) == 15, fs
     assert fs["context"] == "live"
     assert any(u.startswith("CAPE ends October 2026") for u in meta["unverified"])
     assert meta["unverified"][-1].startswith("December 2026 is excluded")
@@ -2681,6 +2712,7 @@ if __name__ == "__main__":
     test_page_label_placement_rules()
     test_page_label_placement_mirror()
     test_bundle_data_edges_and_fetch_summary()
+    test_macro_archive_fetch_and_keep_last_good()
     test_total_return_index_and_episode()
     test_vintage_without_dividends_has_null_total_return()
     test_base_rate_synthetic()
