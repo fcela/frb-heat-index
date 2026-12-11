@@ -65,6 +65,7 @@ import polars as pl
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.momentum.yahoo import fetch_daily_closes_full  # noqa: E402
 from src.pulse.fred import fetch_fred_csv  # noqa: E402
+from src.crises import regime  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO / "data" / "crises"
@@ -5011,6 +5012,9 @@ def build(transports=None, repo=None, today=None) -> dict:
                       "GDP", transport=transports.get("fred_gdp"))
     fred_usrec = _fetch(statuses, "fred_usrec", fetch_fred_series,
                         "USREC", transport=transports.get("fred_usrec"))
+    macro_frames, statuses["fred_macro"] = regime.fetch_macro(
+        fetch_fred_series, transport=transports.get("fred_macro"))
+    macro_hist = regime.assemble(regime.load_archive(data_dir), macro_frames)
     maddison = _fetch(statuses, "maddison", fetch_maddison,
                       transport=transports.get("maddison"))
     mw_gdp = _fetch(statuses, "measuringworth_gdp",
@@ -5206,6 +5210,8 @@ def build(transports=None, repo=None, today=None) -> dict:
         nominal_gdp.write_csv(data_dir / "nominal_gdp.csv")
     if daily is not None:
         daily.write_csv(data_dir / "daily.csv")
+    if macro_hist is not None:
+        macro_hist.write_csv(data_dir / regime.ARCHIVE_NAME)
 
     as_of = str(_month_end(last_complete))
     daily_as_of = (str(daily["date"].max()) if daily is not None
