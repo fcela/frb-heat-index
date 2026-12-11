@@ -772,6 +772,63 @@ function renderUnverified(data) {
   el.innerHTML = `<ul>${items}</ul>`;
 }
 
+/* ---------------- top-line answer + marker dashboard ----------------
+   Rendered at the top of the page, above the charts, from
+   data.context.top_line and data.context.marker_dashboard — both
+   recomputed by the builder at every daily build, never hardcoded.
+   fmt() returns "n/a" for null, so a missing value never renders
+   as undefined or NaN; a marker with no direction history says so
+   in its own cell. */
+function renderTopLine(data) {
+  const host = document.getElementById("top-line");
+  const dashHost = document.getElementById("marker-dashboard");
+  const ctx = data.context;
+  if (!ctx || !ctx.top_line) {
+    host.innerHTML = `<p class="blurb">The top-line answer could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    dashHost.innerHTML = "";
+    return;
+  }
+  const tl = ctx.top_line;
+  host.innerHTML = `<div class="answer-box">
+    <p class="answer-headline">${esc(tl.headline)}</p>
+    <p class="answer-text">${esc(tl.answer)}</p>
+    <p class="blurb">As of ${esc(shortDate(tl.as_of))}, ${esc(tl.as_of.slice(0, 4))}.
+      The rule behind this answer and the marker definitions are in the
+      <a href="methodology.md">methodology</a>.</p>
+  </div>`;
+  const rows = (ctx.marker_dashboard || []).map(m => {
+    const now = `${fmt(m.current, m.digits)}${m.unit || ""}` +
+      (m.current_date_label ? ` (${esc(m.current_date_label)})` : "");
+    const status = m.fired
+      ? `<span class="state-pill state-on">Fired</span>` : "Not fired";
+    let dir;
+    if (m.week_ago != null && m.month_ago != null) {
+      dir = `${fmt(m.week_ago, m.digits)}${m.unit || ""} a week ago` +
+        (m.week_ago_label ? ` (${esc(m.week_ago_label)})` : "") +
+        `, ${fmt(m.month_ago, m.digits)}${m.unit || ""} a month ago` +
+        (m.month_ago_label ? ` (${esc(m.month_ago_label)})` : "") +
+        ` — ${esc(m.direction || "—")} on the week`;
+    } else if (m.month_ago != null) {
+      dir = `${fmt(m.month_ago, m.digits)}${m.unit || ""} a month ago` +
+        (m.month_ago_label ? ` (${esc(m.month_ago_label)})` : "") +
+        ` — ${esc(m.direction || "—")}; no weekly value (monthly series)`;
+    } else {
+      dir = esc(m.week_ago_note || "No direction history in the bundle.");
+    }
+    return `<tr>
+      <td><strong>${esc(m.label)}</strong></td>
+      <td class="num">${now}</td>
+      <td>${esc(m.threshold_label)}</td>
+      <td>${status}</td>
+      <td>${dir}</td>
+    </tr>`;
+  }).join("");
+  dashHost.innerHTML = `<table class="pulse-table">
+    <thead><tr><th>Marker</th><th class="num">Now</th><th>Threshold that fires it</th><th>Status</th><th>Direction</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
 /* ---------------- "Is this time different?" ----------------
    The context section: a comparison table (one row per dimension)
    plus one paragraph per dimension, all numbers from
@@ -886,6 +943,7 @@ async function boot() {
   cachedData = data;
   renderFresh(data);
   renderRead(data);
+  renderTopLine(data);
   renderContext(data);
   renderMarket(data);
   renderMacro(data);
