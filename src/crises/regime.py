@@ -287,3 +287,141 @@ def recession_block(base: dict, macro) -> dict:
                      "cases, so read it as a rough guide."),
         }
     return out
+
+
+# ----------------------------------------------------------------------
+# 2. closest past falls
+# ----------------------------------------------------------------------
+
+ANALOG_FEATURES = [
+    ("cape", "CAPE", "valuation"),
+    ("credit_pp", "Baa minus Aaa corporate yield, points", "credit stress"),
+    ("curve_pp", "10-year minus 3-month Treasury, points", "yield curve"),
+    ("ip_yoy", "Industrial production, % change over 12 months", "economy"),
+    ("cpi_yoy", "CPI inflation, % over 12 months", "inflation"),
+    ("real_bill", "3-month bill minus CPI inflation, points", "policy"),
+    ("eps_yoy", "Trailing earnings, % change over 12 months", "earnings"),
+    ("days_to_10", "Trading days from the record to a 10% fall", "speed of the fall"),
+]
+
+
+def _monthly_cols(monthly):
+    cols = {}
+    for c in ("price_nominal", "cape", "pe_trailing", "cpi"):
+        s = monthly.select(["date", c]).drop_nulls(c)
+        cols[c] = dict(zip(s["date"].to_list(), s[c].to_list()))
+    return cols
+
+
+def state_at(month: dt.date, mcols: dict, macro) -> dict:
+    """The analog features at `month`, each from the latest value at or
+    before it (published series lag), None when the series had not
+    started or is more than 3 months stale."""
+    def at(series, m=month, lag=3):
+        d, v = latest(series, m)
+        if d is None or d < add_months(m, -lag):
+            return None
+        return v
+
+    def yoy(series, m=month):
+        # latest month with a value a year earlier too (October 2025
+        # CPI was never published, so October 2026 has no partner)
+        for k in range(0, 4):
+            d = add_months(m, -k)
+            v, p = series.get(d), series.get(add_months(d, -12))
+            if v is not None and p:
+                return (v / p - 1) * 100
+        return None
+
+    baa, aaa = column(macro, "baa"), column(macro, "aaa")
+    gs10, tb = column(macro, "gs10"), column(macro, "tb3ms")
+    b, a = at(baa), at(aaa)
+    g, t = at(gs10), at(tb)
+    cpi_y = yoy(mcols["cpi"])
+    eps = {d: mcols["price_nominal"][d] / v for d, v in mcols["pe_trailing"].items()
+           if v and d in mcols["price_nominal"]}
+    return {
+        "cape": at(mcols["cape"]),
+        "credit_pp": None if b is None or a is None else b - a,
+        "curve_pp": None if g is None or t is None else g - t,
+        "ip_yoy": yoy(column(macro, "indpro")),
+        "cpi_yoy": cpi_y,
+        "real_bill": None if t is None or cpi_y is None else t - cpi_y,
+        "eps_yoy": yoy(eps),
+    }
+
+
+def _days_to_10(daily_dates, peak, cross10):
+    import bisect
+    i = bisect.bisect_left(daily_dates, dt.date.fromisoformat(peak))
+    j = bisect.bisect_left(daily_dates, dt.date.fromisoformat(cross10))
+    return j - i
+
+
+def analogs_block(base: dict, monthly, macro, daily, k: int = 5) -> dict:
+    """Each past fall's state in the month it first reached 10% below
+    its record, today's state at its own 10% month, and the past falls
+    closest to today (Euclidean distance on standardized features,
+    averaged over the features both have)."""
+    import math
+    mcols = _monthly_cols(monthly)
+    dd = daily["date"].to_list()
+    cur = base["current"]
+    if not cur.get("in_progress") or not cur.get("cross10_date"):
+        raise RuntimeError("no fall of 10% in progress")
+    states = []
+    for f in base["falls"] + [dict(cur, current=True)]:
+        m = month_of(f["cross10_date"])
+        st = state_at(m, mcols, macro)
+        st["days_to_10"] = _days_to_10(dd, f["peak_date"], f["cross10_date"])
+        states.append({"peak_date": f["peak_date"], "cross10_date": f["cross10_date"],
+                       "month": str(m), "low_pct": f["low_pct"],
+                       "became_crash": f.get("became_crash"),
+                       "current": bool(f.get("current")), "state": st})
+    keys = [k_ for k_, _l, _g in ANALOG_FEATURES]
+    scale = {}
+    for key in keys:
+        vals = [s["state"][key] for s in states if s["state"][key] is not None]
+        mu = sum(vals) / len(vals)
+        sd = (sum((v - mu) ** 2 for v in vals) / (len(vals) - 1)) ** 0.5
+        scale[key] = (mu, sd or 1.0)
+    today = states[-1]
+    out_rows = []
+    for s in states[:-1]:
+        diffs, used = [], []
+        for key in keys:
+            a, b = s["state"][key], today["state"][key]
+            if a is None or b is None:
+                continue
+            diffs.append(((a - b) / scale[key][1]) ** 2)
+            used.append(key)
+        dist = math.sqrt(sum(diffs) / len(diffs)) if len(diffs) >= 4 else None
+        # which features differ most, for the page's "closest on" line
+        out_rows.append(dict(s, distance=None if dist is None else round(dist, 3),
+                             features_used=used))
+    ranked = sorted((r for r in out_rows if r["distance"] is not None),
+                    key=lambda r: r["distance"])
+    top = ranked[:k]
+    for r in top:
+        z = {key: abs(r["state"][key] - today["state"][key]) / scale[key][1]
+             for key in r["features_used"]}
+        r["closest_on"] = sorted(z, key=z.get)[:3]
+        r["furthest_on"] = sorted(z, key=z.get, reverse=True)[:2]
+    def rnd(st):
+        return {k_: (None if v is None else round(v, 2)) for k_, v in st.items()}
+    for r in out_rows:
+        r["state"] = rnd(r["state"])
+    return {
+        "features": [{"key": k_, "label": l, "group": g} for k_, l, g in ANALOG_FEATURES],
+        "today": {"month": today["month"], "cross10_date": today["cross10_date"],
+                  "state": rnd(today["state"])},
+        "closest": [r["peak_date"] for r in top],
+        "closest_crashes": sum(bool(r["became_crash"]) for r in top),
+        "falls": out_rows,
+        "method": ("Each fall is described in the month it first closed 10% "
+                   "below its record, using the latest published value of "
+                   "each measure. Every measure is scaled by its spread "
+                   "across the 27 falls, and the distance is the root mean "
+                   "square difference over the measures both falls have "
+                   "(at least four)."),
+    }
