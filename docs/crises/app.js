@@ -45,8 +45,8 @@ const UNCHARTED_COLOR = "#9ca3af";
    it misses the 20% rule on monthly averages). */
 const REP_TABLE_MONTH = {
   r1929: "1929-09", r1973: "1973-01", r1987: "1987-08",
-  r2000: "2000-08", r2007: "2007-10", r2026: "2026-10",
-};
+  r2000: "2000-08", r2007: "2007-10",
+};  /* r2026 maps to whichever row is the incomplete (current) one */
 
 /* ---------------- utils ---------------- */
 
@@ -109,6 +109,8 @@ function provenanceHTML(sources, series) {
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS_LONG = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
 
 function addMonths(dateStr, k) {
   const [y, m] = dateStr.split("-").map(Number);
@@ -119,6 +121,35 @@ function addMonths(dateStr, k) {
 function monthLabel(dateStr) {
   const [y, m] = dateStr.split("-").map(Number);
   return `${MONTHS_SHORT[m - 1]} ${y}`;
+}
+
+function longDate(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return `${MONTHS_LONG[m - 1]} ${d}, ${y}`;
+}
+
+function monthLong(dateStr) {
+  const [y, m] = dateStr.split("-").map(Number);
+  return `${MONTHS_LONG[m - 1]} ${y}`;
+}
+
+/* The current episode's moving facts, read from the bundle so the
+   chart notes stay true as the daily runs move the data. */
+function currentFacts(data) {
+  const cur = data.representative.episodes.find(e => e.status === "incomplete") || {};
+  const val = ((data.context || {}).valuation || {}).episodes || [];
+  const v = val.find(e => e.id === cur.id) || {};
+  const edges = data.meta.data_edges || {};
+  const own = cur.monthly_peak_months || {};
+  return { cur, v, edges, own };
+}
+
+function fx2(v) { return v == null || !Number.isFinite(v) ? "n/a" : Number(v).toFixed(2); }
+
+function monthList(dates) {
+  const ls = dates.map(monthLong);
+  return ls.length <= 1 ? ls.join("") :
+    ls.slice(0, -1).join(", ") + " and " + ls[ls.length - 1];
 }
 
 function shortDate(dateStr) {
@@ -567,28 +598,65 @@ function repChart(data, get, {
 
 /* ---------------- render ---------------- */
 
+/* Weekdays strictly after `from` up to and including `to` (ISO dates). */
+function weekdaysBetween(from, to) {
+  let n = 0;
+  const d = new Date(from + "T12:00:00Z"), end = new Date(to + "T12:00:00Z");
+  while (d < end) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) n++;
+  }
+  return n;
+}
+
+const STALE_WEEKDAYS = 3;
+
 function renderFresh(data) {
   const el = document.getElementById("fresh");
   const m = data.meta || {};
-  const cur = m.current_episode || {};
-  const repCur = (data.representative.episodes || [])
-    .find(e => e.status === "incomplete");
+  const cur = (data.context || {}).current || {};
+  const fs = m.fetch_summary;
+  const today = new Date().toISOString().slice(0, 10);
+  const lag = m.daily_as_of ? weekdaysBetween(m.daily_as_of, today) : 0;
+  const nSrc = fs ? fs.live.length + fs.failed.length : 0;
+  const srcLine = fs ? ` · Sources live on the last run: <strong>${fs.live.length} of ${nSrc}</strong>` : "";
+  const warn = [];
+  if (lag > STALE_WEEKDAYS) {
+    warn.push(`Prices are ${lag} trading days old: the daily refresh is late or failing, so the figures below stop at ${esc(shortDate(m.daily_as_of))}.`);
+  }
+  if (fs && fs.failed.length) {
+    warn.push(`On the last run ${fs.failed.length} of ${nSrc} sources could not be fetched (${esc(fs.failed.join(", "))}); their last archived values are shown.`);
+  }
+  if (fs && fs.context && fs.context !== "live") {
+    warn.push("The comparison section below could not be rebuilt on the last run and shows the previous build's numbers.");
+  }
   el.innerHTML =
     `<div class="fresh-banner">Page last updated: <strong>${esc((m.built_at_utc || "").slice(0, 10))}</strong>` +
-    ` · Monthly series through: <strong>${esc(m.as_of || "")}</strong>` +
     (m.daily_as_of ? ` · Daily closes through: <strong>${esc(m.daily_as_of)}</strong>` : "") +
-    ` · Refresh cadence: <strong>Daily</strong> (07:23 UTC).</div>` +
-    (cur.peak ? `<p class="pulse-stamp">Latest high to date: <strong>${esc(cur.peak.slice(0, 7))}</strong>` +
-      `, monthly-average price ${fmt(cur.peak_price)}` +
-      (cur.cape_at_peak != null ? `, CAPE ${fmt(cur.cape_at_peak, 1)} at the peak` : "") +
-      (cur.pe_at_peak != null ? `, trailing P/E ${fmt(cur.pe_at_peak, 1)}${cur.pe_at_peak_estimated ? " (publisher's estimate)" : ""}` : "") +
-      ` — down ${fmt(cur.drawdown_pct_to_date, 2)}% to the latest complete month. ` +
-      (cur.record_daily_close != null ? `Daily record close ${fmt(cur.record_daily_close)} on ${esc(cur.record_daily_close_date)}; ` : "") +
-      (cur.low_since_peak_close != null ? `low since the peak ${fmt(cur.low_since_peak_close)} on ${esc(cur.low_since_peak_close_date)}; ` : "") +
-      (cur.latest_daily_close != null ? `latest complete close ${fmt(cur.latest_daily_close)} on ${esc(cur.latest_daily_close_date)}` +
-        (repCur ? ` (${fmtSigned((cur.latest_daily_close / repCur.peak_close - 1) * 100, 1)}% vs the peak)` : "") + `. ` : "") +
+    ` · Monthly series through: <strong>${esc(m.as_of || "")}</strong>` +
+    srcLine + ` · Refresh: <strong>Daily</strong> (07:23 UTC).</div>` +
+    (warn.length ? `<p class="pulse-stamp stale-warning" role="status">${warn.join(" ")}</p>` : "") +
+    (cur.peak_date ? `<p class="pulse-stamp">Latest high to date: <strong>${fmt(cur.peak_close)} on ${esc(longDate(cur.peak_date))}</strong>` +
+      ` (highest daily close). Latest close ${fmt(cur.latest_close)} on ${esc(shortDate(cur.latest_date))}, ` +
+      `<strong>${fmtSigned(cur.drawdown_pct, 1)}%</strong> from the high; ` +
+      `low since the high ${fmt(cur.low_close)} on ${esc(shortDate(cur.low_date))} (${fmtSigned(cur.low_pct, 1)}%). ` +
       `Labelled "latest high to date", not a confirmed peak; no extrapolation. ` +
       `This is the line to watch if the AI buildout unwinds — the only episode still in progress, with no trough and no recovery yet.</p>` : "");
+}
+
+/* Fill the page's dated caveats from the bundle's data edges. */
+function renderEdges(data) {
+  const e = data.meta.data_edges || {};
+  const put = (k, html) => document.querySelectorAll(`[data-edge="${k}"]`)
+    .forEach(el => { el.innerHTML = html; });
+  put("price", e.price_last ? `${monthLong(e.price_last)} (${fmt(e.price_last_value)})` : "the latest complete month");
+  put("cpi", e.cpi_last ? monthLong(e.cpi_last) : "the latest published month");
+  put("cape", e.cape_last ? monthLong(e.cape_last) : "the latest published month");
+  const est = e.pe_estimated_months || [];
+  put("pe-est", !e.pe_estimated_months ? "The latest months' P/E are the publisher's estimates and are flagged in the data." : est.length
+    ? `${monthList(est)} P/E ${est.length > 1 ? "are" : "is"} the publisher's estimate${est.length > 1 ? "s" : ""} and ${est.length > 1 ? "are" : "is"} flagged in the data.`
+    : "No month in the series is an estimate at the last build.");
 }
 
 function renderRead(data) {
@@ -646,6 +714,8 @@ function monthlyCallout(peakMonthOf) {
 function renderMarket(data) {
   const host = document.getElementById("market");
   const src = data.meta.sources;
+  const F = currentFacts(data);
+  const estMonths = (F.edges.pe_estimated_months || []);
   host.innerHTML = repLegend(data);
   /* One chart per quantity, each plotting the seven representative
      episodes overlaid. Every chart shares the same x-axis (months
@@ -657,8 +727,9 @@ function renderMarket(data) {
     "months −36 to +36 around the daily peak. Every line's peak sits " +
     "at month 0, the origin of every chart: the run-up is to the " +
     "left, the fall and recovery to the right. The trough of each " +
-    "completed episode is labelled. The current episode (October 6, " +
-    "2026, latest high to date) is dashed navy. Price-only, dividends " +
+    "completed episode is labelled. The current episode (" +
+    (F.cur.peak_date ? longDate(F.cur.peak_date) : "latest high") +
+    ", latest high to date) is dashed navy. Price-only, dividends " +
     "not reinvested; before 1957 the series is the S&P composite.",
     repChart(data, (w) => w.daily.months.map((x, i) => [x, w.daily.nominal[i]]),
       { yLabel: "change vs peak (%)", callout: dailyCallout(data) }),
@@ -668,7 +739,8 @@ function renderMarket(data) {
     "Nominal price divided by NSA CPI, monthly. Each line is measured " +
     "from that episode's own real-price peak month (the maximum real " +
     "price over the 12 months ending at the daily-peak month) — for " +
-    "2000 that is December 1999, for the current episode August 2026. " +
+    "2000 that is December 1999, for the current episode " +
+    (F.own.real ? monthLong(F.own.real) : "n/a") + ". " +
     "The October 2025 real price is missing — CPI was never published " +
     "that month — and is shown as a gap, not interpolated.",
     repChart(data, (w, ep) => w.monthly.months.map((x, i) => [x, w.monthly.real[i]]),
@@ -681,10 +753,11 @@ function renderMarket(data) {
     "average of inflation-adjusted earnings. Each line is measured " +
     "from that episode's own CAPE peak month — for 2000 that is " +
     "December 1999 (44.20), for 2007 May 2007 (27.55), for the current " +
-    "episode August 2026 (41.00). The levels at the peak are in the " +
-    "table below and the dot chart after it. November 2026 CAPE had " +
-    "not been published in fetchable form at build time, so the " +
-    "current episode's line ends in October.",
+    "episode " + (F.own.cape ? monthLong(F.own.cape) : "n/a") +
+    " (" + fx2(F.v.cape_at_own_peak) + "). The levels at the peak are in the " +
+    "table below and the dot chart after it." +
+    (F.edges.cape_last ? " CAPE is published through " +
+      monthLong(F.edges.cape_last) + ", so the current episode's line ends there." : ""),
     repChart(data, (w) => w.monthly.months.map((x, i) => [x, w.monthly.cape[i]]),
       { yLabel: "change vs peak (%)",
         callout: monthlyCallout(ep => ep.monthly_peak_months.cape) }),
@@ -694,9 +767,13 @@ function renderMarket(data) {
     "Price divided by trailing-12-month reported (GAAP) earnings. " +
     "Each line is measured from that episode's own P/E peak month — " +
     "for 2000 that is April 1999 (34.00), for the current episode " +
-    "December 2025 (28.48). October and November 2026 are the " +
-    "publisher's estimates, flagged in the data — the October 2026 " +
-    "peak P/E of 25.4 is an estimate, not a published reading. Note " +
+    (F.own.pe ? monthLong(F.own.pe) : "n/a") + " (" + fx2(F.v.pe_at_own_peak) + "). " +
+    (estMonths.length ? monthList(estMonths) +
+      (estMonths.length > 1 ? " are" : " is") + " the publisher's estimate" +
+      (estMonths.length > 1 ? "s" : "") + ", flagged in the data" +
+      (F.v.pe_at_market_peak_estimated ? " — the P/E of " + fmt(F.v.pe_at_market_peak, 1) +
+        " at the market-peak month is an estimate, not a published reading" : "") +
+      ". " : "") + "Note " +
     "the 2007 line rises after its peak: earnings collapsed faster " +
     "than prices, so P/E went up while the market fell. That rise is " +
     "far larger than anything else on this chart, so the axis is " +
@@ -707,6 +784,18 @@ function renderMarket(data) {
         callout: monthlyCallout(ep => ep.monthly_peak_months.pe) }),
     provenanceHTML(src, "pe_trailing")));
   renderCapeAtPeak(data);
+}
+
+function capeRankSentence(data) {
+  const eps = data.representative.episodes.filter(e => e.cape_at_peak_month != null);
+  const cur = eps.find(e => e.status === "incomplete");
+  if (!cur) return "";
+  const above = eps.filter(e => e !== cur && e.cape_at_peak_month > cur.cape_at_peak_month);
+  const where = above.length === 0 ? "above every other peak charted here"
+    : "above every peak charted here except " + above.map(e =>
+        `${e.label} (${fx2(e.cape_at_peak_month)}, ${monthLong(e.monthly_peak_months.cape)})`).join(" and ");
+  return `The current episode prints ${fx2(cur.cape_at_peak_month)} ` +
+    `(${monthLong(cur.monthly_peak_months.cape)}) — ${where}. `;
 }
 
 function renderCapeAtPeak(data) {
@@ -754,8 +843,7 @@ function renderCapeAtPeak(data) {
   host.appendChild(chartCard(
     "CAPE at each peak — was the market expensive?",
     "One dot per representative episode, at its own CAPE peak month. " +
-    "The current episode prints 41.00 (August 2026) — above every " +
-    "peak since 1929 except 2000 (44.20, December 1999). The full " +
+    capeRankSentence(data) + "The full " +
     "eighteen-crisis levels are in the table below.",
     fig, provenanceHTML(data.meta.sources, "cape")));
 }
@@ -809,6 +897,8 @@ function crisisTable(data) {
   for (const [id, month] of Object.entries(REP_TABLE_MONTH)) {
     repByMonth[month] = REP_COLORS[id];
   }
+  const incomplete = data.crises.find(c => c.status === "incomplete");
+  if (incomplete) repByMonth[incomplete.peak.slice(0, 7)] = REP_COLORS.r2026;
   /* The table's depths are monthly-average falls; the charts plot
      daily closes, so the same episode reads differently in the two
      places. State the daily-close fall on the latest-high row so a
@@ -1293,6 +1383,7 @@ async function boot() {
   const data = await loadJSON("crises.json");
   cachedData = data;
   renderFresh(data);
+  renderEdges(data);
   renderRead(data);
   renderTopLine(data);
   renderWhatChanged(data);

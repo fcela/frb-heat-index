@@ -815,6 +815,13 @@ body[data-view="clustered"] .view-hierarchy { display: none; }
 
 .fresh-banner strong { color: var(--ink); }
 
+.stale-warning {
+  padding: 0.6rem 1rem;
+  border-left: 4px solid rgb(178, 24, 43);
+  background: rgba(178, 24, 43, 0.08);
+  color: var(--ink);
+}
+
 .stamp {
   font-size: 0.9rem;
   color: var(--muted);

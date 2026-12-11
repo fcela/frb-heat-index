@@ -2434,6 +2434,30 @@ def test_page_label_placement_mirror():
     print("ok page: label placement mirror clean on the shipped bundle")
 
 
+def test_bundle_data_edges_and_fetch_summary():
+    """The page's dated caveats and its source-status line read these
+    meta fields, computed at every build rather than typed in."""
+    meta = _bundle()["meta"]
+    assert meta["data_edges"] == {
+        "price_last": "2026-11-01", "price_last_value": 7390.2,
+        "cape_last": "2026-10-01", "pe_last": "2026-11-01",
+        "cpi_last": "2026-10-01",
+        "pe_estimated_months": ["2026-10-01", "2026-11-01"],
+        "in_progress_month": "2026-12-01"}, meta["data_edges"]
+    fs = meta["fetch_summary"]
+    assert fs["live"] == [] and len(fs["failed"]) == 14, fs
+    assert fs["context"] == "live"
+    assert any(u.startswith("CAPE ends October 2026") for u in meta["unverified"])
+    assert meta["unverified"][-1].startswith("December 2026 is excluded")
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    for dated in ("7,390.20", "peak is 40.60", "(December 10)",
+                  "current episode, October 2026"):
+        assert dated not in page, f"page types in a dated figure: {dated!r}"
+    for k in ("price", "cpi", "cape", "pe-est"):
+        assert f'data-edge="{k}"' in page
+    print("ok bundle: data edges and fetch summary drive the dated caveats")
+
+
 # ----------------------------------------------------------------------
 # live archive and bundle: invariants that hold on any day
 # ----------------------------------------------------------------------
@@ -2552,6 +2576,7 @@ if __name__ == "__main__":
     test_page_static_rules()
     test_page_label_placement_rules()
     test_page_label_placement_mirror()
+    test_bundle_data_edges_and_fetch_summary()
     test_live_daily_archive_invariants()
     test_live_bundle_current_episode_consistent()
     print("all crises tests passed")
