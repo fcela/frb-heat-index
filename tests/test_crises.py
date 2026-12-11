@@ -45,7 +45,19 @@ import polars as pl
 
 from src.crises import build_crises as bc
 
-ARCH = REPO / "data" / "crises"
+# The live archive and bundle (data/crises, docs/data/crises.json)
+# move with every daily run, so exact values cannot be pinned against
+# them. Value-level tests run against a frozen vintage instead: the
+# archive and the pulse / AI financing inputs exactly as they stood
+# on the 2026-12-09 build (tests/fixtures/crises_vintage, gzipped),
+# rebuilt offline at import into a temporary tree. The rebuild is
+# deterministic and reproduces the committed 2026-12-09 bundle
+# exactly. Tests of the live archive and bundle (test_live_*) check
+# only invariants that hold on any day.
+LIVE_ARCH = REPO / "data" / "crises"
+LIVE_BUNDLE = REPO / "docs" / "data" / "crises.json"
+VINTAGE_DATE = dt.date(2026, 12, 9)
+VINTAGE_SRC = REPO / "tests" / "fixtures" / "crises_vintage"
 
 
 def _boom(url, timeout=60):
@@ -57,6 +69,26 @@ FAILING_TRANSPORTS = {k: _boom for k in (
     "fred_unrate", "fred_fedfunds", "fred_gdpc1", "fred_gdp",
     "fred_usrec",
     "maddison", "measuringworth_gdp", "measuringworth_pop")}
+
+
+def _build_vintage() -> Path:
+    import atexit
+    import contextlib
+    import gzip
+    root = Path(tempfile.mkdtemp(prefix="crises_vintage_"))
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    for src in VINTAGE_SRC.rglob("*.gz"):
+        dst = root / src.relative_to(VINTAGE_SRC).with_suffix("")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(gzip.decompress(src.read_bytes()))
+    with contextlib.redirect_stdout(io.StringIO()):
+        bc.build(transports=FAILING_TRANSPORTS, repo=root,
+                 today=VINTAGE_DATE)
+    return root
+
+
+VINTAGE = _build_vintage()
+ARCH = VINTAGE / "data" / "crises"
 
 
 def _monthly_frame(prices, start=dt.date(2000, 1, 1)):
@@ -499,9 +531,8 @@ def test_macro_from_windows_round_trips():
 
 
 def _bundle():
-    p = REPO / "docs" / "data" / "crises.json"
-    assert p.exists(), "site bundle missing — run the build"
-    return json.loads(p.read_text())
+    """The frozen 2026-12-09 vintage bundle (see VINTAGE above)."""
+    return json.loads((VINTAGE / "docs" / "data" / "crises.json").read_text())
 
 
 def test_bundle_crisis_list():
@@ -680,7 +711,7 @@ def test_bundle_daily_archive():
     meta = json.loads((ARCH / "_meta.json").read_text())
     assert meta["n_daily"] == daily.height
     assert meta["daily_range"] == ["1927-12-30", "2026-12-09"]
-    assert meta["cadence"] == "Daily (08:00 UTC)"
+    assert meta["cadence"] == "Daily (07:23 UTC)"
     print(f"ok bundle: daily archive {daily.height} closes, "
           f"1927-12-30..2026-12-09")
 
@@ -789,12 +820,12 @@ def test_bundle_representative_windows():
 
 def test_workflow_is_daily():
     wf = (REPO / ".github" / "workflows" / "crises.yml").read_text()
-    assert 'cron: "0 8 * * *"' in wf, "workflow must run daily at 08:00 UTC"
+    assert 'cron: "23 7 * * *"' in wf, "workflow must run daily at 07:23 UTC"
     assert "0 8 5 * *" not in wf, "monthly 5th-of-month schedule must be gone"
     assert "Daily comparing-crises update" in wf
-    assert "daily ~08:00 UTC" in wf
+    assert "daily 07:23 UTC" in wf
     assert "workflow_dispatch" in wf
-    print("ok workflow: daily 08:00 UTC with manual dispatch")
+    print("ok workflow: daily 07:23 UTC with manual dispatch")
 
 
 def test_bundle_gdp_panels_separate_with_1947_break():
@@ -851,7 +882,7 @@ def test_bundle_rule_misses_and_meta():
         if v.get("status") == "error"), "n_error must count error fetches"
     assert all(v.get("status") in ("live", "error")
                for v in meta["fetches"].values()), "unknown fetch status"
-    pub = json.loads((REPO / "docs" / "data" / "crises" / "_meta.json")
+    pub = json.loads((VINTAGE / "docs" / "data" / "crises" / "_meta.json")
                      .read_text())
     assert pub == meta, "published _meta must match data/crises/_meta.json"
     print("ok bundle: rule misses listed, meta counts, published _meta matches")
@@ -1067,7 +1098,7 @@ def test_context_ai_aggregates():
     the capex/cash-flow ratio and the two FCF-negative firms match."""
     ctx = _context()
     ai = json.loads(
-        (REPO / "docs" / "data" / "ai_financing.json").read_text())
+        (VINTAGE / "docs" / "data" / "ai_financing.json").read_text())
     stack = {r["firm"]: r for r in ai["latest_stack"]}
     fed7 = ai["aggregates"]["latest_fed7"]["firms_in_universe"]
     ecb8 = ai["aggregates"]["latest_ecb8"]["firms_in_universe"]
@@ -1119,7 +1150,7 @@ def test_buildout_scale_values():
     fin = ctx["financing"]
     scale = fin["scale"]
     ai = json.loads(
-        (REPO / "docs" / "data" / "ai_financing.json").read_text())
+        (VINTAGE / "docs" / "data" / "ai_financing.json").read_text())
     capex_bn = ai["aggregates"]["latest_fed7"]["capex_ttm_usd"] / 1e9
     commit_bn = (ai["aggregates"]["latest_ecb8"]
                  ["off_balance_sheet_total_usd"] / 1e9)
@@ -1187,7 +1218,7 @@ def test_context_funding():
     spreads are stopped (no print in over ten days), not live."""
     ctx = _context()
     pulse = json.loads(
-        (REPO / "docs" / "data" / "pulse" / "_meta.json").read_text())
+        (VINTAGE / "docs" / "data" / "pulse" / "_meta.json").read_text())
     ind = pulse["indicators"]
     fund = ctx["funding"]
     # The bundle rounds values to 4 decimals; compare within that.
@@ -1373,7 +1404,7 @@ def test_marker_dashboard_values():
     assert pe["direction"] == "falling"
     assert pe["week_ago"] is None and pe["week_ago_note"], pe
     pulse = json.loads(
-        (REPO / "docs" / "data" / "pulse.json").read_text())
+        (VINTAGE / "docs" / "data" / "pulse.json").read_text())
     hy_series = None
     for seg in pulse["segments"]:
         for ind in seg["indicators"]:
@@ -1590,7 +1621,7 @@ def test_what_would_change_values():
     assert hy["current_value"] == 3.55 and hy["trigger_value"] == 5.0
     assert hy["distance_bp"] == round((5.0 - 3.55) * 100) == 145
     pulse = json.loads(
-        (REPO / "docs" / "data" / "pulse.json").read_text())
+        (VINTAGE / "docs" / "data" / "pulse.json").read_text())
     series = {}
     for seg in pulse["segments"]:
         for ind in seg["indicators"]:
@@ -1799,7 +1830,7 @@ def test_false_alarm_2022_values():
     # HY OAS: current at the peak from the pulse history; 2022
     # not tracked, with the history start stated in the cell.
     pulse = json.loads(
-        (REPO / "docs" / "data" / "pulse.json").read_text())
+        (VINTAGE / "docs" / "data" / "pulse.json").read_text())
     hy_series = None
     for seg_ in pulse["segments"]:
         for ind in seg_["indicators"]:
@@ -1992,7 +2023,7 @@ def test_page_static_rules():
     for needle in ("methodology.md", "monthly-average", "price-only",
                    "1947", "What the rule misses", "change vs peak",
                    "month 0", "Seven representative episodes",
-                   "refreshed daily (08:00 UTC)",
+                   "refreshed daily (07:23 UTC)",
                    "the line to watch if the AI buildout unwinds"):
         assert needle in page, f"page lacks {needle!r}"
     assert "refreshed monthly (5th)" not in page
@@ -2337,7 +2368,7 @@ def test_page_label_placement_mirror():
     a rendered browser. The dot chart must show all seven episodes,
     including the current one."""
     bundle = json.loads(
-        (REPO / "docs" / "data" / "crises.json").read_text())
+        (VINTAGE / "docs" / "data" / "crises.json").read_text())
     expected_fallbacks = {
         "nominal": {"r1929"},
         "cape": {"r2000"},
@@ -2403,6 +2434,65 @@ def test_page_label_placement_mirror():
     print("ok page: label placement mirror clean on the shipped bundle")
 
 
+# ----------------------------------------------------------------------
+# live archive and bundle: invariants that hold on any day
+# ----------------------------------------------------------------------
+
+
+def test_live_daily_archive_invariants():
+    """The live daily archive only grows: dates unique and sorted,
+    closes positive, history from 1927-12-30, never ending before the
+    vintage, and every close up to the vintage date unchanged."""
+    daily = bc.load_archive_daily(LIVE_ARCH)
+    dates = daily["date"].to_list()
+    assert dates == sorted(dates) and len(set(dates)) == len(dates)
+    assert daily["close"].min() > 0
+    assert dates[0] == dt.date(1927, 12, 30)
+    assert dates[-1] >= VINTAGE_DATE, dates[-1]
+    old = dict(zip(*bc.load_archive_daily(ARCH).to_dict(
+        as_series=False).values()))
+    live = dict(zip(dates, daily["close"].to_list()))
+    changed = [d for d, v in old.items()
+               if d not in live or abs(live[d] - v) > 0.01]
+    assert not changed, f"history before the vintage changed: {changed[:5]}"
+    meta = json.loads((LIVE_ARCH / "_meta.json").read_text())
+    assert meta["daily_as_of"] == str(dates[-1])
+    assert meta["n_daily"] == daily.height
+    assert meta["daily_range"] == ["1927-12-30", str(dates[-1])]
+    monthly = bc.load_archive_monthly(LIVE_ARCH)
+    assert meta["n_months"] == monthly.height
+    pub = json.loads((REPO / "docs" / "data" / "crises" / "_meta.json")
+                     .read_text())
+    assert pub == meta, "published _meta must match data/crises/_meta.json"
+    print(f"ok live archive: {daily.height} closes through {dates[-1]}")
+
+
+def test_live_bundle_current_episode_consistent():
+    """The live bundle's current-episode numbers recompute from the
+    live daily archive, whatever the day: the latest close is the
+    archive's last close, the peak is the highest close since the
+    peak date, and the drawdown is latest / peak - 1."""
+    data = json.loads(LIVE_BUNDLE.read_text())
+    daily = bc.load_archive_daily(LIVE_ARCH)
+    closes = dict(zip(daily["date"].to_list(), daily["close"].to_list()))
+    last = max(closes)
+    assert data["meta"]["daily_as_of"] == str(last)
+    ctx = data["context"]
+    assert ctx["daily_as_of"] == str(last)
+    cur = ctx["current"]
+    pd = dt.date.fromisoformat(cur["peak_date"])
+    assert cur["latest_date"] == str(last)
+    assert abs(cur["latest_close"] - closes[last]) < 0.01
+    after = [v for d, v in closes.items() if d >= pd]
+    assert abs(cur["peak_close"] - max(after)) < 0.01, \
+        "no close after the peak may exceed it"
+    assert abs(cur["drawdown_pct"]
+               - round((closes[last] / cur["peak_close"] - 1) * 100, 1)) < 0.051
+    low = min(after)
+    assert abs(cur["low_close"] - low) < 0.01
+    print(f"ok live bundle: current episode consistent through {last}")
+
+
 if __name__ == "__main__":
     test_rule_finds_regained_and_unregained_and_misses_small()
     test_rule_current_episode_is_incomplete()
@@ -2462,4 +2552,6 @@ if __name__ == "__main__":
     test_page_static_rules()
     test_page_label_placement_rules()
     test_page_label_placement_mirror()
+    test_live_daily_archive_invariants()
+    test_live_bundle_current_episode_consistent()
     print("all crises tests passed")
