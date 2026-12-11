@@ -86,8 +86,10 @@ jobs:
             git commit -m "Daily comparing-crises update: $(date -u +%Y-%m-%d)"
             # main moves while the job runs (PR merges); rebase onto it
             # before pushing so a merge mid-run doesn't drop the update.
+            # --autostash: other steps leave files changed that this job
+            # does not commit, and a plain rebase refuses to run over them.
             for i in 1 2 3; do
-              git pull --rebase origin "${GITHUB_REF_NAME}" && git push && exit 0
+              git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push && exit 0
               sleep $((i * 10))
             done
             echo "push failed after 3 attempts" >&2
