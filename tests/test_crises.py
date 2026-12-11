@@ -2574,6 +2574,48 @@ def test_macro_archive_fetch_and_keep_last_good():
     assert st2["status"] == "error"
 
 
+def test_sahm_gaps_and_logit():
+    """Sahm gap on a made-up series, skipping a missing month, and the
+    logistic fit recovering a clear split."""
+    from src.crises import regime
+    u = {regime.add_months(dt.date(2000, 1, 1), k): 4.0 for k in range(15)}
+    u[dt.date(2001, 1, 1)] = 5.0
+    u[dt.date(2001, 2, 1)] = 5.0
+    u[dt.date(2001, 3, 1)] = 5.0
+    del u[dt.date(2000, 6, 1)]
+    g = regime.sahm_gaps(u)
+    assert abs(g[dt.date(2001, 3, 1)] - 1.0) < 1e-9
+    assert abs(g[dt.date(2001, 1, 1)] - 1 / 3) < 1e-9
+    x = [[v] for v in (-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5)]
+    y = [1, 1, 1, 0, 1, 0, 0, 0, 0, 0]
+    w = regime.fit_logit(x, y)
+    assert w[1] < 0 and regime.logistic(w, [-2]) > 0.8 > 0.2 > regime.logistic(w, [2.5])
+
+
+def test_bundle_recession_split():
+    """Pins the recession split and today's signals on the vintage
+    (macro history captured on the December 11, 2026 run)."""
+    r = _bundle()["recession"]
+    d, a = r["as_deep_as_current"], r["all"]
+    assert (d["with_recession"]["k"], d["with_recession"]["n"]) == (8, 10)
+    assert (d["without_recession"]["k"], d["without_recession"]["n"]) == (4, 10)
+    assert (a["with_recession"]["k"], a["with_recession"]["n"]) == (8, 10)
+    assert (a["without_recession"]["k"], a["without_recession"]["n"]) == (4, 16)
+    assert d["with_recession"]["wilson_95_pct"] == [49, 94]
+    rec = {f["peak_date"][:7] for f in r["falls"] if f["recession"]}
+    assert rec == {"1929-09", "1956-08", "1959-08", "1968-11", "1973-01",
+                   "1980-11", "1990-07", "2000-03", "2007-10", "2020-02"}
+    s = r["signals"]
+    assert s["sahm"]["month"] == "2026-11-01" and not s["sahm"]["triggered"]
+    assert s["curve"]["model_prob_pct"] == 12 and s["curve"]["spread_pp"] == 0.85
+    assert s["chauvet_piger"]["month"] == "2026-10-01"
+    im = r["implied"]
+    assert (im["if_recession_pct"], im["if_no_recession_pct"], im["crash_pct"]) == (80, 40, 45)
+    assert "long after the fact" in r["caveat"]
+    assert "renderRecession(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
+    assert 'id="recession"' in (REPO / "docs" / "crises" / "index.html").read_text()
+
+
 def test_bundle_data_edges_and_fetch_summary():
     """The page's dated caveats and its source-status line read these
     meta fields, computed at every build rather than typed in."""
@@ -2718,6 +2760,8 @@ if __name__ == "__main__":
     test_page_label_placement_rules()
     test_page_label_placement_mirror()
     test_bundle_data_edges_and_fetch_summary()
+    test_sahm_gaps_and_logit()
+    test_bundle_recession_split()
     test_macro_archive_fetch_and_keep_last_good()
     test_total_return_index_and_episode()
     test_vintage_without_dividends_has_null_total_return()

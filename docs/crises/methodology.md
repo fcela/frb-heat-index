@@ -75,6 +75,25 @@ Consequences of the definition, stated rather than smoothed over:
 - 1987 **is** captured (26.84%) — monthly averaging did not push it
   below 20%.
 
+
+## Recession or not
+
+Each fall of 10% or more is marked as coming with a recession when any
+NBER recession month (FRED USREC) falls between its record and the next
+record. The page gives the share that became crashes with and without a
+recession, among falls as deep as today's and among all of them. NBER
+dates are set long after the fact, so this split explains past crashes;
+it is not a signal an investor had at the time.
+
+The live measures are ones published in real time: the 10-year minus
+3-month Treasury spread, with a logistic fit since 1959 of "in recession
+12 months later" on that spread; the Sahm rule (3-month average
+unemployment against its lowest 3-month average of the prior 12 months);
+initial jobless claims against their lowest month of the past year; and
+the Chauvet and Piger smoothed recession probability. The page weights
+the two crash shares by the curve model's recession odds. Each share
+rests on about ten cases.
+
 ## Representative episodes
 
 The charts plot seven episodes, chosen for comparison value, not by the
