@@ -39,6 +39,9 @@
     border: 1px solid #a8a294; border-radius: 999px; background: transparent;
     color: inherit; cursor: pointer; white-space: nowrap; }
   .legend-reset:disabled { opacity: 0.4; cursor: default; }
+  .mode-switch .legend-reset { margin: 0 0.4rem 0 0; }
+  .mode-switch .legend-reset[aria-pressed="true"] { font-weight: 600; border-color: currentColor; }
+  .mode-switch .legend-reset[aria-pressed="false"] { opacity: 0.6; }
   /* Top-line answer box: a left rule and larger type, no fill, so it
      reads the same on light and dark themes. */
   .answer-box { border-left: 4px solid #2166ac; padding: 0.2rem 0 0.2rem 1rem;
