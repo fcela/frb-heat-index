@@ -1355,6 +1355,147 @@ def test_top_line_page():
           "methodology")
 
 
+def test_what_would_change_values():
+    """The trigger table re-derives from the bundle: distances
+    from the sibling context blocks, the fastest HY widening and
+    the OFR stressed references from the pulse bundle's daily
+    histories, the bear-market crossings from the representative
+    daily windows, and the AI headroom from the financing block.
+    Fired flags match the markers and the top-line count, and no
+    halted CP spread is a live trigger."""
+    ctx = _context()
+    wwc = ctx["what_would_change"]
+    rows = {r["id"]: r for r in wwc["rows"]}
+    assert list(rows) == ["hy_oas", "pe", "unemployment", "depth",
+                          "ofr_fsi", "ai_capex"], rows
+    assert wwc["fired_count"] == ctx["top_line"]["fired_count"] == 0
+    assert wwc["intro"].startswith(
+        "None of the three markers has fired")
+    assert "weak evidence" in wwc["caveat"]
+    for r in wwc["rows"]:
+        assert r["fired"] is False, r
+        assert "CP–OIS" not in r["condition"]
+        assert "FRA–OIS" not in r["condition"]
+    # HY OAS: 145bp to 5%; fastest widening of that size in the
+    # pulse bundle's daily history, re-derived here.
+    hy = rows["hy_oas"]
+    assert hy["current_value"] == ctx["funding"]["hy_oas"]["value"]
+    assert hy["current_value"] == 3.55 and hy["trigger_value"] == 5.0
+    assert hy["distance_bp"] == round((5.0 - 3.55) * 100) == 145
+    pulse = json.loads(
+        (REPO / "docs" / "data" / "pulse.json").read_text())
+    series = {}
+    for seg in pulse["segments"]:
+        for ind in seg["indicators"]:
+            if ind["key"] == "hy_oas":
+                series["hy"] = [(p["date"], round(p["value"], 2))
+                                for p in ind["series"]]
+            if ind["key"] == "ofr_fsi":
+                series["ofr"] = [(p["date"], round(p["value"], 3))
+                                 for p in ind["series"]
+                                 if p.get("component") == "OFR FSI"]
+    best = None
+    for i, (d0, v0) in enumerate(series["hy"]):
+        for d1, v1 in series["hy"][i + 1:]:
+            if v1 - v0 >= 5.0 - 3.55:
+                days = (dt.date.fromisoformat(d1)
+                        - dt.date.fromisoformat(d0)).days
+                if best is None or days < best[0]:
+                    best = (days, d0, v0, d1, v1)
+                break
+    fw = hy["fastest_widening"]
+    assert (fw["days"], fw["from_date"], fw["from_value"],
+            fw["to_date"], fw["to_value"]) == best
+    assert fw["days"] == 13
+    assert fw["from_date"] == "2025-03-25"
+    assert fw["to_date"] == "2025-04-07"
+    # P/E and unemployment distances from the sibling blocks.
+    pe = rows["pe"]
+    assert pe["current_value"] == 23.68
+    assert pe["trigger_value"] == 25.4
+    assert pe["distance_points"] == round(25.4 - 23.68, 2) == 1.72
+    assert pe["distance_pct"] == round(1.72 / 23.68 * 100, 1) == 7.3
+    un = rows["unemployment"]
+    assert un["current_value"] == 4.0 and un["trigger_value"] == 4.6
+    assert un["distance_pp"] == 0.6
+    # Depth: bear level is 80% of the peak close; crossings
+    # re-derive from the representative daily windows.
+    depth = rows["depth"]
+    assert depth["current_value"] == ctx["current"]["drawdown_pct"]
+    assert depth["low_value"] == ctx["current"]["low_pct"] == -11.6
+    assert depth["trigger_value"] == -20.0
+    assert depth["trigger_level"] == round(
+        ctx["current"]["peak_close"] * 0.8, 2) == 6255.14
+    assert depth["further_fall_pct"] == round(
+        (depth["trigger_level"] / ctx["current"]["latest_close"]
+         - 1) * 100, 1) == -13.8
+    data = _bundle()
+    windows = data["representative"]["windows"]
+    for c in depth["crossings"]:
+        dw = windows[c["id"]]["daily"]
+        cross = next(m for m, v in zip(dw["months"], dw["nominal"])
+                     if m >= 0 and v is not None and v <= -20.0)
+        assert c["crossed_month"] == round(cross, 1), c
+    crossed = {c["id"]: c["crossed_month"]
+               for c in depth["crossings"]}
+    assert crossed == {"r1929": 1.4, "r1973": 10.5, "r1987": 1.8,
+                       "r2000": 11.6, "r2007": 9.0, "r2020": 0.7}
+    # OFR FSI: trigger 0 (average stress); stressed references
+    # from the pulse bundle's own history.
+    ofr = rows["ofr_fsi"]
+    assert ofr["current_value"] == ctx["funding"]["ofr_fsi"]["value"]
+    assert ofr["trigger_value"] == 0.0
+    assert ofr["distance_points"] == round(-ofr["current_value"], 3)
+    vals = sorted(v for _, v in series["ofr"])
+    assert ofr["history_p90"] == round(
+        vals[int(0.90 * (len(vals) - 1))], 2) == 4.56
+    assert ofr["history_max"] == {"date": "2008-10-10",
+                                  "value": 29.32}
+    assert ofr["history_from"] == series["ofr"][0][0] == "2000-01-03"
+    # AI capex: headroom is the financing block's free cash flow;
+    # commitments match the financing block.
+    ai = rows["ai_capex"]
+    fin = ctx["financing"]
+    assert ai["current_value"] == fin["capex_ocf"] == 0.76
+    assert ai["trigger_value"] == 1.0
+    assert ai["headroom_bn"] == fin["fed7_fcf_ttm_bn"] == 220.9
+    assert ai["commitments_bn"] == fin["ecb8_off_balance_sheet_bn"]
+    assert ai["commitments_ocf"] == fin["commitments_ocf"] == 5.2
+    assert "qualitative" in ai["meaning"]
+    print("ok what would change: trigger values and distances "
+          "re-derive from the bundles")
+
+
+def test_what_would_change_page():
+    """The section sits directly after the top-line answer and
+    marker dashboard, above the charts; the renderer reads it
+    from the bundle (nothing hardcoded), and the methodology
+    states each threshold and its basis."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="what-would-change-sec"' in page
+    assert 'id="what-would-change"' in page
+    assert "What would change the answer" in page
+    assert page.index('id="marker-dashboard"') < \
+        page.index('id="what-would-change-sec"') < \
+        page.index('id="market-sec"'), \
+        "the trigger table must sit after the dashboard, " \
+        "above the charts"
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderWhatWouldChange" in app
+    assert "data.context.what_would_change" in app
+    assert "renderWhatWouldChange(data)" in app, \
+        "boot must call renderWhatWouldChange"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "What would change the answer" in meth
+    for needle in ("HY OAS reaches 5%", "145bp", "0.5pp",
+                   "bear-market definition", "average-stress",
+                   "never used as live", "qualitative",
+                   "weak"):
+        assert needle in meth, f"methodology lacks {needle!r}"
+    print("ok what would change page: placement, renderer, "
+          "methodology")
+
+
 def test_page_episode_toggle():
     """Regression: the legend is a set of toggle buttons — one click
     hides the episode on every chart, Show all restores everything,
@@ -1492,6 +1633,8 @@ if __name__ == "__main__":
     test_top_line_headline_rule_branches()
     test_marker_dashboard_values()
     test_top_line_page()
+    test_what_would_change_values()
+    test_what_would_change_page()
     test_context_page()
     test_page_episode_toggle()
     test_page_one_chart_per_quantity()

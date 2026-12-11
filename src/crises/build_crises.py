@@ -1774,24 +1774,69 @@ def _ctx_direction(new, old):
     return "unchanged"
 
 
-def _pulse_hy_series(repo):
-    """Daily HY OAS history from the site's pulse bundle, or None.
+def _pulse_series(repo, key, component=None):
+    """Daily history of one pulse-bundle indicator, or None.
 
     The pulse _meta.json carries only the latest value; the full
     daily series lives in docs/data/pulse.json. None when the file
-    is missing or has no HY series — the dashboard then shows the
-    current value without direction rather than inventing one."""
+    is missing or has no such series — callers then show the
+    current value without history rather than inventing one."""
     try:
         full = json.loads((repo / "docs" / "data" / "pulse.json").read_text())
-    except Exception:  # noqa: BLE001 - missing bundle, no direction
+    except Exception:  # noqa: BLE001 - missing bundle, no history
         return None
     for seg in full.get("segments", []):
         for ind in seg.get("indicators", []):
-            if ind.get("key") == "hy_oas":
-                return [(pt["date"], round(float(pt["value"]), 2))
+            if ind.get("key") == key:
+                return [(pt["date"], round(float(pt["value"]), 3))
                         for pt in (ind.get("series") or [])
-                        if pt.get("value") is not None]
+                        if pt.get("value") is not None
+                        and (component is None
+                             or pt.get("component") == component)]
     return None
+
+
+def _pulse_hy_series(repo):
+    series = _pulse_series(repo, "hy_oas")
+    if series is None:
+        return None
+    return [(d, round(v, 2)) for d, v in series]
+
+
+def _fastest_rise(series, need):
+    """Fastest rise of at least `need` in a [(date, value)] series.
+
+    Returns {days, from_date, from_value, to_date, to_value} for
+    the shortest calendar span over which the series rose by at
+    least `need`, or None when it never has in the window the
+    bundle carries. The scan is O(n^2) on a three-year daily
+    series, which is small; the inner loop breaks at the first
+    print that clears the bar, so each start costs only its own
+    span."""
+    if not series or need is None or need <= 0:
+        return None
+    best = None
+    for i, (d0, v0) in enumerate(series):
+        start = dt.date.fromisoformat(d0)
+        for d1, v1 in series[i + 1:]:
+            if v1 - v0 >= need:
+                days = (dt.date.fromisoformat(d1) - start).days
+                if best is None or days < best["days"]:
+                    best = {"days": days, "from_date": d0,
+                            "from_value": v0, "to_date": d1,
+                            "to_value": v1}
+                break
+    return best
+
+
+def _percentile(values, q):
+    """The q-th percentile (0..1) of a non-empty list, nearest
+    rank on the sorted values — stated plainly so the number on
+    the page can be re-derived by hand from the bundle."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[int(q * (len(ordered) - 1))]
 
 
 def _series_at_or_before(series, target_iso):
@@ -1875,7 +1920,27 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
     the current value, its threshold, fired-or-not, and recent
     direction — a week and a month ago for HY OAS (daily series in
     the pulse bundle), a month ago for P/E and unemployment (monthly
-    series, so no weekly value)."""
+    series, so no weekly value).
+
+    The "what would change the answer" block lists the conditions
+    under which the current episode would start to look like a
+    real crash path, each with its current value, trigger value,
+    distance to the trigger, and what firing would mean: the three
+    markers (with their distances — HY OAS in basis points plus
+    the fastest widening of that size in the pulse bundle's daily
+    history, P/E in points and percent, unemployment in
+    percentage points), depth itself (the 20% bear-market line,
+    the price level it is, and when the completed episodes
+    crossed it and what followed), the OFR Financial Stress Index
+    (trigger 0, its average-stress level, with stressed values
+    from the pulse bundle's own history back to 2000), and the AI
+    financing trigger (aggregate capex reaching operating cash
+    flow — the financing verdict's own rule; guidance cuts and
+    commitment defaults are not in any bundle the site tracks, so
+    that condition is stated qualitatively and said to be so).
+    The two halted CP spreads are never used as live triggers.
+    A fired condition says so in its row, and the block's intro
+    counts fired markers exactly as the top-line rule does."""
     episodes = rep["episodes"]
     windows = rep["windows"]
     current = next(e for e in episodes if e["status"] == "incomplete")
@@ -2591,6 +2656,372 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
         },
     }
 
+    # --- what would change the answer: the conditions under which
+    # this episode would start to look like a real crash path,
+    # each with current value, trigger, distance, and meaning.
+    # Every number is computed here from the blocks above and the
+    # pulse bundle's daily histories; a condition that has fired
+    # says so, and the intro counts fired markers exactly as the
+    # top-line rule does. ---
+    hy_need_bp = round((5.0 - hy_val) * 100) if hy_val is not None else None
+    hy_fastest = (_fastest_rise(hy_series, 5.0 - hy_val)
+                  if hy_series and hy_val is not None
+                  and hy_val < 5.0 else None)
+    if markers["hy_above_5"]:
+        hy_distance = (
+            f"Fired — {round((hy_val - 5.0) * 100)}bp past the "
+            "trigger.")
+        hy_meaning = (
+            "Credit is pricing stress: the funding verdict is no "
+            "longer \"different\", and one of the three markers "
+            "behind the top-line answer has fired. Above 8% would "
+            "mean stress is fully priced in.")
+    else:
+        hy_distance = f"{hy_need_bp}bp of widening."
+        if hy_fastest is not None:
+            hy_distance += (
+                " The fastest widening of that size in the daily "
+                "history the pulse bundle carries "
+                f"({hy_series[0][0]} to {hy_series[-1][0]}) took "
+                f"{hy_fastest['days']} days: "
+                f"{hy_fastest['from_value']:.2f}% on "
+                f"{hy_fastest['from_date']} to "
+                f"{hy_fastest['to_value']:.2f}% on "
+                f"{hy_fastest['to_date']}.")
+        else:
+            hy_distance += (
+                " No widening of that size appears in the daily "
+                "history the pulse bundle carries.")
+        hy_meaning = (
+            "Credit starts pricing stress: the funding verdict "
+            "flips from \"different\" to \"mixed\", and one of the "
+            "three markers behind the top-line answer fires. "
+            "Above 8% would mean stress is fully priced in.")
+    pe_need = (round(cur_earn["pe_at_peak"] - pe_latest, 2)
+               if pe_latest is not None
+               and cur_earn["pe_at_peak"] is not None else None)
+    pe_need_pct = (round(pe_need / pe_latest * 100, 1)
+                   if pe_need is not None and pe_latest else None)
+    if markers["pe_rising"]:
+        pe_distance = (
+            f"Fired — {abs(pe_need):.2f} points above the "
+            "peak-month level.")
+        pe_meaning = (
+            "Earnings are collapsing faster than prices — the "
+            "2007 signature, and one of the three markers behind "
+            "the top-line answer has fired.")
+    else:
+        pe_distance = (
+            f"A rise of more than {pe_need:.2f} points "
+            f"(+{pe_need_pct:.1f}%) in the trailing P/E."
+            if pe_need is not None else "Not available this month.")
+        pe_meaning = (
+            "The fall stops being about prices and becomes an "
+            "earnings collapse — the 2007 signature (its P/E rose "
+            f"{earnings['reference_2007']['pe_at_peak']:.1f} to "
+            f"{earnings['reference_2007']['pe_at_month_2']:.1f} by "
+            "month +2) — and one of the three markers behind the "
+            "top-line answer fires.")
+    un_trigger = (round(cur_macro["unrate_at_peak"] + 0.5, 1)
+                  if cur_macro["unrate_at_peak"] is not None else None)
+    un_need = (round(un_trigger - unrate_latest_1, 1)
+               if un_trigger is not None
+               and unrate_latest_1 is not None else None)
+    if markers["unemployment_rising"]:
+        un_distance = (
+            f"Fired — {abs(un_need):.1f}pp past the trigger."
+            if un_need is not None else "Fired.")
+        un_meaning = (
+            "The labour market is deteriorating, not just the "
+            "market — one of the three markers behind the "
+            "top-line answer has fired.")
+    else:
+        un_distance = (
+            f"More than {un_need:.1f}pp of rise from here."
+            if un_need is not None else "Not available this month.")
+        un_meaning = (
+            "The labour market starts deteriorating, not just "
+            "the market — one of the three markers behind the "
+            "top-line answer fires. Unemployment never rises "
+            "before the peak; this is the marker that confirms a "
+            "recession path rather than predicting one.")
+    bear_level = round(peak_close * 0.8, 2)
+    bear_further_pct = _ctx_pct1((bear_level / latest_close - 1) * 100)
+    bear_fired = (cur_block["low_pct"] is not None
+                  and cur_block["low_pct"] <= -20.0)
+    crossings = []
+    for ep in completed:
+        dw = windows[ep["id"]]["daily"]
+        cross = next((m for m, v in zip(dw["months"], dw["nominal"])
+                      if m >= 0 and v is not None and v <= -20.0),
+                     None)
+        crossings.append({
+            "id": ep["id"], "label": ep["label"],
+            "crossed_month": (round(cross, 1)
+                              if cross is not None else None),
+            "trough_pct": ep["depth_pct"],
+            "months_to_trough": ep["months_to_trough"],
+        })
+    crossed = [c for c in crossings if c["crossed_month"] is not None]
+    slow = [c for c in crossed if c["crossed_month"] >= 6]
+    fast = [c for c in crossed if c["crossed_month"] < 6]
+    if bear_fired:
+        bear_distance = (
+            f"Fired — the low so far is "
+            f"{cur_block['low_pct']:.1f}%, past the −20% line.")
+    else:
+        bear_distance = (
+            f"{abs(bear_further_pct):.1f}% below the latest close "
+            f"({latest_close:,.2f}); "
+            f"{round(20.0 + cur_block['low_pct'], 1):.1f}pp deeper "
+            f"than the low so far ({cur_block['low_pct']:.1f}%).")
+    bear_meaning = (
+        "By the usual definition this is a bear market, not a "
+        "correction. All six completed episodes here crossed "
+        "−20% — the set is selected for deep falls, so crossing "
+        "alone proves little — but the timing split them: "
+        + ", ".join(f"{c['label']} at month "
+                    f"+{c['crossed_month']:.1f} (trough "
+                    f"{c['trough_pct']:.1f}%)" for c in fast)
+        + " were crashes already; "
+        + ", ".join(f"{c['label']} not until month "
+                    f"+{c['crossed_month']:.1f} (trough "
+                    f"{c['trough_pct']:.1f}%)" for c in slow)
+        + " were slow grinds that kept falling long after "
+        "crossing. At "
+        "month +2 the current low "
+        f"({cur_depth['low_0_to_2']:.1f}%) sits with the slow "
+        "grinds, and depth at this point does not separate a "
+        "grind from a routine correction.")
+    ofr_val = funding["ofr_fsi"]["value"]
+    ofr_series = _pulse_series(repo, "ofr_fsi", component="OFR FSI")
+    ofr_values = [v for _, v in ofr_series] if ofr_series else []
+    ofr_p90 = _percentile(ofr_values, 0.90)
+    ofr_max = (max(ofr_series, key=lambda dv: dv[1])
+               if ofr_series else None)
+    ofr_fired = ofr_val is not None and ofr_val >= 0
+    if ofr_fired:
+        ofr_distance = (
+            f"Fired — {ofr_val:.2f} is at or above the "
+            "average-stress line.")
+    else:
+        ofr_distance = (
+            f"{abs(ofr_val):.2f} index points below the "
+            "average-stress line.")
+    ofr_meaning = (
+        "Funding and market stress corroborate the spreads: the "
+        "index is built from 33 market variables, so a move "
+        "through zero is stress broadening beyond high yield. "
+        "It is not one of the three markers, so it does not "
+        "change the headline by itself."
+        + (f" For scale, the 90th percentile of its history in "
+           f"the pulse bundle ({ofr_series[0][0]} to "
+           f"{ofr_series[-1][0]}) is {ofr_p90:.2f}, and its "
+           f"maximum is {ofr_max[1]:.2f} on {ofr_max[0]}."
+           if ofr_series and ofr_p90 is not None else
+           " No OFR history in the pulse bundle on this run, so "
+           "no stressed reference value is shown."))
+    ai_fired = capex_ocf >= 1.0
+    ai_headroom_bn = financing["fed7_fcf_ttm_bn"]
+    ai_ocf_fall_pct = _ctx_pct1((1 - capex_ocf) * 100)
+    if ai_fired:
+        ai_distance = (
+            f"Fired — capex is {capex_ocf:.2f}× operating cash "
+            "flow.")
+        ai_meaning = (
+            "The buildout is being funded beyond cash flow — the "
+            "financing verdict flips to \"similar\" to 2000's "
+            "debt-funded boom, and the commitments behind the "
+            f"spending (${financing['ecb8_off_balance_sheet_bn']:,.0f}bn, "
+            f"{financing['commitments_ocf']:.1f}× annual operating "
+            "cash flow) have to be serviced from borrowing or "
+            "cuts.")
+    else:
+        ai_distance = (
+            f"Capex could rise ${ai_headroom_bn:,.0f}bn at "
+            "unchanged cash flow — or operating cash flow fall "
+            f"{ai_ocf_fall_pct:.1f}% at unchanged capex — before "
+            "the two meet.")
+        ai_meaning = (
+            "The buildout stops being cash-flow funded in "
+            "aggregate and the financing verdict flips to "
+            "\"similar\" to 2000's debt-funded boom. The sharper "
+            "crack — capex guidance cuts, or a commitment "
+            "counterparty failing to pay — has no numeric trigger "
+            "in any bundle this site tracks; it would show up "
+            "first in the quarterly filings behind the AI "
+            "financing bundle, against commitments of "
+            f"${financing['ecb8_off_balance_sheet_bn']:,.0f}bn "
+            f"({financing['commitments_ocf']:.1f}× annual "
+            "operating cash flow). That condition is qualitative, "
+            "and this row says so rather than inventing a number.")
+    # What had (not) fired by month +2 in the completed episodes:
+    # the honest caveat on reading the current silence.
+    pe_fired_by_2 = [e["label"] for e in earn_eps[:-1]
+                     if e["pe_at_month_2"] is not None
+                     and e["pe_at_peak"] is not None
+                     and e["pe_at_month_2"] > e["pe_at_peak"]]
+    un_fired_by_2 = []
+    for ep in completed:
+        mw = windows[ep["id"]]["macro"]
+        if 0 in mw["months"] and 2 in mw["months"]:
+            u0 = mw["unrate"][mw["months"].index(0)]
+            u2 = mw["unrate"][mw["months"].index(2)]
+            if u0 is not None and u2 is not None and u2 > u0 + 0.5:
+                un_fired_by_2.append(ep["label"])
+    if n_fired == 0:
+        wwc_intro = (
+            "None of the three markers has fired, so the answer "
+            "above stands. It changes if any of these conditions "
+            "is met — each row gives the current value, the "
+            "trigger, and the distance between them, recomputed "
+            "at every daily build.")
+    elif n_fired == 1:
+        wwc_intro = (
+            "One of the three markers has fired, and the answer "
+            "above has already changed with it. The remaining "
+            "conditions below are what would make it worse — "
+            "each row gives the current value, the trigger, and "
+            "the distance between them, recomputed at every "
+            "daily build.")
+    else:
+        wwc_intro = (
+            f"{n_fired} of the three markers have fired, and the "
+            "answer above reflects that. The conditions below "
+            "are the full set, fired and not — each row gives "
+            "the current value, the trigger, and the distance "
+            "between them, recomputed at every daily build.")
+    wwc_caveat = (
+        "Read the silence with care: at month +2 in the "
+        "completed episodes, the P/E marker had fired in only "
+        + (", ".join(pe_fired_by_2) if pe_fired_by_2 else "none")
+        + ", and the unemployment marker in only "
+        + (", ".join(un_fired_by_2) if un_fired_by_2 else "none")
+        + " (HY OAS history in the bundle starts in 2023, so it "
+        "cannot be checked at month +2 for the older episodes). "
+        "Markers that have not fired two months in are weak "
+        "evidence; the distances above are the thing to watch.")
+    what_would_change = {
+        "intro": wwc_intro,
+        "caveat": wwc_caveat,
+        "fired_count": n_fired,
+        "rows": [
+            {
+                "id": "hy_oas", "marker": True,
+                "condition": "HY OAS reaches 5%",
+                "current": (f"{hy_val:.2f}% "
+                            f"({_ctx_short_date(hy['date'])})"),
+                "trigger": "5.00%",
+                "distance": hy_distance,
+                "meaning": hy_meaning,
+                "fired": markers["hy_above_5"],
+                "current_value": hy_val, "trigger_value": 5.0,
+                "distance_bp": hy_need_bp,
+                "fastest_widening": hy_fastest,
+            },
+            {
+                "id": "pe", "marker": True,
+                "condition": ("Trailing P/E rises above its "
+                              "peak-month level"),
+                "current": (f"{pe_latest:.2f} "
+                            f"({_ctx_month_label(pe_latest_month)})"
+                            if pe_latest is not None
+                            else "Not available"),
+                "trigger": (f"Above {cur_earn['pe_at_peak']:.1f} "
+                            "(peak month)"),
+                "distance": pe_distance,
+                "meaning": pe_meaning,
+                "fired": markers["pe_rising"],
+                "current_value": pe_latest,
+                "trigger_value": cur_earn["pe_at_peak"],
+                "distance_points": pe_need,
+                "distance_pct": pe_need_pct,
+            },
+            {
+                "id": "unemployment", "marker": True,
+                "condition": ("Unemployment rises more than "
+                              "0.5pp above its peak-month level"),
+                "current": (f"{unrate_latest_1:.1f}% "
+                            f"({unrate_month_label})"
+                            if unrate_latest_1 is not None
+                            else "Not available"),
+                "trigger": (f"Above {un_trigger:.1f}% "
+                            f"(peak month "
+                            f"{cur_macro['unrate_at_peak']:.1f}% "
+                            "+ 0.5pp)"),
+                "distance": un_distance,
+                "meaning": un_meaning,
+                "fired": markers["unemployment_rising"],
+                "current_value": unrate_latest_1,
+                "trigger_value": un_trigger,
+                "distance_pp": un_need,
+            },
+            {
+                "id": "depth", "marker": False,
+                "condition": ("The fall reaches 20% — a bear "
+                              "market"),
+                "current": (f"{cur_block['drawdown_pct']:.1f}% "
+                            f"({_ctx_short_date(latest_date)}; "
+                            f"low {cur_block['low_pct']:.1f}% on "
+                            f"{_ctx_short_date(low_date)})"),
+                "trigger": (f"−20.0% from the peak — a close at "
+                            f"or below {bear_level:,.2f} "
+                            f"(peak {peak_close:,.2f})"),
+                "distance": bear_distance,
+                "meaning": bear_meaning,
+                "fired": bear_fired,
+                "current_value": cur_block["drawdown_pct"],
+                "low_value": cur_block["low_pct"],
+                "trigger_value": -20.0,
+                "trigger_level": bear_level,
+                "further_fall_pct": bear_further_pct,
+                "crossings": crossings,
+            },
+            {
+                "id": "ofr_fsi", "marker": False,
+                "condition": ("OFR Financial Stress Index "
+                              "reaches 0 (average stress)"),
+                "current": (f"{ofr_val:.2f} "
+                            f"({_ctx_short_date(funding['ofr_fsi']['date'])})"),
+                "trigger": "0.00",
+                "distance": ofr_distance,
+                "meaning": ofr_meaning,
+                "fired": ofr_fired,
+                "current_value": ofr_val, "trigger_value": 0.0,
+                "distance_points": round(0.0 - ofr_val, 3),
+                "history_p90": (round(ofr_p90, 2)
+                                if ofr_p90 is not None else None),
+                "history_max": ({"date": ofr_max[0],
+                                 "value": ofr_max[1]}
+                                if ofr_max else None),
+                "history_from": (ofr_series[0][0]
+                                 if ofr_series else None),
+            },
+            {
+                "id": "ai_capex", "marker": False,
+                "condition": ("AI capex reaches operating cash "
+                              "flow (Fed-seven aggregate)"),
+                "current": (
+                    f"${financing['fed7_capex_ttm_bn']:,.0f}bn "
+                    "capex vs "
+                    f"${financing['fed7_ocf_ttm_bn']:,.0f}bn "
+                    f"operating cash flow ({capex_ocf:.2f}×, "
+                    "trailing twelve months)"),
+                "trigger": "Capex = operating cash flow (1.00×)",
+                "distance": ai_distance,
+                "meaning": ai_meaning,
+                "fired": ai_fired,
+                "current_value": round(capex_ocf, 2),
+                "trigger_value": 1.0,
+                "headroom_bn": ai_headroom_bn,
+                "ocf_fall_pct": ai_ocf_fall_pct,
+                "commitments_bn":
+                    financing["ecb8_off_balance_sheet_bn"],
+                "commitments_ocf": financing["commitments_ocf"],
+            },
+        ],
+    }
+
     # --- the comparison table, in display order ---
     def _fmt_pct(v, digits=1):
         return "—" if v is None else f"{v:+.{digits}f}%"
@@ -2755,6 +3186,7 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
         "markers": markers,
         "top_line": top_line,
         "marker_dashboard": marker_dashboard,
+        "what_would_change": what_would_change,
         "verdicts": verdicts,
         "overall": " ".join(overall_parts),
     }
@@ -2848,6 +3280,74 @@ def validate_context(context, rep):
     if dash["hy_oas"]["week_ago"] is not None:
         assert dash["hy_oas"]["direction"] == _ctx_direction(
             dash["hy_oas"]["current"], dash["hy_oas"]["week_ago"])
+    # What would change the answer: one row per condition, in
+    # order; the three marker rows' fired flags match the markers
+    # and the top-line count; every distance recomputes from the
+    # sibling blocks; no halted CP spread appears as a trigger.
+    wwc = context["what_would_change"]
+    rows = {r["id"]: r for r in wwc["rows"]}
+    assert list(rows) == ["hy_oas", "pe", "unemployment", "depth",
+                          "ofr_fsi", "ai_capex"], rows
+    assert wwc["fired_count"] == tl["fired_count"], wwc
+    assert rows["hy_oas"]["fired"] == context["markers"]["hy_above_5"]
+    assert rows["pe"]["fired"] == context["markers"]["pe_rising"]
+    assert rows["unemployment"]["fired"] == \
+        context["markers"]["unemployment_rising"]
+    for r in wwc["rows"]:
+        assert r["condition"] and r["current"] and r["trigger"], r
+        assert r["distance"] and r["meaning"], r
+        assert "CP–OIS" not in r["condition"]
+        assert "FRA–OIS" not in r["condition"]
+        if r["fired"]:
+            assert r["distance"].startswith("Fired"), r
+    hy_row = rows["hy_oas"]
+    assert hy_row["current_value"] == hy
+    assert hy_row["trigger_value"] == 5.0
+    assert hy_row["distance_bp"] == round((5.0 - hy) * 100)
+    pe_row = rows["pe"]
+    assert pe_row["current_value"] == \
+        context["earnings"]["current"]["pe_latest"]
+    assert pe_row["trigger_value"] == \
+        context["earnings"]["current"]["pe_at_peak"]
+    assert pe_row["distance_points"] == round(
+        pe_row["trigger_value"] - pe_row["current_value"], 2)
+    un_row = rows["unemployment"]
+    assert un_row["current_value"] == \
+        context["macro"]["current_unrate_latest"]
+    assert un_row["trigger_value"] == round(
+        context["macro"]["episodes"][-1]["unrate_at_peak"] + 0.5, 1)
+    assert un_row["distance_pp"] == round(
+        un_row["trigger_value"] - un_row["current_value"], 1)
+    depth_row = rows["depth"]
+    assert depth_row["current_value"] == \
+        context["current"]["drawdown_pct"]
+    assert depth_row["low_value"] == context["current"]["low_pct"]
+    assert depth_row["trigger_value"] == -20.0
+    assert depth_row["trigger_level"] == round(
+        context["current"]["peak_close"] * 0.8, 2)
+    assert depth_row["fired"] == (
+        context["current"]["low_pct"] <= -20.0)
+    assert [c["id"] for c in depth_row["crossings"]] == \
+        [e["id"] for e in rep["episodes"]
+         if e["status"] == "complete"]
+    ofr_row = rows["ofr_fsi"]
+    assert ofr_row["current_value"] == \
+        context["funding"]["ofr_fsi"]["value"]
+    assert ofr_row["trigger_value"] == 0.0
+    assert ofr_row["distance_points"] == round(
+        -ofr_row["current_value"], 3)
+    assert ofr_row["fired"] == (ofr_row["current_value"] >= 0)
+    ai_row = rows["ai_capex"]
+    assert ai_row["current_value"] == context["financing"]["capex_ocf"]
+    assert ai_row["trigger_value"] == 1.0
+    assert ai_row["headroom_bn"] == \
+        context["financing"]["fed7_fcf_ttm_bn"]
+    assert ai_row["fired"] == (
+        context["financing"]["capex_ocf"] >= 1.0)
+    assert wwc["intro"] and wwc["caveat"], wwc
+    if tl["fired_count"] == 0:
+        assert wwc["intro"].startswith(
+            "None of the three markers has fired"), wwc["intro"]
 
 
 # ----------------------------------------------------------------------

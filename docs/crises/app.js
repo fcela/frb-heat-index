@@ -829,6 +829,42 @@ function renderTopLine(data) {
     <tbody>${rows}</tbody></table>`;
 }
 
+/* ---------------- what would change the answer ----------------
+   The conditions under which the current episode would start to
+   look like a real crash path, rendered from
+   data.context.what_would_change — recomputed by the builder at
+   every daily build, never hardcoded. A fired condition carries
+   the same pill as a fired marker; the intro and caveat are the
+   builder's, so the prose cannot drift from the top-line rule. */
+function renderWhatWouldChange(data) {
+  const host = document.getElementById("what-would-change");
+  const ctx = data.context;
+  const wwc = ctx && ctx.what_would_change;
+  if (!wwc) {
+    host.innerHTML = `<p class="blurb">The trigger table could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    return;
+  }
+  const rows = (wwc.rows || []).map(r => {
+    const status = r.fired
+      ? `<span class="state-pill state-on">Fired</span>` : "Not fired";
+    return `<tr>
+      <td><strong>${esc(r.condition)}</strong>${r.marker ? " (marker)" : ""}</td>
+      <td class="num">${esc(r.current)}</td>
+      <td>${esc(r.trigger)}</td>
+      <td>${esc(r.distance)}</td>
+      <td>${status}</td>
+      <td>${esc(r.meaning)}</td>
+    </tr>`;
+  }).join("");
+  host.innerHTML = `<p class="blurb">${esc(wwc.intro)}</p>
+    <table class="pulse-table">
+      <thead><tr><th>Condition</th><th class="num">Now</th><th>Trigger</th><th>Distance to trigger</th><th>Status</th><th>What it would mean</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    <p class="blurb">${esc(wwc.caveat)} Thresholds and their basis are in the
+      <a href="methodology.md">methodology</a>.</p>`;
+}
+
 /* ---------------- "Is this time different?" ----------------
    The context section: a comparison table (one row per dimension)
    plus one paragraph per dimension, all numbers from
@@ -944,6 +980,7 @@ async function boot() {
   renderFresh(data);
   renderRead(data);
   renderTopLine(data);
+  renderWhatWouldChange(data);
   renderContext(data);
   renderMarket(data);
   renderMacro(data);
