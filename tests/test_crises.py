@@ -32,6 +32,7 @@ and the site's AI financing and pulse bundles.
 import datetime as dt
 import io
 import json
+import math
 import shutil
 import sys
 import tempfile
@@ -1928,7 +1929,7 @@ def test_page_episode_toggle():
     assert "hiddenEpisodes.clear()" in app
     # hidden episodes lose their trough labels and callouts too:
     # annotations and the callout are computed from the filtered points
-    assert "valueAnnotations(pts, eps)" in app
+    assert "placeAnnotations(pts, eps, ctx)" in app
     # the dot chart filters its dots the same way
     assert ".filter(ep => !hiddenEpisodes.has(ep.id))" in app
     # empty charts say so instead of going blank
@@ -1978,7 +1979,7 @@ def test_page_one_chart_per_quantity():
     assert "change vs peak (%)" in app
     assert "data.representative" in app, \
         "charts must read the representative episodes"
-    assert "valueAnnotations" in app, "trough annotations must exist"
+    assert "placeAnnotations" in app, "trough annotations must exist"
     print("ok page: one chart per quantity, months-from-peak axes")
 
 
@@ -1998,6 +1999,408 @@ def test_page_static_rules():
     assert 'id="gdp-bea-sec"' in page
     assert 'id="gdp-hist-sec"' in page
     print("ok page: straight-line charts, honesty block, both GDP panels")
+
+
+def test_page_label_placement_rules():
+    """Static rules from the rendering-defect fix: Plot takes dy/dx
+    as constants (a per-datum function is coerced to NaN and the
+    offsets are lost); its tick option is `ticks`, not `tickValues`;
+    the y label is centred on the axis, not across the top; the
+    trailing-P/E axis is capped with the spike labelled, not clipped
+    silently; the dot chart's y scale is a point scale so Plot does
+    not warn about episode names that look like numbers; lines are
+    clipped to the frame so a capped line cannot draw across the
+    page; the table states the daily-close fall on the latest-high
+    row so the monthly-average depth does not confuse."""
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "valueAnnotations" not in app, \
+        "the old annotation helper is gone; placeAnnotations replaces it"
+    assert "placeAnnotations" in app, "trough annotations must exist"
+    assert "dy: d =>" not in app, \
+        "Plot takes dy as a constant; a per-datum function becomes NaN"
+    assert "dx: d =>" not in app, \
+        "Plot takes dx as a constant; a per-datum function becomes NaN"
+    assert "tickValues: MONTH_TICKS" not in app, \
+        "tickValues is a d3-axis name; Plot silently ignores it"
+    assert "ticks: MONTH_TICKS" in app, \
+        "x ticks must be the stated -36..+36 months"
+    assert 'labelAnchor: "center"' in app, \
+        "the y label must run along the axis, clear of the top tick"
+    assert "yDomain: [-100, 100]" in app, \
+        "the trailing-P/E axis is capped at +100%"
+    assert "off scale" in app, \
+        "the out-of-scale P/E peak must be labelled, never clipped silently"
+    assert 'type: "point"' in app, \
+        "the dot chart's y scale is ordinal episode names"
+    assert "withLevels.filter(d =>!d.current)" not in app, \
+        "one dot mark for all episodes; two marks dropped the current dot"
+    assert "clip: true" in app, \
+        "lines must be clipped to the frame on a capped scale"
+    assert "monthly averages" in app, \
+        "the table must state the basis of the latest-high row's depth"
+    print("ok page: label-placement rules pinned")
+
+
+# ----------------------------------------------------------------------
+# label-placement mirror: a Python reimplementation of the placement
+# search in docs/crises/app.js (placeLabel / placeAnnotations /
+# placeCapLabel / repChart), run over the shipped bundle. It verifies
+# what a rendered browser showed on 2026-12-10: every trough label,
+# cap label and callout lands inside the frame, clear of the other
+# labels, with no label dropped. The width estimate is deliberately
+# conservative (7.5px per character, as in app.js), so a label the
+# mirror clears is clear at its real width too.
+#
+# A few labels need the search's least-bad fallback: under the
+# conservative estimate a line grazes their box, though the rendered
+# text is clear of it. Those are pinned by episode below — a new
+# fallback on a refresh fails the test instead of degrading silently.
+# Callouts are not pinned: the current episode moves every day.
+# ----------------------------------------------------------------------
+
+_CR_LABEL_H = 15
+_CR_GEOM = {"width": 1020, "height": 300, "ml": 64, "mr": 20, "mt": 14, "mb": 40}
+_CR_X_DOMAIN = (-36, 36)
+_CR_TRIES = [(18, 0), (-18, 0), (18, -34), (18, 34), (-18, -34), (-18, 34),
+             (36, 0), (-36, 0), (36, -34), (36, 34), (-36, -34), (-36, 34),
+             (54, 0), (-54, 0), (54, -34), (54, 34), (-54, -34), (-54, 34)]
+_CR_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _cr_tick_step(start, stop, count):
+    step0 = abs(stop - start) / max(0, count)
+    step1 = 10 ** math.floor(math.log(step0) / math.log(10))
+    error = step0 / step1
+    if error >= math.sqrt(50):
+        return step1 * 10
+    if error >= math.sqrt(10):
+        return step1 * 5
+    if error >= math.sqrt(2):
+        return step1 * 2
+    return step1
+
+
+def _cr_nice_domain(lo, hi):
+    if not (hi > lo):
+        return (lo - 1, hi + 1)
+    step = _cr_tick_step(lo, hi, 10)
+    return (math.floor(lo / step) * step, math.ceil(hi / step) * step)
+
+
+def _cr_boxes_overlap(a, b, pad):
+    return (a[0] - pad < b[2] and a[2] + pad > b[0]
+            and a[1] - pad < b[3] and a[3] + pad > b[1])
+
+
+def _cr_seg_hits_box(s, box, pad):
+    x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+    t0, t1 = 0.0, 1.0
+    dx, dy = s[2] - s[0], s[3] - s[1]
+    p = (-dx, dx, -dy, dy)
+    q = (s[0] - x0, x1 - s[0], s[1] - y0, y1 - s[1])
+    for i in range(4):
+        if p[i] == 0:
+            if q[i] < 0:
+                return False
+        else:
+            t = q[i] / p[i]
+            if p[i] < 0:
+                if t > t1:
+                    return False
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    return False
+                if t < t1:
+                    t1 = t
+    return True
+
+
+def _cr_fmt(v, digits=2):
+    s = f"{v:.{digits}f}"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return "0" if s == "-0" else s
+
+
+def _cr_fmt_signed(v, digits=1):
+    return ("+" if v > 0 else "") + _cr_fmt(v, digits)
+
+
+def _cr_add_months(datestr, k):
+    y, m = (int(t) for t in datestr.split("-")[:2])
+    total = (y * 12 + (m - 1)) + k
+    return f"{total // 12}-{total % 12 + 1:02d}-01"
+
+
+def _cr_month_label(datestr):
+    y, m = (int(t) for t in datestr.split("-")[:2])
+    return f"{_CR_MONTHS[m - 1]} {y}"
+
+
+def _cr_short_date(datestr):
+    y, m, d = (int(t) for t in datestr.split("-"))
+    return f"{_CR_MONTHS[m - 1]} {d}"
+
+
+class _CrCtx:
+    def __init__(self, y_lo, y_hi):
+        plot_w = _CR_GEOM["width"] - _CR_GEOM["ml"] - _CR_GEOM["mr"]
+        plot_h = _CR_GEOM["height"] - _CR_GEOM["mt"] - _CR_GEOM["mb"]
+        self.px_per_month = plot_w / (_CR_X_DOMAIN[1] - _CR_X_DOMAIN[0])
+        self.plot_h = plot_h
+        self.y_span = y_hi - y_lo
+        self.y_lo, self.y_hi = y_lo, y_hi
+        self.segs = []
+        self.placed = []
+        self.frame_left = _CR_GEOM["ml"]
+        self.frame_right = _CR_GEOM["ml"] + plot_w
+        self.frame_top = _CR_GEOM["mt"]
+        self.frame_bottom = _CR_GEOM["mt"] + plot_h
+
+    def px(self, x):
+        return _CR_GEOM["ml"] + (x - _CR_X_DOMAIN[0]) * self.px_per_month
+
+    def py(self, v):
+        return _CR_GEOM["mt"] + (1 - (v - self.y_lo) / (self.y_hi - self.y_lo)) * self.plot_h
+
+
+def _cr_place_label(dot, text, ctx, offsets=None):
+    w = len(text) * 7.5 + 6
+    cx, cy = ctx.px(dot[0]), ctx.py(dot[1])
+    tries = [(dy, 0) for dy in offsets] if offsets is not None else _CR_TRIES
+    best, best_score = None, math.inf
+    for dy, dx_shift in tries:
+        anchor, dx = "middle", dx_shift
+        x0, x1 = cx + dx_shift - w / 2, cx + dx_shift + w / 2
+        if x1 > ctx.frame_right - 2:
+            anchor, dx = "end", -6
+            x1, x0 = cx - 6, cx - 6 - w
+        elif x0 < ctx.frame_left + 2:
+            anchor, dx = "start", 6
+            x0, x1 = cx + 6, cx + 6 + w
+        y0, y1 = cy + dy - _CR_LABEL_H / 2, cy + dy + _CR_LABEL_H / 2
+        box = (x0, y0, x1, y1)
+        if box[1] < ctx.frame_top + 1 or box[3] > ctx.frame_bottom - 1:
+            continue
+        if box[0] < ctx.frame_left or box[2] > ctx.frame_right:
+            continue
+        score = 0
+        for p in ctx.placed:
+            if _cr_boxes_overlap(p, box, 2):
+                score += 100
+        for s in ctx.segs:
+            if _cr_seg_hits_box(s, box, 3):
+                score += 1
+        if score == 0:
+            ctx.placed.append(box)
+            return {"x": dot[0], "v": dot[1], "label": text, "dy": dy,
+                    "dx": dx, "anchor": anchor, "box": box, "fallback": False}
+        if score < best_score:
+            best_score, best = score, (dy, dx, anchor, box)
+    if best is not None:
+        dy, dx, anchor, box = best
+        ctx.placed.append(box)
+        return {"x": dot[0], "v": dot[1], "label": text, "dy": dy,
+                "dx": dx, "anchor": anchor, "box": box, "fallback": True}
+    return None
+
+
+def _cr_place_annotations(pts, episodes, ctx):
+    dots = []
+    for ep in episodes:
+        if ep["status"] != "complete":
+            continue
+        own = [d for d in pts if d["ep"] == ep["id"]]
+        if not own:
+            continue
+        after = [d for d in own if d["x"] > 0]
+        if not after:
+            continue
+        m = min(after, key=lambda d: d["v"])
+        dots.append((m if m["v"] < 0 else own[-1], ep["id"]))
+    dots.sort(key=lambda t: t[0]["x"])
+    out = []
+    for dot, eid in dots:
+        p = _cr_place_label((dot["x"], dot["v"]),
+                            f"{_cr_fmt_signed(dot['v'], 1)}%", ctx)
+        if p:
+            p["ep"] = eid
+            out.append(p)
+    return out
+
+
+def _cr_place_cap_label(pts, y_hi, ctx):
+    over = [d for d in pts if d["v"] > y_hi]
+    if not over:
+        return None
+    m = max(over, key=lambda d: d["v"])
+    p = _cr_place_label((m["x"], y_hi - 12),
+                        f"{m['label']} +{_cr_fmt(m['v'], 0)}% \u2014 off scale",
+                        ctx, offsets=[0])
+    if p:
+        p["ep"] = m["ep"]
+        p["cap"] = True
+    return p
+
+
+def _cr_run_chart(bundle, name, series, y_domain=None, cap=False,
+                  callout=None, annotate=True):
+    eps = bundle["representative"]["episodes"]
+    pts = []
+    for ep in eps:
+        w = bundle["representative"]["windows"][ep["id"]]
+        for x, v in series(w, ep):
+            if v is None or not math.isfinite(v):
+                continue
+            pts.append({"x": x, "v": v, "ep": ep["id"], "label": ep["label"]})
+    assert pts, f"{name}: no points"
+    vs = [d["v"] for d in pts]
+    raw_lo, raw_hi = min(vs), max(vs)
+    y_lo, y_hi = y_domain or _cr_nice_domain(
+        0 if raw_lo > 0 else raw_lo, 0 if raw_hi < 0 else raw_hi)
+    ctx = _CrCtx(y_lo, y_hi)
+    for ep in eps:
+        own = sorted([d for d in pts if d["ep"] == ep["id"]],
+                     key=lambda d: d["x"])
+        for a, b in zip(own, own[1:]):
+            ctx.segs.append((ctx.px(a["x"]), ctx.py(a["v"]),
+                             ctx.px(b["x"]), ctx.py(b["v"])))
+    anns = _cr_place_annotations(pts, eps, ctx) if annotate else []
+    if cap:
+        spike = _cr_place_cap_label(pts, y_hi, ctx)
+        if spike:
+            anns.append(spike)
+    call = None
+    if callout:
+        cur = next(e for e in eps if e["status"] == "incomplete")
+        own = [d for d in pts if d["ep"] == cur["id"]]
+        if own:
+            last = own[-1]
+            call = _cr_place_label((last["x"], last["v"]),
+                                   callout(bundle, last, cur), ctx)
+            if call:
+                call["callout"] = True
+    placed = anns + ([call] if call else [])
+    for p in placed:
+        assert p is not None, f"{name}: a label could not be placed"
+        box = p["box"]
+        assert box[0] >= ctx.frame_left and box[2] <= ctx.frame_right \
+            and box[1] >= ctx.frame_top and box[3] <= ctx.frame_bottom, \
+            f"{name}: label {p['label']!r} is clipped by the frame"
+    for i, a in enumerate(placed):
+        for b in placed[i + 1:]:
+            assert not _cr_boxes_overlap(a["box"], b["box"], 2), \
+                f"{name}: labels {a['label']!r} and {b['label']!r} overlap"
+    return anns, call
+
+
+def _cr_daily_callout(bundle, last, ep):
+    cur = bundle["meta"]["current_episode"]
+    pct = (cur["latest_daily_close"] / cur["record_daily_close"] - 1) * 100
+    return (f"{_cr_short_date(cur['latest_daily_close_date'])} \u00b7 "
+            f"{_cr_fmt_signed(pct, 1)}%")
+
+
+def _cr_monthly_callout(key):
+    def f(bundle, last, ep):
+        pm = ep["monthly_peak_months"][key]
+        when = _cr_month_label(_cr_add_months(pm, round(last["x"])))
+        return f"{when} \u00b7 {_cr_fmt_signed(last['v'], 1)}%"
+    return f
+
+
+def _cr_macro_callout(digits):
+    def f(bundle, last, ep):
+        when = _cr_month_label(
+            _cr_add_months(ep["peak_date"][:7] + "-01", round(last["x"])))
+        return f"{when} \u00b7 {_cr_fmt(last['v'], digits)}%"
+    return f
+
+
+def _cr_qtr_callout(bundle, last, ep):
+    y, q = (int(t) for t in ep["gdp_peak_quarter"].split("-Q"))
+    total = (y * 4 + (q - 1)) + round(last["x"] / 3)
+    when = f"{total // 4}-Q{total % 4 + 1}"
+    what = "at peak" if last["v"] == 0 else f"{_cr_fmt_signed(last['v'], 1)}%"
+    return f"{when} \u00b7 {what}"
+
+
+def test_page_label_placement_mirror():
+    """Geometric mirror: every trough label, cap label and callout on
+    every repChart places inside the frame and clear of the other
+    labels on the shipped bundle. The least-bad fallbacks are pinned
+    by episode — all are line grazes under the conservative width
+    estimate, none is a label overlap, and each was checked clean in
+    a rendered browser. The dot chart must show all seven episodes,
+    including the current one."""
+    bundle = json.loads(
+        (REPO / "docs" / "data" / "crises.json").read_text())
+    expected_fallbacks = {
+        "nominal": {"r1929"},
+        "cape": {"r2000"},
+        "pe": {"r1929", "r2007"},
+        "gdpc1_pc": {"r1987"},
+        "gdpc1": {"r1987"},
+    }
+    charts = [
+        ("nominal",
+         lambda w, ep: zip(w["daily"]["months"], w["daily"]["nominal"]),
+         {"callout": _cr_daily_callout}),
+        ("real",
+         lambda w, ep: zip(w["monthly"]["months"], w["monthly"]["real"]),
+         {"callout": _cr_monthly_callout("real")}),
+        ("cape",
+         lambda w, ep: zip(w["monthly"]["months"], w["monthly"]["cape"]),
+         {"callout": _cr_monthly_callout("cape")}),
+        ("pe",
+         lambda w, ep: zip(w["monthly"]["months"], w["monthly"]["pe"]),
+         {"y_domain": (-100, 100), "cap": True,
+          "callout": _cr_monthly_callout("pe")}),
+        ("unrate",
+         lambda w, ep: zip(w["macro"]["months"], w["macro"]["unrate"]),
+         {"callout": _cr_macro_callout(1), "annotate": False}),
+        ("fedfunds",
+         lambda w, ep: zip(w["macro"]["months"], w["macro"]["fedfunds"]),
+         {"callout": _cr_macro_callout(2), "annotate": False}),
+        ("cpi_yoy",
+         lambda w, ep: zip(w["macro"]["months"], w["macro"]["cpi_yoy"]),
+         {"callout": _cr_macro_callout(1), "annotate": False}),
+        ("gdpc1_pc",
+         lambda w, ep: zip(w["gdp"]["months"], w["gdp"].get("gdpc1_pc") or []),
+         {"callout": _cr_qtr_callout}),
+        ("gdpc1",
+         lambda w, ep: zip(w["gdp"]["months"], w["gdp"].get("gdpc1") or []),
+         {"callout": _cr_qtr_callout}),
+        ("gdppc",
+         lambda w, ep: zip(w["gdp"]["months"], w["gdp"].get("gdppc") or []),
+         {}),
+        ("mw_real_gdp",
+         lambda w, ep: zip(w["gdp"]["months"], w["gdp"].get("mw_real_gdp") or []),
+         {}),
+    ]
+    for name, series, kw in charts:
+        anns, call = _cr_run_chart(bundle, name, series, **kw)
+        got = {p["ep"] for p in anns
+               if p["fallback"] and not p.get("cap")}
+        assert got == expected_fallbacks.get(name, set()), \
+            f"{name}: fallback annotations changed: {sorted(got)}"
+        if name == "pe":
+            caps = [p for p in anns if p.get("cap")]
+            assert len(caps) == 1 and caps[0]["fallback"], \
+                "the P/E cap label must exist and stay put"
+            assert "off scale" in caps[0]["label"]
+        assert call is not None or "callout" not in kw, \
+            f"{name}: the current-episode callout is missing"
+    with_levels = [ep for ep in bundle["representative"]["episodes"]
+                   if ep.get("cape_at_peak_month") is not None]
+    assert len(with_levels) == 7, \
+        "the dot chart must show all seven episodes"
+    assert any(ep["status"] == "incomplete" for ep in with_levels), \
+        "the dot chart must include the current episode"
+    print("ok page: label placement mirror clean on the shipped bundle")
 
 
 if __name__ == "__main__":
@@ -2057,4 +2460,6 @@ if __name__ == "__main__":
     test_page_episode_toggle()
     test_page_one_chart_per_quantity()
     test_page_static_rules()
+    test_page_label_placement_rules()
+    test_page_label_placement_mirror()
     print("all crises tests passed")

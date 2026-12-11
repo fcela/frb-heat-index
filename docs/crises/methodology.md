@@ -691,7 +691,12 @@ in `data/crises/EVIDENCE.md`):
   convention that the most recent months are estimates while trailing
   earnings are incomplete. Cross-check: arestockscheap PE vs Shiller P/E,
   through 2023-06 (n=1,830): mean abs diff 0.0026, max abs diff 0.065,
-  corr 1.0000.
+  corr 1.0000. The chart's y-axis is capped at +100%: the 2007 line
+  rises to +498% after its peak (earnings collapsed faster than prices,
+  so P/E went up while the market fell) and leaves the top of the scale;
+  its true peak is labelled on the chart instead of being clipped
+  silently. Without the cap the +498% spike would compress every other
+  line into a narrow band.
 - **The multpl trailing-P/E table itself was never directly fetched**
   (one failed fetch, network error, not repeated). Its definition and
   values rest on the arestockscheap republication and its page text,
