@@ -865,6 +865,43 @@ function renderWhatWouldChange(data) {
       <a href="methodology.md">methodology</a>.</p>`;
 }
 
+/* ---------------- the 2022 false alarm ----------------
+   2022 next to the current episode and next to 2000/2007, from
+   data.context.false_alarm_2022 — recomputed by the builder at
+   every daily build, never hardcoded. 2022 is a comparison
+   column here, not an eighth charted line: the seven-episode
+   set and the stated reason for leaving 2022 out of the charts
+   are unchanged. The intro, table cells, headline, verdict
+   text, and caveat are the builder's, so the prose cannot drift
+   from the verdict rule. */
+function renderFalseAlarm2022(data) {
+  const host = document.getElementById("false-alarm-2022");
+  const ctx = data.context;
+  const fa = ctx && ctx.false_alarm_2022;
+  if (!fa) {
+    host.innerHTML = `<p class="blurb">The 2022 comparison could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    return;
+  }
+  const head = (fa.columns || [])
+    .map(c => `<th>${esc(c.label)}</th>`).join("");
+  const rows = (fa.rows || []).map(r => `<tr>
+      <td><strong>${esc(r.mark)}</strong></td>
+      ${(r.values || []).map(v => `<td>${esc(v)}</td>`).join("")}
+    </tr>`).join("");
+  host.innerHTML = `<p class="blurb">${esc(fa.intro)}</p>
+    <div class="answer-box">
+      <p class="answer-headline">${esc(fa.headline)}</p>
+      <p class="answer-text">${esc(fa.verdict_text)}</p>
+    </div>
+    <table class="pulse-table">
+      <thead><tr><th>Mark</th>${head}</tr></thead>
+      <tbody>${rows}</tbody></table>
+    <p class="blurb">${esc(fa.caveat)} P/E marked * is a publisher's
+      estimate. Definitions and the verdict rule are in the
+      <a href="methodology.md">methodology</a>.</p>`;
+}
+
 /* ---------------- "Is this time different?" ----------------
    The context section: a comparison table (one row per dimension)
    plus one paragraph per dimension, all numbers from
@@ -981,6 +1018,7 @@ async function boot() {
   renderRead(data);
   renderTopLine(data);
   renderWhatWouldChange(data);
+  renderFalseAlarm2022(data);
   renderContext(data);
   renderMarket(data);
   renderMacro(data);

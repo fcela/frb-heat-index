@@ -1496,6 +1496,210 @@ def test_what_would_change_page():
           "methodology")
 
 
+def test_false_alarm_2022_values():
+    """The 2022 false alarm re-derives from the archives: peak,
+    trough, depth, and regain from the daily closes; valuation
+    and the P/E path from the monthly archive; unemployment,
+    Fed funds, and CPI from the macro windows; the current
+    HY OAS at the peak from the pulse bundle. The 2022 HY cell
+    is empty with the reason stated — the bundle's history
+    starts after the trough — and 2022 is not an eighth
+    charted episode."""
+    ctx = _context()
+    fa = ctx["false_alarm_2022"]
+    assert [c["id"] for c in fa["columns"]] == \
+        ["2022", "current", "2000", "2007"]
+    eps = {e["id"]: e for e in fa["episodes"]}
+    data = _bundle()
+    assert len(data["representative"]["episodes"]) == 7
+    assert "r2022" not in data["representative"]["windows"]
+    # Daily archive: argmax in the search window, then the
+    # minimum before the peak is regained.
+    daily = bc.load_archive_daily(ARCH)
+    closes = dict(zip(daily["date"].to_list(),
+                      daily["close"].to_list()))
+    seg = [(d, v) for d, v in closes.items()
+           if dt.date(2021, 1, 1) <= d <= dt.date(2022, 12, 31)]
+    peak_d, peak_v = max(seg, key=lambda kv: kv[1])
+    trough_d = trough_v = regain_d = None
+    for d in sorted(closes):
+        if d <= peak_d:
+            continue
+        if closes[d] >= peak_v:
+            regain_d = d
+            break
+        if trough_v is None or closes[d] < trough_v:
+            trough_d, trough_v = d, closes[d]
+    e22 = eps["2022"]
+    assert e22["peak_date"] == str(peak_d) == "2022-01-03"
+    assert e22["peak_close"] == round(peak_v, 2) == 4796.56
+    assert e22["trough_date"] == str(trough_d) == "2022-10-12"
+    assert e22["trough_close"] == round(trough_v, 2) == 3577.03
+    assert e22["depth_pct"] == \
+        -round((peak_v - trough_v) / peak_v * 100, 2) == -25.43
+    assert e22["regain_date"] == str(regain_d) == "2024-01-19"
+    assert e22["months_to_trough"] == \
+        round((trough_d - peak_d).days / 30.4375, 2) == 9.26
+    # Depth at month +2 on the rounded fractional-month grid.
+    grid = [(round((d - peak_d).days / 30.4375, 2),
+             round((closes[d] / peak_v - 1) * 100, 4))
+            for d in sorted(closes)
+            if 0.0 <= round((d - peak_d).days / 30.4375, 2) <= 2.0]
+    assert e22["depth_at_month_2"] == round(grid[-1][1], 1) == -9.8
+    assert e22["low_0_to_2"] == \
+        round(min(v for _, v in grid), 1) == -11.9
+    # Monthly archive: CAPE/P/E at the peak month and month +2.
+    monthly = bc.load_archive_monthly(ARCH)
+    mlook = {d: (c, p) for d, c, p in zip(
+        monthly["date"].to_list(), monthly["cape"].to_list(),
+        monthly["pe_trailing"].to_list())}
+    assert e22["cape_at_peak"] == \
+        round(mlook[dt.date(2022, 1, 1)][0], 2) == 36.94
+    assert e22["pe_at_peak"] == \
+        round(mlook[dt.date(2022, 1, 1)][1], 2) == 23.11
+    assert e22["pe_later"] == \
+        round(mlook[dt.date(2022, 3, 1)][1], 2) == 22.19
+    assert e22["pe_change_pct"] == -4.0
+    # Macro windows: the December 2021 crisis window carries
+    # January 2022 at offset +1 and March 2022 at offset +3.
+    w = data["windows"]["c17"]
+    i = w["months"].index(1)
+    assert e22["unrate_at_peak"] == w["unrate"][i] == 4.0
+    assert e22["unrate_later"] == w["unrate"][i + 2] == 3.7
+    assert e22["fedfunds_at_peak"] == \
+        round(w["fedfunds"][i], 2) == 0.08
+    assert e22["cpi_at_peak"] == round(w["cpi_yoy"][i], 1) == 7.5
+    # The other columns match the sibling context blocks.
+    val = {e["id"]: e for e in ctx["valuation"]["episodes"]}
+    dep = {e["id"]: e for e in ctx["depth"]["episodes"]}
+    earn = {e["id"]: e for e in ctx["earnings"]["episodes"]}
+    for col, rep_id in (("current", "r2026"), ("2000", "r2000"),
+                        ("2007", "r2007")):
+        e = eps[col]
+        assert e["cape_at_peak"] == \
+            val[rep_id]["cape_at_market_peak"], col
+        assert e["pe_at_peak"] == \
+            val[rep_id]["pe_at_market_peak"], col
+        assert e["depth_at_month_2"] == \
+            dep[rep_id]["at_month_2"], col
+        assert e["low_0_to_2"] == dep[rep_id]["low_0_to_2"], col
+    assert eps["2000"]["pe_later"] == earn["r2000"]["pe_at_month_2"]
+    assert eps["2007"]["pe_change_pct"] == 8.1
+    assert eps["current"]["pe_later"] == \
+        ctx["earnings"]["current"]["pe_latest"] == 23.68
+    assert eps["current"]["unrate_later"] == \
+        ctx["macro"]["current_unrate_latest"] == 4.0
+    # HY OAS: current at the peak from the pulse history; 2022
+    # not tracked, with the history start stated in the cell.
+    pulse = json.loads(
+        (REPO / "docs" / "data" / "pulse.json").read_text())
+    hy_series = None
+    for seg_ in pulse["segments"]:
+        for ind in seg_["indicators"]:
+            if ind["key"] == "hy_oas":
+                hy_series = [(p["date"], round(p["value"], 2))
+                             for p in ind["series"]
+                             if p.get("value") is not None]
+    assert hy_series[0][0] == "2023-10-16"
+    assert e22["hy_at_peak"] is None
+    assert e22["hy_at_trough"] is None
+    assert e22["hy_history_from"] == hy_series[0][0]
+    at_peak = [v for d, v in hy_series if d <= "2026-10-06"][-1]
+    assert eps["current"]["hy_at_peak"] == at_peak == 3.03
+    assert eps["current"]["hy_latest"] == \
+        ctx["funding"]["hy_oas"]["value"] == 3.55
+    hy_row = next(r for r in fa["rows"]
+                  if r["mark"].startswith("HY OAS"))
+    assert hy_row["values"][0].startswith("Not tracked")
+    assert "2023-10-16" in hy_row["values"][0]
+    assert "anchors" in hy_row["values"][2]
+    assert "anchors" in hy_row["values"][3]
+    for r in fa["rows"]:
+        assert len(r["values"]) == 4, r
+        assert all(v and "None" not in v
+                   and "nan" not in v.lower()
+                   for v in r["values"]), r
+    print("ok 2022 false alarm: peak/trough/marks re-derive; "
+          "HY cell empty with reason; not charted")
+
+
+def test_false_alarm_2022_verdict_rule():
+    """The verdict follows the six-mark majority rule: on this
+    build the marks split 3-3 (valuation, depth, and macro
+    backdrop to 2000/2007; earnings, credit, and unemployment
+    to 2022), so the verdict is mixed and the headline says
+    which side is which. The rule helper's branches are pinned
+    so a future flip lands on the stated verdict."""
+    ctx = _context()
+    fa = ctx["false_alarm_2022"]
+    marks = {m["id"]: m for m in fa["marks"]}
+    assert list(marks) == ["valuation", "depth", "earnings",
+                           "credit", "unemployment",
+                           "macro_backdrop"]
+    assert marks["valuation"]["points_to"] == "like_2000_2007"
+    assert marks["depth"]["points_to"] == "like_2000_2007"
+    assert marks["macro_backdrop"]["points_to"] == "like_2000_2007"
+    assert marks["earnings"]["points_to"] == "like_2022"
+    assert marks["credit"]["points_to"] == "like_2022"
+    assert marks["unemployment"]["points_to"] == "like_2022"
+    assert fa["counts"] == {"like_2022": 3, "like_2000_2007": 3}
+    assert fa["verdict"] == "mixed"
+    assert fa["headline"].startswith("Mixed")
+    assert "3 point to 2022" in fa["verdict_text"]
+    assert "3 point to 2000/2007" in fa["verdict_text"]
+    # Nearest-distance and majority helpers, all branches.
+    near = bc._false_alarm_nearest
+    assert near(40.6, 36.94, 43.22, 27.32) == "like_2000_2007"
+    assert near(37.0, 36.94, 43.22, 27.32) == "like_2022"
+    assert near(None, 36.94, 43.22, 27.32) == "unknown"
+    verdict = bc._false_alarm_verdict
+    mk = lambda side: {"points_to": side}  # noqa: E731
+    assert verdict([mk("like_2022")] * 4
+                   + [mk("like_2000_2007")] * 2)[0] == "like_2022"
+    assert verdict([mk("like_2022")] * 2
+                   + [mk("like_2000_2007")] * 4)[0] == \
+        "like_2000_2007"
+    assert verdict([mk("like_2022")] * 3
+                   + [mk("like_2000_2007")] * 3)[0] == "mixed"
+    assert verdict([mk("unknown")] * 6)[0] == "mixed"
+    print("ok 2022 false alarm: 3-3 split -> mixed; rule pinned")
+
+
+def test_false_alarm_2022_page():
+    """The section sits after "What would change the answer"
+    and above the charts; the renderer reads it from the
+    bundle (nothing hardcoded); the methodology states the
+    definitions, the HY gap, and the verdict rule; the
+    seven-episode chart set and its 2022 exclusion reason
+    stay on the page."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="false-alarm-2022-sec"' in page
+    assert 'id="false-alarm-2022"' in page
+    assert "The 2022 false alarm" in page
+    assert page.index('id="what-would-change-sec"') < \
+        page.index('id="false-alarm-2022-sec"') < \
+        page.index('id="market-sec"'), \
+        "the 2022 section must sit after the trigger table, " \
+        "above the charts"
+    assert "2022 was considered and left out" in page
+    assert "Seven representative episodes" in page
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderFalseAlarm2022" in app
+    assert "data.context.false_alarm_2022" in app
+    assert "renderFalseAlarm2022(data)" in app, \
+        "boot must call renderFalseAlarm2022"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "The 2022 false alarm" in meth
+    for needle in ("2021-01-01", "January 3, 2022",
+                   "October 12, 2022", "January 19, 2024",
+                   "not tracked", "rolling three-year",
+                   "majority of the marks", "a tie is mixed",
+                   "eighth charted line"):
+        assert needle in meth, f"methodology lacks {needle!r}"
+    print("ok 2022 false alarm page: placement, renderer, "
+          "methodology")
+
+
 def test_page_episode_toggle():
     """Regression: the legend is a set of toggle buttons — one click
     hides the episode on every chart, Show all restores everything,
@@ -1635,6 +1839,9 @@ if __name__ == "__main__":
     test_top_line_page()
     test_what_would_change_values()
     test_what_would_change_page()
+    test_false_alarm_2022_values()
+    test_false_alarm_2022_verdict_rule()
+    test_false_alarm_2022_page()
     test_context_page()
     test_page_episode_toggle()
     test_page_one_chart_per_quantity()

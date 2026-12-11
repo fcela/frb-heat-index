@@ -1866,7 +1866,53 @@ def _top_line_headline(n_fired, val_verdict):
     return "No crash signal yet."
 
 
-def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
+# The 2022 false alarm: the comparison episode that is deliberately
+# NOT one of the seven charted episodes (see REP_EXCLUDED_2022). Its
+# peak is determined the same way as the charted episodes' peaks —
+# the maximum daily close inside a calendar search window spanning
+# the run-up — and its trough is the minimum close after the peak
+# before the price regains the peak.
+FALSE_ALARM_2022_SEARCH = (dt.date(2021, 1, 1), dt.date(2022, 12, 31))
+FALSE_ALARM_VERDICTS = ("like_2022", "like_2000_2007", "mixed")
+
+
+def _ctx_long_date(iso):
+    """'2022-01-03' -> 'Jan 3, 2022'."""
+    d = dt.date.fromisoformat(iso)
+    return f"{_MONTHS_SHORT[d.month - 1]} {d.day}, {d.year}"
+
+
+def _false_alarm_nearest(current, v2022, v2000, v2007):
+    """Which side a nearest-distance mark points to: the current
+    value against 2022's, and against the nearer of 2000/2007.
+    'unknown' when any input is missing."""
+    if None in (current, v2022, v2000, v2007):
+        return "unknown"
+    if abs(current - v2022) <= min(abs(current - v2000),
+                                   abs(current - v2007)):
+        return "like_2022"
+    return "like_2000_2007"
+
+
+def _false_alarm_verdict(marks):
+    """The 2022 verdict from its six marks: majority of the marks
+    that point somewhere; a tie (or no mark pointing anywhere) is
+    mixed. One place for the rule, so the builder and the
+    validator cannot drift apart."""
+    n22 = sum(1 for m in marks if m["points_to"] == "like_2022")
+    ncrash = sum(1 for m in marks
+                 if m["points_to"] == "like_2000_2007")
+    if n22 > ncrash:
+        verdict = "like_2022"
+    elif ncrash > n22:
+        verdict = "like_2000_2007"
+    else:
+        verdict = "mixed"
+    return verdict, n22, ncrash
+
+
+def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
+                  daily=None, macro_frames=None):
     """Representative episodes + monthly frame + the site's AI
     financing and pulse bundles -> the `context` bundle section for
     the "Is this time different?" part of the page.
@@ -1940,7 +1986,28 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
     that condition is stated qualitatively and said to be so).
     The two halted CP spreads are never used as live triggers.
     A fired condition says so in its row, and the block's intro
-    counts fired markers exactly as the top-line rule does."""
+    counts fired markers exactly as the top-line rule does.
+
+    The "2022 false alarm" block puts 2022 — the recent fall that
+    recovered without a recession, deliberately not one of the
+    seven charted episodes — next to the current episode and next
+    to 2000/2007 on the marks that decided the outcome. Its peak
+    is the maximum daily close in 2021-01-01..2022-12-31 from the
+    daily archive; trough, depth, and regain follow the charted
+    episodes' definitions. Six marks, each pointing to 2022, to
+    2000/2007, or unknown: valuation (nearest CAPE at the peak
+    month), depth at month +2 (nearest), earnings (trailing P/E
+    compressing since the peak month -> 2022, rising -> 2007's
+    signature), credit (HY OAS below 5% -> no stress priced, the
+    2022 outcome; at or above 5% -> the crash path; 2022's own
+    spread is not in the bundle, whose HY history starts in 2023,
+    so this mark is against the stress threshold, not against a
+    2022 level, and the table says so), unemployment (rise of
+    more than 0.5pp from the peak month -> the crash path,
+    otherwise 2022), and macro backdrop (nearest CPI YoY at the
+    peak month). The verdict is the majority of the marks that
+    point somewhere; a tie is mixed, with the marks on each side
+    named. It recomputes at every build; nothing is hardcoded."""
     episodes = rep["episodes"]
     windows = rep["windows"]
     current = next(e for e in episodes if e["status"] == "incomplete")
@@ -3022,6 +3089,486 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
         ],
     }
 
+    # --- the 2022 false alarm: 2022 next to the current episode
+    # and next to 2000/2007, on the marks that decided the
+    # outcome. 2022 stays out of the seven charted episodes; this
+    # is a comparison table, not an eighth line. Every number is
+    # computed here from the daily archive, the monthly frame, the
+    # macro frames, and the pulse bundle's HY history. ---
+    fa_daily = daily
+    if fa_daily is None:
+        fa_daily = load_archive_daily(repo / "data" / "crises")
+    if fa_daily is None:
+        raise RuntimeError(
+            "2022 false alarm: no daily closes (none passed and "
+            "no archive in the tree)")
+    fa_closes = dict(zip(fa_daily["date"].to_list(),
+                         fa_daily["close"].to_list()))
+    fa_dates = fa_daily["date"].to_list()
+    fa_lo, fa_hi = FALSE_ALARM_2022_SEARCH
+    fa_seg = [(d, v) for d, v in fa_closes.items()
+              if fa_lo <= d <= fa_hi]
+    if not fa_seg:
+        raise RuntimeError(
+            f"2022 false alarm: no daily closes in {fa_lo}..{fa_hi}")
+    fa_peak_date, fa_peak_close = max(fa_seg, key=lambda kv: kv[1])
+    fa_trough_date = fa_trough_close = fa_regain_date = None
+    for d in fa_dates:
+        if d <= fa_peak_date:
+            continue
+        v = fa_closes[d]
+        if v >= fa_peak_close:
+            fa_regain_date = d
+            break
+        if fa_trough_close is None or v < fa_trough_close:
+            fa_trough_date, fa_trough_close = d, v
+    fa_depth = (-round((fa_peak_close - fa_trough_close)
+                       / fa_peak_close * 100, 2)
+                if fa_trough_close is not None else None)
+    # Depth at month +2 and the low in months 0..2, on the same
+    # rounded fractional-month grid as the representative daily
+    # windows, so the four episodes are measured identically.
+    fa_months, fa_nominal = [], []
+    for d in fa_dates:
+        off = round((d - fa_peak_date).days / MEAN_MONTH_DAYS, 2)
+        if 0.0 <= off <= 2.0:
+            fa_months.append(off)
+            fa_nominal.append(
+                round((fa_closes[d] / fa_peak_close - 1) * 100, 4))
+    # The last close at or before month +2 on that grid (the
+    # grid's last point is month +1.97, so the window helper's
+    # reach check does not apply to a completed episode).
+    fa_at_2 = _ctx_pct1(fa_nominal[-1] if fa_nominal else None)
+    fa_low_0_2 = _ctx_pct1(_ctx_min_in(
+        fa_months, fa_nominal, 0.0, 2.0))
+    # Macro lookups: the assembled frames when the caller passes
+    # them (the live build), else rebuilt from the archived
+    # windows (keep-last-good; the same fallback the macro
+    # windows themselves use).
+    fa_macro = macro_frames
+    if fa_macro is None:
+        fa_macro = macro_from_windows(
+            load_archive_bundle(repo / "data" / "crises"))
+    fa_lookups = {}
+    for key in ("unrate", "fedfunds", "cpi_yoy"):
+        df = fa_macro.get(key) if fa_macro else None
+        fa_lookups[key] = (dict(zip(df["date"].to_list(),
+                                    df["value"].to_list()))
+                           if df is not None and df.height else {})
+
+    def _fa_macro_at(key, month):
+        v = fa_lookups[key].get(month)
+        return None if v is None else float(v)
+
+    def _fa_cpi_at(peak_m):
+        # CPI YoY at the peak month, or the latest published month
+        # at or before it (October 2025 CPI was never published,
+        # so the current episode's peak month has none) — the
+        # macro block's own convention, with the month stated.
+        cand = [(d, v) for d, v in fa_lookups["cpi_yoy"].items()
+                if d <= peak_m and v is not None]
+        if not cand:
+            return None, None
+        d, v = max(cand, key=lambda kv: kv[0])
+        return _ctx_pct1(v), d
+
+    ep_by_id = {e["id"]: e for e in episodes}
+    val_by_id = {e["id"]: e for e in val_eps}
+    depth_by_id = {e["id"]: e for e in depth_eps}
+    earn_by_id = {e["id"]: e for e in earn_eps}
+    # (column id, label, representative id or None for 2022)
+    fa_specs = [
+        ("2022", "2022 false alarm", None),
+        ("current", current["label"], current["id"]),
+        ("2000", "Dot-com (2000)", "r2000"),
+        ("2007", "Financial crisis (2007)", "r2007"),
+    ]
+    fa_eps = []
+    for col_id, label, rep_id in fa_specs:
+        if rep_id is None:
+            pk_date, pk_close = fa_peak_date, fa_peak_close
+            tr_date, tr_close = fa_trough_date, fa_trough_close
+            tr_depth, regain = fa_depth, fa_regain_date
+            cape_pk = _ctx_monthly(
+                monthly, pk_date.replace(day=1), "cape")
+            pe_pk = _ctx_monthly(
+                monthly, pk_date.replace(day=1), "pe_trailing")
+            pe_pk_est = _ctx_monthly_flag(
+                monthly, pk_date.replace(day=1), "pe_estimated")
+            at_2, low_0_2 = fa_at_2, fa_low_0_2
+        else:
+            ep = ep_by_id[rep_id]
+            pk_date = dt.date.fromisoformat(ep["peak_date"])
+            pk_close = ep["peak_close"]
+            tr_date = (dt.date.fromisoformat(ep["trough_date"])
+                       if ep["trough_date"] else None)
+            tr_close = ep["trough_close"]
+            tr_depth = ep["depth_pct"]
+            regain = (dt.date.fromisoformat(ep["regain_date"])
+                      if ep["regain_date"] else None)
+            cape_pk = val_by_id[rep_id]["cape_at_market_peak"]
+            pe_pk = val_by_id[rep_id]["pe_at_market_peak"]
+            pe_pk_est = val_by_id[rep_id][
+                "pe_at_market_peak_estimated"]
+            at_2 = depth_by_id[rep_id]["at_month_2"]
+            low_0_2 = depth_by_id[rep_id]["low_0_to_2"]
+        pk_month = pk_date.replace(day=1)
+        if col_id == "current":
+            pe_later = pe_latest
+            pe_later_label = (
+                f"{_ctx_month_label(pe_latest_month)}, latest"
+                if pe_latest is not None else "latest")
+            un_later = unrate_latest_1
+            un_later_label = (
+                f"{unrate_month_label}, latest"
+                if unrate_latest_1 is not None else "latest")
+        else:
+            pe_later = _ctx_monthly(
+                monthly, _add_months(pk_month, 2), "pe_trailing")
+            pe_later_label = "month +2"
+            un_later = _ctx_pct1(_fa_macro_at(
+                "unrate", _add_months(pk_month, 2)))
+            un_later_label = "month +2"
+        pe_change_fa = (_ctx_pct1((pe_later - pe_pk) / pe_pk * 100)
+                        if pe_later is not None and pe_pk
+                        else None)
+        un_pk = _ctx_pct1(_fa_macro_at("unrate", pk_month))
+        un_change = (round(un_later - un_pk, 1)
+                     if un_later is not None and un_pk is not None
+                     else None)
+        ff_pk = _fa_macro_at("fedfunds", pk_month)
+        cpi_pk, cpi_m = _fa_cpi_at(pk_month)
+        fa_eps.append({
+            "id": col_id,
+            "label": label,
+            "peak_date": str(pk_date),
+            "peak_close": round(pk_close, 2),
+            "peak_month": str(pk_month),
+            "trough_date": str(tr_date) if tr_date else None,
+            "trough_close": tr_close,
+            "depth_pct": tr_depth,
+            "months_to_trough": (
+                _months_between(pk_date, tr_date)
+                if tr_date else None),
+            "regain_date": str(regain) if regain else None,
+            "months_to_regain": (
+                _months_between(pk_date, regain)
+                if regain else None),
+            "cape_at_peak": cape_pk,
+            "pe_at_peak": pe_pk,
+            "pe_at_peak_estimated": pe_pk_est,
+            "depth_at_month_2": at_2,
+            "low_0_to_2": low_0_2,
+            "pe_later": pe_later,
+            "pe_later_label": pe_later_label,
+            "pe_change_pct": pe_change_fa,
+            "unrate_at_peak": un_pk,
+            "unrate_later": un_later,
+            "unrate_later_label": un_later_label,
+            "unrate_change_pp": un_change,
+            "fedfunds_at_peak": (round(ff_pk, 2)
+                                 if ff_pk is not None else None),
+            "cpi_at_peak": cpi_pk,
+            "cpi_month": str(cpi_m) if cpi_m else None,
+        })
+    fa22, fa_cur, fa_2000, fa_2007 = fa_eps
+    # HY OAS: the current episode from the pulse bundle's daily
+    # history; 2022 only if that history ever reaches it (it
+    # starts in 2023, so the cell states that instead of a
+    # number); 2000/2007 from the documented anchors, labelled
+    # with their own dates, never as exact peak/trough prints.
+    hy_start = hy_series[0][0] if hy_series else None
+    hy_at_cur_peak = (_series_at_or_before(
+        hy_series, current["peak_date"]) if hy_series else None)
+    fa_cur["hy_at_peak"] = (hy_at_cur_peak[1]
+                            if hy_at_cur_peak else None)
+    fa_cur["hy_at_peak_date"] = (hy_at_cur_peak[0]
+                                 if hy_at_cur_peak else None)
+    fa_cur["hy_latest"] = hy_val
+    fa_cur["hy_latest_date"] = hy["date"]
+    fa22_hy_peak = (_series_at_or_before(
+        hy_series, fa22["peak_date"])
+        if hy_series and hy_start <= fa22["peak_date"] else None)
+    fa22_hy_trough = (_series_at_or_before(
+        hy_series, fa22["trough_date"])
+        if hy_series and fa22["trough_date"]
+        and hy_start <= fa22["trough_date"] else None)
+    fa22["hy_at_peak"] = (fa22_hy_peak[1] if fa22_hy_peak
+                          else None)
+    fa22["hy_at_trough"] = (fa22_hy_trough[1] if fa22_hy_trough
+                            else None)
+    fa22["hy_history_from"] = hy_start
+    for e in (fa_2000, fa_2007):
+        e["hy_at_peak"] = None
+        e["hy_at_trough"] = None
+
+    def _fa_signed(v):
+        return "—" if v is None else f"{v:+.1f}%".replace("-", "−")
+
+    def _fa_num(v, digits=1):
+        return "—" if v is None else f"{v:.{digits}f}"
+
+    def _fa_peak_cell(e):
+        return (f"{_ctx_long_date(e['peak_date'])} — "
+                f"{e['peak_close']:,.2f}")
+
+    def _fa_trough_cell(e):
+        if e["id"] == "current":
+            return (f"No trough yet — low "
+                    f"{_fa_signed(cur_block['low_pct'])} on "
+                    f"{_ctx_long_date(low_date)}")
+        cell = (f"{_ctx_long_date(e['trough_date'])} — "
+                f"{e['trough_close']:,.2f} "
+                f"({_fa_signed(e['depth_pct'])}, "
+                f"{e['months_to_trough']:.1f} months to trough")
+        if e["regain_date"]:
+            cell += (f"; peak regained "
+                     f"{_ctx_long_date(e['regain_date'])})")
+        else:
+            cell += "; peak not yet regained)"
+        return cell
+
+    def _fa_hy_cell(e):
+        if e["id"] == "2022":
+            if e["hy_at_peak"] is not None:
+                return (f"{e['hy_at_peak']:.2f}% at the peak → "
+                        f"{e['hy_at_trough']:.2f}% at the trough")
+            return ("Not tracked — the bundle's HY history "
+                    f"starts {e['hy_history_from']}, after the "
+                    "2022 trough")
+        if e["id"] == "current":
+            return (f"{e['hy_at_peak']:.2f}% at the peak "
+                    f"({_ctx_short_date(e['hy_at_peak_date'])}) → "
+                    f"{e['hy_latest']:.2f}% latest "
+                    f"({_ctx_short_date(e['hy_latest_date'])})"
+                    if e["hy_at_peak"] is not None else
+                    f"{e['hy_latest']:.2f}% latest")
+        if e["id"] == "2000":
+            return (f"{CONTEXT_HY_ANCHORS['jan_2000_pct']:.2f}% "
+                    "in Jan 2000 → "
+                    f"{CONTEXT_HY_ANCHORS['peak_2000_2002_pct']:.2f}% "
+                    "on Oct 10, 2002 (anchors)")
+        return (f"{CONTEXT_HY_ANCHORS['jun_2007_low_pct']:.2f}% "
+                "on Jun 1, 2007, its tightest → "
+                f"{CONTEXT_HY_ANCHORS['dec_2008_peak_pct']:.2f}% "
+                "on Dec 15, 2008 (anchors)")
+
+    fa_rows = [
+        {"mark": "Peak (daily close)",
+         "values": [_fa_peak_cell(e) for e in fa_eps]},
+        {"mark": "Trough, depth, and regain",
+         "values": [_fa_trough_cell(e) for e in fa_eps]},
+        {"mark": "CAPE at the peak month",
+         "values": [f"{_fa_num(e['cape_at_peak'])} "
+                    f"({_ctx_month_label(dt.date.fromisoformat(e['peak_month']))})"
+                    for e in fa_eps]},
+        {"mark": "Trailing P/E at the peak month",
+         "values": [f"{_fa_num(e['pe_at_peak'])}"
+                    f"{'*' if e['pe_at_peak_estimated'] else ''}"
+                    for e in fa_eps]},
+        {"mark": "Depth at month +2 (low in months 0–2)",
+         "values": [f"{_fa_signed(e['depth_at_month_2'])} "
+                    f"(low {_fa_signed(e['low_0_to_2'])})"
+                    for e in fa_eps]},
+        {"mark": "P/E path since the peak (the earnings marker)",
+         "values": [
+             f"{_fa_num(e['pe_at_peak'])} → "
+             f"{_fa_num(e['pe_later'])} by {e['pe_later_label']} "
+             f"({_fa_signed(e['pe_change_pct'])}, "
+             f"{'compressing' if (e['pe_change_pct'] or 0) <= 0 else 'rising'})"
+             for e in fa_eps]},
+        {"mark": "Unemployment, peak month → month +2",
+         "values": [
+             f"{_fa_num(e['unrate_at_peak'])}% → "
+             f"{_fa_num(e['unrate_later'])}% "
+             f"({e['unrate_later_label']})"
+             for e in fa_eps]},
+        {"mark": "Fed funds / CPI inflation at the peak",
+         "values": [
+             f"{_fa_num(e['fedfunds_at_peak'], 2)}% / "
+             f"CPI {_fa_num(e['cpi_at_peak'])}% "
+             f"({_ctx_month_label(dt.date.fromisoformat(e['cpi_month']))}"
+             f"{'' if e['cpi_month'] == e['peak_month'] else ', latest published at the peak'})"
+             if e["cpi_month"] else
+             f"{_fa_num(e['fedfunds_at_peak'], 2)}% / CPI —"
+             for e in fa_eps]},
+        {"mark": "HY OAS, peak → trough (anchors where the "
+                 "bundle has no daily history)",
+         "values": [_fa_hy_cell(e) for e in fa_eps]},
+    ]
+
+    # The six marks and the verdict (rule in the docstring and
+    # the methodology; _false_alarm_verdict is the whole rule).
+    fa_marks = [
+        {"id": "valuation", "label": "valuation at the peak",
+         "points_to": _false_alarm_nearest(
+             fa_cur["cape_at_peak"], fa22["cape_at_peak"],
+             fa_2000["cape_at_peak"], fa_2007["cape_at_peak"]),
+         "detail": (
+             f"CAPE {fa_cur['cape_at_peak']:.1f} now against "
+             f"{fa22['cape_at_peak']:.1f} in 2022, "
+             f"{fa_2000['cape_at_peak']:.1f} in 2000 and "
+             f"{fa_2007['cape_at_peak']:.1f} in 2007")},
+        {"id": "depth", "label": "depth at month +2",
+         "points_to": _false_alarm_nearest(
+             fa_cur["depth_at_month_2"],
+             fa22["depth_at_month_2"],
+             fa_2000["depth_at_month_2"],
+             fa_2007["depth_at_month_2"]),
+         "detail": (
+             f"{_fa_signed(fa_cur['depth_at_month_2'])} at "
+             f"month +2 against "
+             f"{_fa_signed(fa22['depth_at_month_2'])} in 2022, "
+             f"{_fa_signed(fa_2000['depth_at_month_2'])} in 2000 "
+             f"and {_fa_signed(fa_2007['depth_at_month_2'])} in "
+             "2007 — and the lows in months 0–2 are within a "
+             "couple of points of each other in all four, so "
+             "depth barely separates them")},
+        {"id": "earnings", "label": "earnings (P/E path)",
+         "points_to": (
+             "unknown" if fa_cur["pe_change_pct"] is None else
+             "like_2022" if fa_cur["pe_change_pct"] <= 0
+             else "like_2000_2007"),
+         "detail": (
+             f"the P/E has moved "
+             f"{_fa_signed(fa_cur['pe_change_pct'])} since the "
+             f"peak month; in 2022 it moved "
+             f"({_fa_signed(fa22['pe_change_pct'])} by month "
+             f"+2); in 2007 it rose "
+             f"({_fa_signed(fa_2007['pe_change_pct'])} by month "
+             "+2) because earnings collapsed faster than prices "
+             f"(2000 also compressed at first, "
+             f"{_fa_signed(fa_2000['pe_change_pct'])})")},
+        {"id": "credit", "label": "credit (HY OAS)",
+         "points_to": (
+             "unknown" if hy_val is None else
+             "like_2022" if hy_val < 5.0 else "like_2000_2007"),
+         "detail": (
+             f"HY OAS is {hy_val:.2f}%, "
+             f"{'below' if hy_val < 5.0 else 'at or above'} the "
+             "5% stress marker"
+             + (" — no credit event priced, the 2022 outcome"
+                if hy_val < 5.0 else
+                " — credit is pricing stress")
+             + "; 2022's own spread is not in the "
+             "bundle, so this mark is against the threshold, "
+             "not against a 2022 level")},
+        {"id": "unemployment", "label": "unemployment",
+         "points_to": (
+             "unknown" if fa_cur["unrate_change_pp"] is None else
+             "like_2000_2007"
+             if fa_cur["unrate_change_pp"] > 0.5
+             else "like_2022"),
+         "detail": (
+             f"unemployment is {fa_cur['unrate_later']:.1f}% "
+             f"({fa_cur['unrate_later_label']}) against "
+             f"{fa_cur['unrate_at_peak']:.1f}% at the peak "
+             f"month; in 2022 it fell "
+             f"({fa22['unrate_at_peak']:.1f}% → "
+             f"{fa22['unrate_later']:.1f}% by month +2) and "
+             "never fired the marker — but it is a late marker: "
+             "by month +2 it had not fired in 2000 or 2007 "
+             "either")},
+        {"id": "macro_backdrop", "label": "macro backdrop",
+         "points_to": _false_alarm_nearest(
+             fa_cur["cpi_at_peak"], fa22["cpi_at_peak"],
+             fa_2000["cpi_at_peak"], fa_2007["cpi_at_peak"]),
+         "detail": (
+             f"CPI inflation at the peak is "
+             f"{fa_cur['cpi_at_peak']:.1f}% with Fed funds at "
+             f"{fa_cur['fedfunds_at_peak']:.2f}%; 2022 peaked "
+             f"into {fa22['cpi_at_peak']:.1f}% inflation with "
+             f"Fed funds at {fa22['fedfunds_at_peak']:.2f}% and "
+             "hikes ahead of it — an inflation shock being "
+             "fought — while 2000 and 2007 peaked at "
+             f"{fa_2000['cpi_at_peak']:.1f}% and "
+             f"{fa_2007['cpi_at_peak']:.1f}% inflation")},
+    ]
+    fa_verdict, fa_n22, fa_ncrash = _false_alarm_verdict(fa_marks)
+    fa_like22 = [m["label"] for m in fa_marks
+                 if m["points_to"] == "like_2022"]
+    fa_like_crash = [m["label"] for m in fa_marks
+                     if m["points_to"] == "like_2000_2007"]
+    if fa_verdict == "like_2022":
+        fa_headline = ("More like 2022 so far — a valuation fall "
+                       "with no earnings or credit event yet.")
+    elif fa_verdict == "like_2000_2007":
+        fa_headline = ("More like 2000/2007 so far than like "
+                       "the 2022 false alarm.")
+    elif ({"valuation", "macro_backdrop"}
+          <= {m["id"] for m in fa_marks
+              if m["points_to"] == "like_2000_2007"}
+          and {"earnings", "credit"}
+          <= {m["id"] for m in fa_marks
+              if m["points_to"] == "like_2022"}):
+        fa_headline = ("Mixed — the starting conditions look "
+                       "like 2000/2007, the outcome marks so "
+                       "far look like 2022.")
+    else:
+        fa_headline = ("Mixed — some marks point to 2022, "
+                       "others to 2000/2007.")
+    fa_verdict_text = (
+        f"On the six marks, {fa_n22} point to 2022 "
+        f"({', '.join(fa_like22) if fa_like22 else 'none'}) and "
+        f"{fa_ncrash} point to 2000/2007 "
+        f"({', '.join(fa_like_crash) if fa_like_crash else 'none'}). "
+        + "; ".join(
+            f"{m['label']}: {m['detail']}" for m in fa_marks)
+        + ". The verdict follows the stated rule — majority of "
+        "the marks, a tie is mixed — and recomputes at every "
+        "daily build.")
+    fa_intro = (
+        f"2022 is the only recent false alarm: the market peaked "
+        f"on {_ctx_long_date(fa22['peak_date'])} at "
+        f"{fa22['peak_close']:,.2f}, fell "
+        f"{abs(fa22['depth_pct']):.1f}% to "
+        f"{fa22['trough_close']:,.2f} on "
+        f"{_ctx_long_date(fa22['trough_date'])} "
+        f"({fa22['months_to_trough']:.1f} months to the trough), "
+        f"and regained the peak on "
+        f"{_ctx_long_date(fa22['regain_date'])}. It stays out of "
+        "the seven charted episodes — the shallowest fall of the "
+        "set, its slow-grind shape duplicating 1973–74 — but it "
+        "is the comparison the current episode invites: is this "
+        "2022 again, a valuation fall that recovers, or the "
+        "start of 2000/2007? The table puts the four episodes "
+        "side by side on the marks that decided the outcome, at "
+        "the same point in each fall (month +2, where the "
+        "current episode is now; the current P/E and "
+        "unemployment rows use the latest published month and "
+        "say so).")
+    fa_caveat = (
+        "Read it with care. Two of the outcome marks are late: "
+        "unemployment had not fired by month +2 in 2000 or 2007 "
+        "either, and the P/E compressed at first in 2000 before "
+        "earnings stagnated. Credit cannot be compared level "
+        "for level: the bundle's HY history starts "
+        f"{hy_start}, after the 2022 trough, and FRED carries "
+        "only a rolling three-year window for the series, so "
+        "the 2022 cell is left empty rather than filled from an "
+        "unverifiable source; the 2000/2007 cells are the "
+        "documented anchors with their own dates. The current "
+        "peak is the latest high to date, not a confirmed peak, "
+        "and month +2 is where the current episode is now — "
+        "2022 at month +2 had most of its fall still ahead of "
+        "it. Verdict rule and definitions are in the "
+        "methodology.")
+    false_alarm_2022 = {
+        "intro": fa_intro,
+        "columns": [{"id": e["id"], "label": e["label"]}
+                    for e in fa_eps],
+        "episodes": fa_eps,
+        "rows": fa_rows,
+        "marks": fa_marks,
+        "counts": {"like_2022": fa_n22,
+                   "like_2000_2007": fa_ncrash},
+        "verdict": fa_verdict,
+        "headline": fa_headline,
+        "verdict_text": fa_verdict_text,
+        "caveat": fa_caveat,
+        "search_window": [str(fa_lo), str(fa_hi)],
+    }
+
     # --- the comparison table, in display order ---
     def _fmt_pct(v, digits=1):
         return "—" if v is None else f"{v:+.{digits}f}%"
@@ -3187,6 +3734,7 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
         "top_line": top_line,
         "marker_dashboard": marker_dashboard,
         "what_would_change": what_would_change,
+        "false_alarm_2022": false_alarm_2022,
         "verdicts": verdicts,
         "overall": " ".join(overall_parts),
     }
@@ -3348,6 +3896,54 @@ def validate_context(context, rep):
     if tl["fired_count"] == 0:
         assert wwc["intro"].startswith(
             "None of the three markers has fired"), wwc["intro"]
+    # The 2022 false alarm: four columns in order, six marks in
+    # order, the verdict and counts following the majority rule,
+    # and 2022's depth recomputing from its peak/trough closes.
+    # 2022 is a comparison column, never an eighth charted
+    # episode: the representative set stays at seven.
+    assert len(rep["episodes"]) == 7, rep["episodes"]
+    fa = context["false_alarm_2022"]
+    assert [c["id"] for c in fa["columns"]] == \
+        ["2022", "current", "2000", "2007"], fa["columns"]
+    assert [e["id"] for e in fa["episodes"]] == \
+        ["2022", "current", "2000", "2007"], fa["episodes"]
+    assert [m["id"] for m in fa["marks"]] == \
+        ["valuation", "depth", "earnings", "credit",
+         "unemployment", "macro_backdrop"], fa["marks"]
+    for m in fa["marks"]:
+        assert m["points_to"] in ("like_2022", "like_2000_2007",
+                                  "unknown"), m
+        assert m["label"] and m["detail"], m
+    verdict, n22, ncrash = _false_alarm_verdict(fa["marks"])
+    assert fa["verdict"] == verdict, fa["verdict"]
+    assert fa["verdict"] in FALSE_ALARM_VERDICTS, fa["verdict"]
+    assert fa["counts"] == {"like_2022": n22,
+                            "like_2000_2007": ncrash}, fa["counts"]
+    assert fa["intro"] and fa["headline"] and fa["verdict_text"]
+    assert fa["caveat"], fa
+    for r in fa["rows"]:
+        assert r["mark"] and len(r["values"]) == 4, r
+        assert all(v and "None" not in v and "nan" not in v.lower()
+                   for v in r["values"]), r
+    fa22 = fa["episodes"][0]
+    depth22 = -round((fa22["peak_close"] - fa22["trough_close"])
+                     / fa22["peak_close"] * 100, 2)
+    assert abs(depth22 - fa22["depth_pct"]) < 0.01, fa22
+    assert fa22["peak_date"] < fa22["trough_date"] \
+        < fa22["regain_date"], fa22
+    # The earnings/credit/unemployment marks must follow their
+    # stated thresholds against the sibling blocks.
+    fa_cur = fa["episodes"][1]
+    earn_mark = next(m for m in fa["marks"]
+                     if m["id"] == "earnings")
+    assert earn_mark["points_to"] == (
+        "like_2022" if fa_cur["pe_change_pct"] <= 0
+        else "like_2000_2007"), earn_mark
+    credit_mark = next(m for m in fa["marks"]
+                       if m["id"] == "credit")
+    assert credit_mark["points_to"] == (
+        "like_2022" if hy < 5.0 else "like_2000_2007"), credit_mark
+    assert fa_cur["hy_latest"] == hy, fa_cur
 
 
 # ----------------------------------------------------------------------
@@ -4032,7 +4628,8 @@ def build(transports=None, repo=None, today=None) -> dict:
     if current_episode is not None:
         try:
             context = build_context(rep, monthly, repo, current_episode,
-                                    as_of, daily_as_of)
+                                    as_of, daily_as_of,
+                                    daily=daily, macro_frames=macro)
             validate_context(context, rep)
         except Exception as e:  # noqa: BLE001 - keep-last-good policy
             statuses["context"] = {"status": "error",
