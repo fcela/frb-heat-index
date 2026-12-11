@@ -713,11 +713,14 @@ def b_z1(raw: Path):
         (100.0 * (pl.col("BOGZ1FL664090005Q") - pl.col("BOGZ1FL664190005Q"))
          / pl.col("BOGZ1FL664090005Q")).alias("value"))
 
-    repo_a = q("BOGZ1FL662051003Q")
-    repo_l = q("BOGZ1FL662151003Q")
+    repo_a = q("BOGZ1FL662051003Q")   # $M
+    repo_l = q("BOGZ1FL662151003Q")   # $M
+    # True percent of GDP: repo legs are $M, GDP is $B, so the
+    # denominator carries the x1000 (as in b_bizdebt's debt_income).
+    # Without it this series is 1000x the shipped panel scale.
     dealer = align(align(repo_a, repo_l), gdp, how="left").with_columns(
         (100.0 * (pl.col("BOGZ1FL662051003Q") + pl.col("BOGZ1FL662151003Q"))
-         / pl.col("gdp")).alias("value"))
+         / (pl.col("gdp") * 1000.0)).alias("value"))
 
     s = q("BOGZ1FL794141005Q")      # ST loans liabilities
     o = q("BOGZ1FL793169175Q")     # open market paper liabilities
