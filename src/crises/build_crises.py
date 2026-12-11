@@ -4778,6 +4778,114 @@ def _fetch(statuses, key, fn, *args, **kwargs):
         return None
 
 
+# ----------------------------------------------------------------------
+# base rate: how often a 10% fall from a record became a 20% fall
+# ----------------------------------------------------------------------
+
+BASE_RATE_DEFINITION = (
+    "A fall is counted from every all-time record daily close (S&P "
+    "500, S&P composite before 1957) to the next record. Falls that "
+    "reached at least 10% below the record are listed; a fall 'became "
+    "a crash' if it reached 20% below the record before a new record. "
+    "Record to record means a long bear market is one fall: 1929 runs "
+    "to the 1954 record. Price-only daily closes, 1927 onward.")
+
+
+def _wilson(k: int, n: int, z: float = 1.96):
+    """Wilson 95% interval for k successes in n, in percent."""
+    if n == 0:
+        return None
+    ph = k / n
+    den = 1 + z * z / n
+    mid = (ph + z * z / (2 * n)) / den
+    half = z * math.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n)) / den
+    return [round((mid - half) * 100), round((mid + half) * 100)]
+
+
+def base_rate(daily) -> dict:
+    """Record-to-record falls of 10% or more on daily closes, and the
+    share that reached 20%, overall and among the falls that got at
+    least as deep as the current one has so far. Recomputed from the
+    daily archive at every build."""
+    closes = list(zip(daily["date"].to_list(), daily["close"].to_list()))
+    falls = []
+
+    def start(d, v):
+        return {"peak_date": d, "peak_close": v, "low_date": d,
+                "low_close": v, "cross10": None, "cross20": None,
+                "path": []}
+
+    cur = start(*closes[0])
+    for d, v in closes[1:]:
+        if v >= cur["peak_close"]:
+            if cur["cross10"]:
+                cur["regain_date"] = d
+                falls.append(cur)
+            cur = start(d, v)
+            continue
+        if v < cur["low_close"]:
+            cur["low_date"], cur["low_close"] = d, v
+        dd = (v / cur["peak_close"] - 1) * 100
+        cur["path"].append((d, dd))
+        if dd <= -10 and cur["cross10"] is None:
+            cur["cross10"] = d
+        if dd <= -20 and cur["cross20"] is None:
+            cur["cross20"] = d
+
+    def pct(f):
+        return round((f["low_close"] / f["peak_close"] - 1) * 100, 1)
+
+    cur_low = pct(cur)
+
+    def crossed(f, level):
+        return next((d for d, dd in f["path"] if dd <= level), None)
+
+    rows = []
+    for f in falls:
+        rows.append({
+            "peak_date": str(f["peak_date"]),
+            "peak_close": round(f["peak_close"], 2),
+            "low_date": str(f["low_date"]),
+            "low_pct": pct(f),
+            "cross10_date": str(f["cross10"]),
+            "cross20_date": str(f["cross20"]) if f["cross20"] else None,
+            "regain_date": str(f["regain_date"]),
+            "became_crash": f["cross20"] is not None,
+        })
+
+    def share(fs):
+        k = sum(1 for f in fs if f["cross20"] is not None)
+        return {"n": len(fs), "k": k,
+                "share_pct": round(100 * k / len(fs)) if fs else None,
+                "wilson_95_pct": _wilson(k, len(fs))}
+
+    as_deep = [f for f in falls if crossed(f, cur_low) is not None]
+    modern = [f for f in as_deep if f["peak_date"] >= dt.date(1950, 1, 1)]
+    waits = sorted((f["cross20"] - crossed(f, cur_low)).days
+                   for f in as_deep if f["cross20"] is not None)
+    near = [r for r in rows if not r["became_crash"] and r["low_pct"] <= -15]
+    return {
+        "definition": BASE_RATE_DEFINITION,
+        "falls": rows,
+        "current": {
+            "peak_date": str(cur["peak_date"]),
+            "peak_close": round(cur["peak_close"], 2),
+            "low_date": str(cur["low_date"]),
+            "low_pct": cur_low,
+            "cross10_date": str(cur["cross10"]) if cur["cross10"] else None,
+            "in_progress": cur["cross10"] is not None,
+        },
+        "all_10pct": share(falls),
+        "as_deep_as_current": {**share(as_deep), "threshold_pct": cur_low},
+        "as_deep_since_1950": {**share(modern), "threshold_pct": cur_low},
+        "median_days_to_20_from_current_depth": (
+            waits[len(waits) // 2] if waits else None),
+        "near_misses": [{"peak_date": r["peak_date"], "low_pct": r["low_pct"]}
+                        for r in near],
+        "as_of": str(closes[-1][0]),
+    }
+
+
 def build(transports=None, repo=None, today=None) -> dict:
     transports = transports or {}
     repo = Path(repo) if repo is not None else REPO
@@ -5005,6 +5113,18 @@ def build(transports=None, repo=None, today=None) -> dict:
                 "latest_daily_close", "latest_daily_close_date",
                 "low_since_peak_close", "low_since_peak_close_date")}
 
+    # ---------------- base rate ----------------
+    # From the assembled daily frame; keep the last good on failure.
+    base = None
+    if daily is not None:
+        try:
+            base = base_rate(daily)
+        except Exception as e:  # noqa: BLE001 - keep-last-good policy
+            statuses["base_rate"] = {"status": "error",
+                                     "error": str(e)[:200]}
+    if base is None and arch_bundle is not None:
+        base = arch_bundle.get("base_rate")
+
     # ---------------- write the archive ----------------
     monthly.write_csv(data_dir / "monthly.csv")
     quarterly.write_csv(data_dir / "quarterly.csv")
@@ -5119,9 +5239,9 @@ def build(transports=None, repo=None, today=None) -> dict:
             "data_edges": edges,
             "fetch_summary": {
                 "live": sorted(k for k, v in statuses.items()
-                               if k != "context" and v.get("status") == "live"),
+                               if k not in ("context", "base_rate") and v.get("status") == "live"),
                 "failed": sorted(k for k, v in statuses.items()
-                                 if k != "context" and v.get("status") != "live"),
+                                 if k not in ("context", "base_rate") and v.get("status") != "live"),
                 "context": statuses.get("context", {}).get("status", "live"),
             },
             "current_episode": current_episode,
@@ -5130,6 +5250,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         "windows": windows,
         "representative": rep,
         "context": context,
+        "base_rate": base,
         "gdp_episodes": {
             "meta": {
                 "rule": "Episodes are NBER business-cycle recessions. Peak month = month before FRED USREC first turns 1 in each episode; trough = last recession month. Peak quarter = calendar quarter containing the peak month. Depth = peak-to-trough percent fall in real GDP per capita.",

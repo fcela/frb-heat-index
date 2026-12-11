@@ -1247,6 +1247,40 @@ function renderFalseAlarm2022(data) {
    never hardcoded. The verdicts follow the rules stated in the
    methodology; the prose branches on them, so if the numbers move
    and a verdict flips, the paragraph flips with it. */
+/* Base rate: every record-to-record fall of 10% or more since 1928,
+   and how many reached 20%, from the bundle's base_rate block. */
+function renderBaseRate(data) {
+  const el = document.getElementById("base-rate");
+  const b = data.base_rate;
+  if (!el) return;
+  if (!b) { const sec = document.getElementById("base-rate-sec"); if (sec) sec.hidden = true; return; }
+  const d = b.as_deep_as_current, a = b.all_10pct, m = b.as_deep_since_1950;
+  const ci = x => x.wilson_95_pct ? `${x.wilson_95_pct[0]}% to ${x.wilson_95_pct[1]}%` : "n/a";
+  const yr = s => s.slice(0, 4);
+  const near = (b.near_misses || []).slice().sort((x, y) => x.low_pct - y.low_pct)
+    .map(n => `${yr(n.peak_date)} (${fmtSigned(n.low_pct, 1)}%)`).join(", ");
+  const cur = b.current || {};
+  const lead = cur.in_progress
+    ? `<p class="mom-read"><strong>Of the ${d.n} falls from a record that got as deep as today's ${fmtSigned(d.threshold_pct, 1)}%, ${d.k} went on to fall 20% or more (${d.share_pct}%).</strong> With so few cases the true rate could be anywhere from about ${ci(d)}.</p>`
+    : `<p class="mom-read"><strong>The market is not 10% below its record, so no fall is in progress by this count.</strong></p>`;
+  const rows = b.falls.map(f => `<tr${f.became_crash ? ' class="neg"' : ""}>
+      <td>${esc(shortDate(f.peak_date))}, ${yr(f.peak_date)}</td>
+      <td class="num">${fmtSigned(f.low_pct, 1)}%</td>
+      <td>${f.became_crash ? `Yes, −20% on ${esc(shortDate(f.cross20_date))}, ${yr(f.cross20_date)}`
+        : `No, new record ${esc(shortDate(f.regain_date))}, ${yr(f.regain_date)}`}</td></tr>`).join("");
+  el.innerHTML = lead +
+    `<p class="blurb">Counting every fall of 10% or more from a record since 1928, ${a.k} of ${a.n} became crashes (${a.share_pct}%). ` +
+    `Since 1950, ${m.k} of the ${m.n} that got as deep as today's fall did (${m.share_pct}%). ` +
+    (b.median_days_to_20_from_current_depth != null
+      ? `Those that became crashes took a median of ${b.median_days_to_20_from_current_depth} days to get from today's depth to −20%. ` : "") +
+    (near ? `The closest misses: ${near}. ` : "") +
+    `This is a base rate, not a forecast: it leaves out valuation, credit and the economy, which the sections around it weigh.</p>` +
+    `<details><summary>All ${b.falls.length} falls of 10% or more from a record</summary>` +
+    `<table class="pulse-table"><thead><tr><th>Record</th><th class="num">Deepest fall</th><th>Became a crash?</th></tr></thead>` +
+    `<tbody>${rows}</tbody></table>` +
+    `<p class="blurb">${esc(b.definition)} Daily closes through ${esc(b.as_of)}.</p></details>`;
+}
+
 function renderContext(data) {
   const host = document.getElementById("context");
   const ctx = data.context;
@@ -1389,6 +1423,7 @@ async function boot() {
   renderWhatChanged(data);
   renderWhatWouldChange(data);
   renderFalseAlarm2022(data);
+  renderBaseRate(data);
   renderContext(data);
   renderMarket(data);
   renderMacro(data);

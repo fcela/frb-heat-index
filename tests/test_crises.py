@@ -2434,6 +2434,54 @@ def test_page_label_placement_mirror():
     print("ok page: label placement mirror clean on the shipped bundle")
 
 
+def test_base_rate_synthetic():
+    """A crash, a near miss and a shallow dip on a made-up series."""
+    import polars as pl
+    closes = [100, 85, 79, 101, 92, 83, 102, 95, 103, 88]
+    d0 = dt.date(2000, 1, 3)
+    daily = pl.DataFrame({
+        "date": [d0 + dt.timedelta(days=i) for i in range(len(closes))],
+        "close": [float(c) for c in closes],
+    })
+    b = bc.base_rate(daily)
+    assert [f["became_crash"] for f in b["falls"]] == [True, False], b["falls"]
+    assert b["falls"][0]["low_pct"] == -21.0
+    assert b["falls"][1]["low_pct"] == -17.8
+    assert b["all_10pct"]["n"] == 2 and b["all_10pct"]["k"] == 1
+    # the fall still open at the end is current, not counted
+    assert b["current"]["peak_date"] == "2000-01-11"
+    assert b["current"]["in_progress"] is True
+    assert b["current"]["low_pct"] == -14.6
+    assert b["as_deep_as_current"]["n"] == 2
+    assert [n["peak_date"] for n in b["near_misses"]] == ["2000-01-06"]
+    lo, hi = bc._wilson(1, 2)
+    assert 0 < lo < 50 < hi < 100
+
+
+def test_bundle_base_rate():
+    """Pins the base rate on the December 9, 2026 vintage."""
+    b = _bundle()["base_rate"]
+    assert b["as_of"] == "2026-12-09"
+    assert b["current"]["peak_date"] == "2026-10-06"
+    assert b["current"]["low_pct"] == -11.6
+    assert (b["all_10pct"]["n"], b["all_10pct"]["k"]) == (26, 12)
+    a = b["as_deep_as_current"]
+    assert (a["n"], a["k"], a["share_pct"], a["wilson_95_pct"]) == (20, 12, 60, [39, 78])
+    m = b["as_deep_since_1950"]
+    assert (m["n"], m["k"]) == (19, 11)
+    assert b["median_days_to_20_from_current_depth"] == 151
+    assert sorted(n["peak_date"][:4] for n in b["near_misses"]) == ["1990", "1998", "2018", "2025"]
+    assert len(b["falls"]) == 26
+    assert sum(f["became_crash"] for f in b["falls"]) == 12
+    for f in b["falls"]:
+        assert f["low_pct"] <= -10
+        assert (f["cross20_date"] is not None) == f["became_crash"]
+        assert f["regain_date"] > f["low_date"] >= f["peak_date"]
+    html = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="base-rate"' in html
+    assert "renderBaseRate(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
+
+
 def test_bundle_data_edges_and_fetch_summary():
     """The page's dated caveats and its source-status line read these
     meta fields, computed at every build rather than typed in."""
@@ -2577,6 +2625,8 @@ if __name__ == "__main__":
     test_page_label_placement_rules()
     test_page_label_placement_mirror()
     test_bundle_data_edges_and_fetch_summary()
+    test_base_rate_synthetic()
+    test_bundle_base_rate()
     test_live_daily_archive_invariants()
     test_live_bundle_current_episode_consistent()
     print("all crises tests passed")
