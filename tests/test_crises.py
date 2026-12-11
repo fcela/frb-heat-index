@@ -2691,6 +2691,67 @@ def test_bundle_warnings():
     assert "renderWarnings(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
 
 
+
+def test_backdrop_on_synthetic_series():
+    """Policy stance, real rate and the fiscal year used for the
+    deficit, on hand-built series."""
+    import datetime as dt
+    import polars as pl
+    from src.crises import regime
+
+    months = [dt.date(2005 + i // 12, 1 + i % 12, 1) for i in range(72)]
+    monthly = pl.DataFrame({
+        "date": months,
+        "price_nominal": [100.0] * 72, "cape": [20.0] * 72,
+        "pe_trailing": [15.0] * 72,
+        "cpi": [100 * 1.03 ** (i / 12) for i in range(72)]})
+    ff = [5.0 if m < dt.date(2008, 1, 1) else 1.0 for m in months]
+    ff = [4.0 if m < dt.date(2006, 10, 1) else v for m, v in zip(months, ff)]
+    macro = pl.DataFrame({
+        "date": months,
+        "fedfunds": ff, "tb3ms": [None] * 72,
+        "unrate": [5.0 if m < dt.date(2008, 3, 1) else 7.0 for m in months],
+        "usrec": [1 if dt.date(2008, 1, 1) <= m <= dt.date(2009, 6, 1) else 0 for m in months],
+        "deficit_gdp": [{2006: -2.0, 2007: -1.0, 2008: -3.0}.get(m.year)
+                        if m.month == 1 else None for m in months],
+    })
+    rep = {"episodes": [
+        {"id": "a", "label": "A", "short": "2007", "peak_date": "2007-08-10", "status": "complete"},
+        {"id": "b", "label": "B", "short": "2010", "peak_date": "2010-06-01", "status": "incomplete"},
+    ]}
+    out = regime.backdrop_block(rep, monthly, macro)
+    a, b = out["rows"]
+    assert a["rate_series"] == "fed_funds" and a["rate_at_peak"] == 5.0
+    assert a["fed_before"] == "raising" and a["rate_change_year_before"] == 1.0
+    assert a["fed_after"] == "cutting" and a["rate_change_after"] == -4.0
+    assert a["cpi_yoy"] == 3.0 and a["real_rate"] == 2.0
+    assert a["unrate_change_after"] == 2.0 and a["recession_within_12m"] is True
+    # August 2007 is before fiscal 2007 ends (September): fiscal 2006
+    assert a["deficit_year"] == 2006 and a["deficit_pct_gdp"] == 2.0
+    assert a["deficit_change_next_year"] == -1.0
+    assert b["current"] and b["fed_after"] == "steady" and b["recession_within_12m"] is None
+    assert b["deficit_year"] == 2008 and b["deficit_change_next_year"] is None
+    assert out["today"]["deficit_larger_before"] == {"k": 0, "n": 1}
+    print("ok backdrop: stance, real rate and fiscal year")
+
+
+def test_bundle_backdrop():
+    """Pins the policy backdrop of the seven charted crises on the vintage."""
+    bd = _bundle()["backdrop"]
+    by = {r["short"]: r for r in bd["rows"]}
+    assert list(by) == ["1929", "1973", "1987", "2000", "2007", "2020", "2026"]
+    assert by["1929"]["rate_series"] is None and by["1929"]["deficit_pct_gdp"] == -0.7
+    assert (by["2007"]["fed_after"], by["2007"]["rate_change_after"]) == ("cutting", -3.79)
+    assert (by["2020"]["deficit_year"], by["2020"]["deficit_pct_gdp"]) == (2019, 4.6)
+    assert by["2020"]["deficit_change_next_year"] == 10.1
+    now = by["2026"]
+    assert now["current"] and now["fed_before"] == "steady" and now["rate_at_peak"] == 3.88
+    assert (now["cpi_yoy"], now["real_rate"]) == (3.7, 0.1)
+    assert (now["deficit_year"], now["deficit_pct_gdp"]) == (2025, 5.8)
+    assert bd["today"]["deficit_larger_before"] == {"k": 0, "n": 6}
+    assert bd["today"]["real_rate_higher_before"] == {"k": 4, "n": 5}
+    assert "renderBackdrop(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
+
 def test_bundle_data_edges_and_fetch_summary():
     """The page's dated caveats and its source-status line read these
     meta fields, computed at every build rather than typed in."""
@@ -2837,6 +2898,8 @@ if __name__ == "__main__":
     test_bundle_data_edges_and_fetch_summary()
     test_realized_vol_and_warning_rules()
     test_bundle_warnings()
+    test_backdrop_on_synthetic_series()
+    test_bundle_backdrop()
     test_analog_distance_on_synthetic_states()
     test_bundle_analogs()
     test_sahm_gaps_and_logit()

@@ -585,3 +585,112 @@ def warnings_block(base: dict, monthly, macro, daily, margin: dict) -> dict:
                    "against 3-month realized volatility stands in for the "
                    "VIX futures curve, which starts in 2004."),
     }
+
+
+# ---------------------------------------------------------------------
+# Policy backdrop at each charted crisis's peak
+
+def _yoy(series: dict, m: dt.date):
+    for k in range(0, 4):
+        d = add_months(m, -k)
+        v, p = series.get(d), series.get(add_months(d, -12))
+        if v is not None and p:
+            return (v / p - 1) * 100
+    return None
+
+
+def _stance(change):
+    if change is None:
+        return None
+    return "raising" if change >= 0.5 else "cutting" if change <= -0.5 else "steady"
+
+
+def _r(v, n=2):
+    return None if v is None else round(v, n)
+
+
+def backdrop_block(rep: dict, monthly, macro) -> dict:
+    """The policy backdrop at each charted crisis's market peak: where
+    the policy rate was and which way it had moved over the year
+    before, inflation and the real rate, unemployment, the federal
+    deficit, and what the Fed and the budget did in the year after."""
+    mcols = _monthly_cols(monthly)
+    ff, tb = column(macro, "fedfunds"), column(macro, "tb3ms")
+    un, deficit = column(macro, "unrate"), column(macro, "deficit_gdp")
+    rec = column(macro, "usrec")
+    last_macro = max((latest(ff)[0] or dt.date.min), (latest(tb)[0] or dt.date.min))
+
+    def at(series, m, lag=3):
+        d, v = latest(series, m)
+        return None if d is None or d < add_months(m, -lag) else v
+
+    rows = []
+    for ep in rep["episodes"]:
+        m = month_of(ep["peak_date"])
+        cur = ep.get("status") == "incomplete"
+        name, rate = ("fed_funds", ff) if at(ff, m) is not None else (
+            ("bill_3m", tb) if at(tb, m) is not None else (None, {}))
+        r0 = at(rate, m) if name else None
+        before = at(rate, add_months(m, -12)) if name else None
+        after_m = add_months(m, 12)
+        after_end = min(after_m, last_macro) if cur else after_m
+        after = at(rate, after_end, lag=1) if name else None
+        cpi = _yoy(mcols["cpi"], m)
+        u0 = at(un, m)
+        u1 = at(un, after_end, lag=1)
+        # the last fiscal year finished by the peak (US fiscal years
+        # end in September, June before 1977), so a crisis's own
+        # response is not in it
+        fy = m.year if m.month >= (6 if m.year < 1977 else 9) else m.year - 1
+        d_year, d0 = latest(deficit, dt.date(fy, 1, 1))
+        d_next = deficit.get(dt.date(d_year.year + 1, 1, 1)) if d_year else None
+        rec_months = [d for d, v in rec.items()
+                      if v and m <= d <= add_months(m, 12)]
+        rows.append({
+            "id": ep["id"], "label": ep["label"], "short": ep["short"],
+            "peak_date": ep["peak_date"], "current": cur,
+            "rate_series": name,
+            "rate_at_peak": _r(r0),
+            "rate_change_year_before": _r(None if r0 is None or before is None else r0 - before),
+            "fed_before": _stance(None if r0 is None or before is None else r0 - before),
+            "rate_change_after": _r(None if r0 is None or after is None else after - r0),
+            "fed_after": _stance(None if r0 is None or after is None else after - r0),
+            "after_through": str(after_end) if name else None,
+            "cpi_yoy": _r(cpi, 1),
+            "real_rate": _r(None if r0 is None or cpi is None else r0 - cpi, 1),
+            "unrate": _r(u0, 1),
+            "unrate_change_after": _r(None if u0 is None or u1 is None else u1 - u0, 1),
+            # FRED's surplus share; a deficit is negative there
+            "deficit_pct_gdp": _r(None if d0 is None else -d0, 1),
+            "deficit_year": d_year.year if d_year else None,
+            "deficit_change_next_year": _r(None if d0 is None or d_next is None or cur
+                                           else -(d_next - d0), 1),
+            "recession_within_12m": bool(rec_months) if not cur else None,
+        })
+    now = next(r for r in rows if r["current"])
+    past = [r for r in rows if not r["current"]]
+
+    def count(key, cmp):
+        vals = [r for r in past if r[key] is not None]
+        return {"k": sum(cmp(r[key], now[key]) for r in vals), "n": len(vals)} \
+            if now[key] is not None else None
+
+    return {
+        "rows": rows,
+        "today": {
+            "deficit_larger_before": count("deficit_pct_gdp", lambda a, b: a >= b),
+            "real_rate_higher_before": count("real_rate", lambda a, b: a >= b),
+            "inflation_higher_before": count("cpi_yoy", lambda a, b: a >= b),
+        },
+        "method": ("Read at each crisis's market-peak month from the latest "
+                   "published value. The policy rate is the federal funds rate "
+                   "from 1954 and the 3-month Treasury bill before that (1934 "
+                   "on); 1929 has neither. The Fed raising or cutting means "
+                   "the rate moved half a point or more over the year; the "
+                   "real rate is that rate less consumer-price inflation over "
+                   "the past year. The deficit is the federal deficit as a "
+                   "share of GDP in the last fiscal year finished by the peak "
+                   "(FRED FYFSGDA188S; fiscal years end in September, June before 1977), and the "
+                   "change is to the fiscal year after it. For today it is the "
+                   "latest fiscal year published."),
+    }
