@@ -89,7 +89,7 @@
       peak, −36 to +36, and every line's peak sits at month 0, the
       origin of every chart. The full list of eighteen crises the
       rule finds since 1871 stays in the table below the charts. The
-      current episode, October 2026, is the latest high to date, not
+      current episode starts at the latest high to date, not
       a confirmed peak — and it is the line to watch if the AI buildout unwinds:
       the only episode still in progress, with no trough and no recovery yet.</p>
   </header>
@@ -274,11 +274,12 @@
         Shiller's <code>ie_data.xls</code> ends with a provisional September
         2023 row, which is dropped; the package uses Shiller through August
         2023 and the multpl republication of the same series from September
-        2023 to October 2026. The splice is verified on overlap: a 30-January
-        sample matches Shiller to a maximum absolute difference of 0.005, and
-        the extension matches Yahoo monthly averages to the cent in 33 of 38
-        months (max 0.44%). November 2026 is the Yahoo monthly average
-        (7,390.20). One month disagrees by more than rounding: August 2023,
+        2023. Months past the multpl table are Yahoo monthly averages; the
+        monthly price runs through <span data-edge="price"></span>. The splice
+        was verified on overlap at the December 2026 build: a 30-January
+        sample matched Shiller to a maximum absolute difference of 0.005, and
+        the extension matched Yahoo monthly averages to the cent in 33 of 38
+        months (max 0.44%). One month disagrees by more than rounding: August 2023,
         Shiller 4,457.36 against multpl's 4,426.24. Yahoo's monthly average for
         that month is 4,457.36, agreeing with Shiller, and the kept value is
         Shiller's.</p>
@@ -287,23 +288,24 @@
         seasonally adjusted and is not the series used. October 2025 CPI was
         never published (2025 shutdown), so the real price has a one-month gap
         and CPI year-on-year is null for October 2025 and October 2026 — no
-        interpolation. November 2026 CPI was not yet released at build time
-        (December 10).</p>
-      <p><strong>CAPE ends October 2026.</strong> CAPE at the October 2026
-        peak is 40.60; November 2026 CAPE had not been published in fetchable
-        form, so it is null.</p>
-      <p><strong>Trailing P/E after mid-2023 is a republication, and the last
-        two months are estimates.</strong> Shiller-computed P/E runs through
+        interpolation. CPI runs through <span data-edge="cpi"></span>; later
+        months are null until BLS publishes them.</p>
+      <p><strong>CAPE lags the price.</strong> CAPE runs through
+        <span data-edge="cape"></span>; later months had not been published
+        in fetchable form at the last build, so they are null, never
+        estimated.</p>
+      <p><strong>Trailing P/E after mid-2023 is a republication, and the
+        latest months are estimates.</strong> Shiller-computed P/E runs through
         June 2023; after that the series is the arestockscheap republication
         of the multpl-collected Shiller series (cross-validated against
         Shiller P/E through 2023-06: n=1,830, mean absolute difference 0.0026,
         correlation 1.0000). The multpl trailing-P/E table itself was never
-        directly fetched. October and November 2026 P/E are the publisher's
-        estimates and are flagged in the data.</p>
+        directly fetched. <span data-edge="pe-est"></span></p>
       <p><strong>GDP is revised, and per capita is computed.</strong> The BEA
         panel uses the vendored GDPC1 snapshot (August 2026) through 2020 and
         live FRED values from 2021-Q1; the two vintages agree exactly through
-        2020 and diverge after (2021-Q1 +0.116%, 2026-Q2 +0.566%). Real GDP
+        2020 and diverge after (2021-Q1 +0.116%, 2026-Q2 +0.566% at the
+        December 2026 build). Real GDP
         per capita is computed — GDPC1 × 1e9 / population, population from
         MeasuringWorth interpolated to quarters, 2026 quarters extrapolated
         and flagged — because the FRED per-capita series' fredgraph CSV 404s

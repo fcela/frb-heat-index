@@ -182,11 +182,53 @@ RULE_MISSES = [
 
 UNVERIFIED = [
     "The multpl trailing-P/E table was never directly fetched (one failed fetch, not repeated); its definition and values rest on the arestockscheap republication of the multpl-collected series, cross-validated against Shiller-computed P/E through 2023-06 (n=1,830, mean abs diff 0.0026, corr 1.0000).",
-    "Multpl had not published a complete November 2026 CAPE in fetchable form at build time; November 2026 CAPE is null.",
     "NBER dates come from FRED USREC (which republishes the NBER dates) cross-checked against the published recession list, not from nber.org directly (site down on the build date); the USREC-derived list matches the published list exactly (34 episodes, zero disagreements).",
     "Real GDP per capita is computed, not the FRED series A939RC1Q052SBEA (its fredgraph CSV 404s); no direct validation against the FRED series was possible.",
-    "December 2026 is excluded everywhere (in-progress month).",
 ]
+
+
+def _month_label(d) -> str:
+    return d.strftime("%B %Y")
+
+
+def data_edges(monthly, today_et) -> dict:
+    """Where each monthly series ends at this build, computed rather
+    than written into the page: the page's caveats read these, so they
+    stay true as the daily runs move the data."""
+    def last(col):
+        f = monthly.filter(pl.col(col).is_not_null())
+        return f["date"].max() if f.height else None
+    in_progress = today_et.replace(day=1)
+    est = monthly.filter(pl.col("pe_estimated").cast(pl.Int64, strict=False) == 1)
+    est_months = sorted(str(d) for d in est["date"].to_list()
+                        if d >= dt.date(2023, 7, 1))
+    edges = {
+        "price_last": str(last("price_nominal")),
+        "price_last_value": round(float(monthly.filter(
+            pl.col("date") == last("price_nominal"))["price_nominal"].item()), 2),
+        "cape_last": str(last("cape")),
+        "pe_last": str(last("pe_trailing")),
+        "cpi_last": str(last("cpi")),
+        "pe_estimated_months": est_months,
+        "in_progress_month": str(in_progress),
+    }
+    return edges
+
+
+def unverified_items(edges) -> list:
+    """UNVERIFIED plus the dated items that move with the data."""
+    cape_last = dt.date.fromisoformat(edges["cape_last"])
+    nxt = (cape_last.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    inprog = dt.date.fromisoformat(edges["in_progress_month"])
+    items = list(UNVERIFIED)
+    if nxt < inprog:
+        items.insert(1, f"CAPE ends {_month_label(cape_last)}: "
+                        f"{_month_label(nxt)} onward had not been "
+                        "published in fetchable form at build time, so "
+                        "it is null.")
+    items.append(f"{_month_label(inprog)} is excluded everywhere "
+                 "(in-progress month).")
+    return items
 
 # ----------------------------------------------------------------------
 # Representative episodes: the seven crises the charts plot.
@@ -5062,6 +5104,7 @@ def build(transports=None, repo=None, today=None) -> dict:
     if context is None and arch_bundle is not None:
         context = arch_bundle.get("context")
 
+    edges = data_edges(monthly, today_et)
     pkg = {
         "meta": {
             "as_of": as_of,
@@ -5072,7 +5115,15 @@ def build(transports=None, repo=None, today=None) -> dict:
             "sources": sources,
             "break_1947": BREAK_1947,
             "rule_misses": RULE_MISSES,
-            "unverified": UNVERIFIED,
+            "unverified": unverified_items(edges),
+            "data_edges": edges,
+            "fetch_summary": {
+                "live": sorted(k for k, v in statuses.items()
+                               if k != "context" and v.get("status") == "live"),
+                "failed": sorted(k for k, v in statuses.items()
+                                 if k != "context" and v.get("status") != "live"),
+                "context": statuses.get("context", {}).get("status", "live"),
+            },
             "current_episode": current_episode,
         },
         "crises": crises_out,
