@@ -1899,6 +1899,130 @@ def _top_line_headline(n_fired, val_verdict):
     return "No crash signal yet."
 
 
+# The "what changed" motion note under the top-line answer: how the
+# current episode itself has moved since a week ago. The word follows
+# the week's change in depth vs the peak (percentage points): at
+# least half a point deeper is deepening, at least half a point
+# shallower is recovering, anything between is stalling. Half a
+# point is a stated convention: smaller weekly moves are ordinary
+# noise at this depth, larger ones change how far into the fall the
+# market is. The low since the peak is reported beside the word, so
+# a week that set a new low but closed higher says both things.
+MOTION_THRESHOLD_PP = 0.5
+MOTION_WORDS = ("deepening", "stalling", "recovering")
+
+
+def _motion_word(week_change_pp):
+    """'deepening' / 'stalling' / 'recovering' from the week's
+    change in depth vs the peak, in percentage points (negative =
+    deeper). One place for the rule, so the builder and the
+    validator cannot drift apart."""
+    if week_change_pp <= -MOTION_THRESHOLD_PP:
+        return "deepening"
+    if week_change_pp >= MOTION_THRESHOLD_PP:
+        return "recovering"
+    return "stalling"
+
+
+def _what_changed_note(series, peak_date, peak_close, latest_date):
+    """The motion note from the daily closes.
+
+    `series` is [(date, close)] sorted by date (the daily archive /
+    assembled daily frame). Depth is percent change vs the peak
+    close (0 at the peak), now, a week ago (last close at or before
+    seven days before the latest), and a month ago (thirty days,
+    the dashboard's month convention). The low is the minimum close
+    from the peak date to the latest close, with the same low as it
+    stood a week ago, so "the low moved this week" is a comparison,
+    not an impression. No answer history is reconstructed: the
+    monthly markers carry no publication vintage in the archive, so
+    last week's headline cannot be rebuilt honestly from it."""
+    def at_or_before(target):
+        best = None
+        for d, v in series:
+            if d <= target:
+                best = (d, v)
+        return best
+
+    def entry(pair):
+        d, v = pair
+        return {"date": str(d), "close": round(float(v), 2),
+                "depth_pct": round((v / peak_close - 1) * 100, 2)}
+
+    def signed(v):
+        return f"{v:+.1f}%".replace("-", "\u2212").replace("+", "")
+
+    now_pair = at_or_before(latest_date)
+    week_pair = at_or_before(latest_date - dt.timedelta(days=7))
+    month_pair = at_or_before(latest_date - dt.timedelta(days=30))
+    if now_pair is None or week_pair is None or month_pair is None:
+        raise RuntimeError(
+            "what changed: daily closes do not reach a week and a "
+            "month before the latest close")
+    now, week, month = entry(now_pair), entry(week_pair), entry(month_pair)
+    week_change = round(now["depth_pct"] - week["depth_pct"], 2)
+    month_change = round(now["depth_pct"] - month["depth_pct"], 2)
+    word = _motion_word(week_change)
+    since_peak = [(d, v) for d, v in series
+                  if peak_date <= d <= now_pair[0]]
+    if not since_peak:
+        raise RuntimeError(
+            "what changed: no daily closes from the peak date to "
+            "the latest close")
+    low = entry(min(since_peak, key=lambda kv: kv[1]))
+    week_cutoff = latest_date - dt.timedelta(days=7)
+    low_week_seg = [(d, v) for d, v in since_peak if d <= week_cutoff]
+    low_week = (entry(min(low_week_seg, key=lambda kv: kv[1]))
+                if low_week_seg else None)
+    low_moved = (low_week is not None
+                 and low["close"] < low_week["close"])
+    if word == "deepening":
+        change_frag = f"{abs(week_change):.1f}pp deeper than a week ago"
+    elif word == "recovering":
+        change_frag = f"{abs(week_change):.1f}pp shallower than a week ago"
+    else:
+        change_frag = (f"within {MOTION_THRESHOLD_PP:.1f}pp of a week "
+                       f"ago ({abs(week_change):.1f}pp)")
+    if low_moved:
+        low_frag = (f"The low since the peak moved this week, to "
+                    f"{signed(low['depth_pct'])} on "
+                    f"{_ctx_short_date(low['date'])} (from "
+                    f"{signed(low_week['depth_pct'])} on "
+                    f"{_ctx_short_date(low_week['date'])}).")
+    elif low_week is not None:
+        low_frag = (f"The low since the peak has not moved this "
+                    f"week: {signed(low['depth_pct'])} on "
+                    f"{_ctx_short_date(low['date'])}.")
+    else:
+        low_frag = (f"The low since the peak is "
+                    f"{signed(low['depth_pct'])} on "
+                    f"{_ctx_short_date(low['date'])}.")
+    text = (f"What changed: the fall is {word} \u2014 "
+            f"{signed(now['depth_pct'])} vs the peak now "
+            f"({_ctx_short_date(now['date'])}), "
+            f"{signed(week['depth_pct'])} a week ago "
+            f"({_ctx_short_date(week['date'])}), "
+            f"{signed(month['depth_pct'])} a month ago "
+            f"({_ctx_short_date(month['date'])}), {change_frag}. "
+            f"{low_frag}")
+    return {
+        "text": text,
+        "word": word,
+        "threshold_pp": MOTION_THRESHOLD_PP,
+        "as_of": now["date"],
+        "peak_date": str(peak_date),
+        "peak_close": round(float(peak_close), 2),
+        "now": now,
+        "week_ago": week,
+        "month_ago": month,
+        "week_change_pp": week_change,
+        "month_change_pp": month_change,
+        "low": low,
+        "low_week_ago": low_week,
+        "low_moved_week": low_moved,
+    }
+
+
 # The 2022 false alarm: the comparison episode that is deliberately
 # NOT one of the seven charted episodes (see REP_EXCLUDED_2022). Its
 # peak is determined the same way as the charted episodes' peaks —
@@ -2098,6 +2222,17 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
     direction — a week and a month ago for HY OAS (daily series in
     the pulse bundle), a month ago for P/E and unemployment (monthly
     series, so no weekly value).
+
+    Directly under the answer box, the "what changed" note says how
+    the current episode itself has moved: depth vs the peak now, a
+    week ago, and a month ago from the daily closes, whether the low
+    since the peak moved this week, and one word for the motion —
+    deepening, stalling, or recovering — from the week's depth
+    change against a stated half-point threshold (see
+    _motion_word). It covers the market's own path only; the
+    markers' motion is the dashboard's, and no answer history is
+    reconstructed, because the monthly markers carry no publication
+    vintage in the archive.
 
     The "what would change the answer" block lists the conditions
     under which the current episode would start to look like a
@@ -2869,6 +3004,23 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
             "unrate_at_peak": cur_macro["unrate_at_peak"],
         },
     }
+
+    # --- what changed: the current episode's own motion since a
+    # week ago, from the daily closes (the assembled frame on the
+    # live build, else the archive — the same fallback the 2022
+    # block uses). ---
+    wc_daily = daily
+    if wc_daily is None:
+        wc_daily = load_archive_daily(repo / "data" / "crises")
+    if wc_daily is None:
+        raise RuntimeError(
+            "what changed: no daily closes (none passed and no "
+            "archive in the tree)")
+    what_changed = _what_changed_note(
+        list(zip(wc_daily["date"].to_list(),
+                 wc_daily["close"].to_list())),
+        dt.date.fromisoformat(current["peak_date"]), peak_close,
+        dt.date.fromisoformat(latest_date))
 
     # --- what would change the answer: the conditions under which
     # this episode would start to look like a real crash path,
@@ -3879,6 +4031,7 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
         "recovery": recovery,
         "markers": markers,
         "top_line": top_line,
+        "what_changed": what_changed,
         "marker_dashboard": marker_dashboard,
         "what_would_change": what_would_change,
         "false_alarm_2022": false_alarm_2022,
@@ -3975,6 +4128,35 @@ def validate_context(context, rep):
     if dash["hy_oas"]["week_ago"] is not None:
         assert dash["hy_oas"]["direction"] == _ctx_direction(
             dash["hy_oas"]["current"], dash["hy_oas"]["week_ago"])
+    # What changed: the motion word follows the stated threshold
+    # rule on the week's depth change, the depths recompute from
+    # the closes against the peak, now and the low match the
+    # current block, and the low-moved flag matches the two lows.
+    wc = context["what_changed"]
+    assert wc["word"] in MOTION_WORDS, wc
+    assert wc["threshold_pp"] == MOTION_THRESHOLD_PP, wc
+    assert wc["word"] == _motion_word(wc["week_change_pp"]), wc
+    assert wc["week_change_pp"] == round(
+        wc["now"]["depth_pct"] - wc["week_ago"]["depth_pct"], 2), wc
+    assert wc["month_change_pp"] == round(
+        wc["now"]["depth_pct"] - wc["month_ago"]["depth_pct"], 2), wc
+    for e in (wc["now"], wc["week_ago"], wc["month_ago"], wc["low"]):
+        assert abs(e["depth_pct"]
+                   - (e["close"] / wc["peak_close"] - 1) * 100) < 0.02, e
+    assert wc["as_of"] == wc["now"]["date"] == context["daily_as_of"], wc
+    assert wc["week_ago"]["date"] < wc["now"]["date"], wc
+    assert wc["month_ago"]["date"] < wc["week_ago"]["date"], wc
+    assert abs(wc["now"]["depth_pct"]
+               - context["current"]["drawdown_pct"]) < 0.06, wc
+    assert abs(wc["low"]["depth_pct"]
+               - context["current"]["low_pct"]) < 0.06, wc
+    assert wc["low"]["date"] == context["current"]["low_date"], wc
+    if wc["low_week_ago"] is not None:
+        assert wc["low_moved_week"] == (
+            wc["low"]["close"] < wc["low_week_ago"]["close"]), wc
+    assert wc["text"].startswith("What changed: the fall is "
+                                 + wc["word"]), wc["text"]
+    assert "None" not in wc["text"] and "nan" not in wc["text"].lower()
     # What would change the answer: one row per condition, in
     # order; the three marker rows' fired flags match the markers
     # and the top-line count; every distance recomputes from the

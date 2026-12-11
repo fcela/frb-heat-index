@@ -334,6 +334,37 @@ of the dot-com peak), with the P/E compressed 6.8% since the peak
 ago, 3.32% a month ago), and unemployment 4.0% in November (4.1% a
 month ago, 4.1% at the peak).
 
+**What changed.** Directly under the answer box, a one-or-two-line
+note says how the current episode itself has moved since a week
+ago, recomputed by the builder (`build_context`) at every daily
+build from the daily closes (`data/crises/daily.csv`, Yahoo ^GSPC)
+— never hardcoded. It gives the depth vs the peak close (percent
+change, 0 at the peak) now, a week ago, and a month ago, where "a
+week ago" is the last close at or before seven days before the
+latest close and "a month ago" the last close at or before thirty
+days before it (the dashboard's month convention), with each date
+stated. One word carries the motion, by a stated rule on the
+week's change in depth, in percentage points: at least 0.5pp
+deeper than a week ago is "deepening", at least 0.5pp shallower
+is "recovering", and anything between is "stalling". Half a point
+is a stated convention, not an estimated breakpoint: smaller
+weekly moves are ordinary noise at this depth, larger ones change
+how far into the fall the market is. The note also says whether
+the low since the peak moved this week — the minimum close from
+the peak date to the latest close, compared with the same low as
+it stood a week ago — so a week that set a new low but closed
+higher says both things instead of hiding one behind the word.
+The note covers the market's own path only: the markers' motion
+is in the dashboard below it, and the note does not say whether
+the top-line answer itself changed over the week, because the
+monthly markers (trailing P/E, unemployment) carry no publication
+vintage in the archive, so last week's headline cannot be
+rebuilt honestly from it. On this build: "What changed: the fall
+is deepening — −7.2% vs the peak now (Dec 9), −5.3% a week ago
+(Dec 2), −3.4% a month ago (Nov 9), 1.8pp deeper than a week ago.
+The low since the peak has not moved this week: −11.6% on
+Nov 20."
+
 **What would change the answer.** Directly below the answer box and
 the marker dashboard, a trigger table lists the conditions under
 which the current episode would start to look like a real crash
