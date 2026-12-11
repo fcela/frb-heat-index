@@ -834,6 +834,9 @@ def test_workflow_is_daily():
     assert "0 8 5 * *" not in wf, "monthly 5th-of-month schedule must be gone"
     assert "Daily comparing-crises update" in wf
     assert "daily 07:23 UTC" in wf
+    # Other steps leave files this job does not commit; a plain
+    # rebase refuses to run over them (first manual run, 2026-12-11).
+    assert "git pull --rebase --autostash" in wf
     assert "workflow_dispatch" in wf
     print("ok workflow: daily 07:23 UTC with manual dispatch")
 
