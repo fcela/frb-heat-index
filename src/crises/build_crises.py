@@ -211,6 +211,9 @@ def data_edges(monthly, today_et) -> dict:
         "cpi_last": str(last("cpi")),
         "pe_estimated_months": est_months,
         "in_progress_month": str(in_progress),
+        "dividend_last": (str(last("dividend"))
+                          if "dividend" in monthly.columns
+                          and last("dividend") is not None else None),
     }
     return edges
 
@@ -801,7 +804,8 @@ def _frame_from_rows(rows, cols, date_col="date"):
 
 
 MONTHLY_COLS = ["price_nominal", "cape", "pe_trailing", "cpi",
-                "price_real", "pe_estimated", "cape_estimated"]
+                "price_real", "pe_estimated", "cape_estimated",
+                "dividend"]
 
 
 def load_archive_monthly(data_dir: Path):
@@ -813,7 +817,12 @@ def load_archive_monthly(data_dir: Path):
     # 1881-01), so it would otherwise come back as String — which
     # then breaks the mixed float/string row assembly once a live
     # fetch overwrites some cape values with floats.
-    return pl.read_csv(p).with_columns(
+    df = pl.read_csv(p)
+    if "dividend" not in df.columns:
+        # Archives written before the dividend column existed.
+        df = df.with_columns(pl.lit(None).alias("dividend"))
+    return df.with_columns(
+        pl.col("dividend").cast(pl.Float64, strict=False),
         pl.col("date").str.to_date(),
         pl.col("price_nominal").cast(pl.Float64, strict=False),
         pl.col("cape").cast(pl.Float64, strict=False),
@@ -999,6 +1008,8 @@ def assemble_monthly(archive, fresh, last_complete):
             row["price_nominal"] = r["P"]
             row["cpi"] = r["CPI"]
             row["cape"] = r["CAPE"]
+            if r["D"] is not None:
+                row["dividend"] = r["D"]
             if r["E"] is not None and r["P"] is not None:
                 row["pe_trailing"] = r["P"] / r["E"]
                 row["pe_estimated"] = 0
@@ -1059,6 +1070,7 @@ def assemble_monthly(archive, fresh, last_complete):
         pl.col("price_real").cast(pl.Float64),
         pl.col("pe_estimated").cast(pl.Int64),
         pl.col("cape_estimated").cast(pl.Int64),
+        pl.col("dividend").cast(pl.Float64),
     ).sort("date")
     if frame.height == 0:
         raise RuntimeError("assembled monthly frame is empty")
@@ -1305,11 +1317,66 @@ def derive_crises(prices, dates):
     return crises
 
 
+def total_return_index(prices, dividends):
+    """Monthly total-return index with dividends reinvested.
+
+    Shiller's D is the annual dividend rate, so a month pays D/12:
+    tr[t] = tr[t-1] * (P[t] + D[t]/12) / P[t-1], tr[0] = P[0]. After
+    the last published dividend, D is held at its last value and those
+    months are flagged as estimated. Returns (tr, estimated, last_idx)
+    or None when no dividend is known at all."""
+    known = [i for i, d in enumerate(dividends) if d is not None]
+    if not known:
+        return None
+    first, last = known[0], known[-1]
+    tr = [None] * len(prices)
+    est = [False] * len(prices)
+    tr[first] = prices[first]
+    d_last = dividends[last]
+    for t in range(first + 1, len(prices)):
+        d = dividends[t]
+        if d is None:
+            if t > last:
+                d, est[t] = d_last, True
+            else:
+                d = 0.0
+        tr[t] = tr[t - 1] * (prices[t] + d / 12) / prices[t - 1]
+    return tr, est, last
+
+
+def tr_episode(tr, est, pi, is_cur):
+    """Depth and months to regain on the total-return index, measured
+    from the price peak month `pi`. Depth is the deepest fall below
+    the peak-month level before that level is regained."""
+    if tr is None or pi >= len(tr) or tr[pi] is None:
+        return None
+    base = tr[pi]
+    regain = None
+    low = base
+    for j in range(pi + 1, len(tr)):
+        if tr[j] >= base:
+            regain = j
+            break
+        low = min(low, tr[j])
+    end = regain if regain is not None else len(tr) - 1
+    return {
+        "depth_pct_tr": round((base - low) / base * 100, 2),
+        "months_to_regain_peak_tr": (regain - pi) if regain is not None else None,
+        "regain_status_tr": ("regained" if regain is not None
+                             else "incomplete" if is_cur else "not yet"),
+        "dividends_estimated": any(est[pi:end + 1]),
+    }
+
+
 def build_market_episodes(monthly):
     """Monthly frame -> (crisis rows, windows) in the archive shape."""
     prices = monthly["price_nominal"].to_list()
     dates = monthly["date"].to_list()
     raw = derive_crises(prices, dates)
+    divs = (monthly["dividend"].to_list() if "dividend" in monthly.columns
+            else [None] * len(prices))
+    tri = total_return_index(prices, divs)
+    tr, tr_est = (tri[0], tri[1]) if tri else (None, None)
     # Macro frames for the windows: CPI YoY from the assembled CPI.
     cpi = monthly["cpi"].to_list()
     cpi_yoy = [None] * len(cpi)
@@ -1373,6 +1440,10 @@ def build_market_episodes(monthly):
             "pe_at_peak_estimated": pe_est,
             "cape_at_peak_estimated": False,
         })
+        trx = tr_episode(tr, tr_est, pi, is_cur)
+        crises_out[-1].update(trx or {
+            "depth_pct_tr": None, "months_to_regain_peak_tr": None,
+            "regain_status_tr": None, "dividends_estimated": None})
         w = {"months": list(range(-120, 121))}
         # Every window series is percent change vs its own value at
         # the peak month: (y[t] / y[peak] - 1) * 100, exactly 0.0 at
@@ -4742,6 +4813,8 @@ DEFINITIONS = {
     "pe_trailing": "Trailing P/E: price divided by trailing-12-month reported (GAAP) earnings.",
     "drawdown": "Percent change vs the episode peak price (0 at the peak; the lowest point is the crisis depth).",
     "cpi_yoy": "Year-on-year percent change in NSA CPI.",
+    "depth_pct_tr": "Deepest fall of the total-return index (dividends reinvested, Shiller's annual dividend rate paid monthly) below its level at the price peak month, before that level is regained.",
+    "months_to_regain_peak_tr": "Months from the price peak month to the first month the total-return index is back at its peak-month level. Dividends after the last published month are held at that month's rate (dividends_estimated).",
     "months_to_regain_peak": "Months from peak month to the first month whose price is at or above the peak price; null with status 'not yet' if never regained, 'incomplete' for the current episode.",
 }
 

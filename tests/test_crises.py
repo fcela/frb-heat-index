@@ -116,6 +116,16 @@ def _monthly_frame(prices, start=dt.date(2000, 1, 1)):
 # ----------------------------------------------------------------------
 
 
+TR_KEYS = {"depth_pct_tr", "months_to_regain_peak_tr",
+           "regain_status_tr", "dividends_estimated"}
+
+
+def _strip_tr(crises):
+    """Crisis rows without the total-return fields, which depend on
+    whether the run saw Shiller's dividends."""
+    return [{k: v for k, v in c.items() if k not in TR_KEYS} for c in crises]
+
+
 def test_rule_finds_regained_and_unregained_and_misses_small():
     # Peak 150 at m10, trough 100 at m20 (-33.3%, regained at m30);
     # a -13.9% dip off a 180 peak at m45 (not a crisis); a 185 peak
@@ -904,7 +914,8 @@ def test_archive_only_rebuild_reproduces_package():
                  today=dt.date(2026, 12, 9))
         got = json.loads(
             (root / "data" / "crises" / "crises.json").read_text())
-        assert got["crises"] == want["crises"], "crisis list drifted"
+        assert _strip_tr(got["crises"]) == _strip_tr(want["crises"]), \
+            "crisis list drifted"
         assert got["windows"] == want["windows"], "windows drifted"
         assert got["representative"] == want["representative"], \
             "representative section drifted"
@@ -979,7 +990,8 @@ def test_archive_loader_casts_leading_empty_cape():
                  today=dt.date(2026, 12, 9))
         got = json.loads(
             (root / "data" / "crises" / "crises.json").read_text())
-        assert got["crises"] == want["crises"], "crisis list drifted"
+        assert _strip_tr(got["crises"]) == _strip_tr(want["crises"]), \
+            "crisis list drifted"
         # The written CSV still has empty leading cape cells, so a
         # plain read_csv infers String again — that is a property of
         # the file format, not the build. What matters is that every
@@ -2482,6 +2494,46 @@ def test_bundle_base_rate():
     assert "renderBaseRate(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
 
 
+def test_total_return_index_and_episode():
+    """Dividends shorten the climb back: price regains in month 4,
+    total return in month 3. Missing dividends after the last
+    published month are held flat and flagged."""
+    prices = [100.0, 80.0, 95.0, 99.0, 101.0]
+    tr, est, last = bc.total_return_index(prices, [24.0] * 5)
+    assert last == 4 and not any(est)
+    assert abs(tr[1] - 82.0) < 1e-9
+    assert abs(tr[2] - 82.0 * 97 / 80) < 1e-9
+    e = bc.tr_episode(tr, est, 0, False)
+    assert e["depth_pct_tr"] == 18.0
+    assert e["months_to_regain_peak_tr"] == 3
+    assert e["regain_status_tr"] == "regained"
+    assert e["dividends_estimated"] is False
+    tr2, est2, last2 = bc.total_return_index(prices, [24.0, 24.0, None, None, None])
+    assert last2 == 1 and est2 == [False, False, True, True, True]
+    assert tr2 == tr
+    e2 = bc.tr_episode(tr2, est2, 0, False)
+    assert e2["dividends_estimated"] is True
+    # never regained: open episode vs a closed one
+    tr3, est3, _ = bc.total_return_index([100.0, 70.0, 75.0], [0.0] * 3)
+    assert bc.tr_episode(tr3, est3, 0, True)["regain_status_tr"] == "incomplete"
+    assert bc.tr_episode(tr3, est3, 0, False)["regain_status_tr"] == "not yet"
+    assert bc.total_return_index(prices, [None] * 5) is None
+    assert bc.tr_episode(None, None, 0, False) is None
+
+
+def test_vintage_without_dividends_has_null_total_return():
+    """The vintage archive predates the dividend column: the build
+    still runs, every total-return field is null and the page hides
+    the switch."""
+    b = _bundle()
+    assert b["meta"]["data_edges"]["dividend_last"] is None
+    for c in b["crises"]:
+        for k in TR_KEYS:
+            assert c[k] is None, (c["id"], k)
+    js = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "data-crisis-tr" in js and "hasTr" in js
+
+
 def test_bundle_data_edges_and_fetch_summary():
     """The page's dated caveats and its source-status line read these
     meta fields, computed at every build rather than typed in."""
@@ -2491,7 +2543,8 @@ def test_bundle_data_edges_and_fetch_summary():
         "cape_last": "2026-10-01", "pe_last": "2026-11-01",
         "cpi_last": "2026-10-01",
         "pe_estimated_months": ["2026-10-01", "2026-11-01"],
-        "in_progress_month": "2026-12-01"}, meta["data_edges"]
+        "in_progress_month": "2026-12-01",
+        "dividend_last": None}, meta["data_edges"]
     fs = meta["fetch_summary"]
     assert fs["live"] == [] and len(fs["failed"]) == 14, fs
     assert fs["context"] == "live"
@@ -2625,6 +2678,8 @@ if __name__ == "__main__":
     test_page_label_placement_rules()
     test_page_label_placement_mirror()
     test_bundle_data_edges_and_fetch_summary()
+    test_total_return_index_and_episode()
+    test_vintage_without_dividends_has_null_total_return()
     test_base_rate_synthetic()
     test_bundle_base_rate()
     test_live_daily_archive_invariants()

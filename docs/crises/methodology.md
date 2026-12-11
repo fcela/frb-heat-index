@@ -37,6 +37,26 @@ Result: 17 crises + the current episode (18 rows). The current episode
 not a confirmed peak, and never extrapolated: its window contains only
 the data that exists.
 
+The crisis table can also show each episode with dividends reinvested.
+The total-return index starts at the first month with a Shiller dividend
+and grows each month by (P + D/12) / P of the previous month, where D is
+Shiller's annual dividend rate. Each episode keeps its price peak month;
+the table then shows the deepest fall of the total-return index below
+its peak-month level and the months until it is back there. Shiller's
+dividends end before his prices do, so later months hold the last
+published dividend rate, and rows that rely on those months are marked †.
+
+## How often a 10% fall becomes a crash
+
+On daily closes, every all-time record starts a fall that ends at the
+next record. Falls that reach 10% below the record are counted, and one
+"became a crash" if it reached 20% before a new record. The page gives
+the share overall, among falls at least as deep as today's, and since
+1950, each with a Wilson 95% interval, plus the median days from
+today's depth to −20% among the falls that got there. A long bear market
+is one fall: 1929 runs to the 1954 record. This is a base rate, not a
+forecast.
+
 Consequences of the definition, stated rather than smoothed over:
 
 - Where the market never regained a prior peak, the rule folds later

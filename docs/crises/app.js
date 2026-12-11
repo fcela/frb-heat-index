@@ -891,6 +891,11 @@ function renderMacro(data) {
     provenanceHTML(data.meta.sources, "cpi")));
 }
 
+/* Price only (default) or total return with dividends reinvested.
+   The total-return fields exist only once a run has read Shiller's
+   dividends; without them the switch is not shown. */
+let CRISIS_TR = false;
+
 function crisisTable(data) {
   const el = document.getElementById("crisis-table");
   const repByMonth = {};
@@ -909,9 +914,14 @@ function crisisTable(data) {
   const rows = data.crises.map(c => {
     const color = c.status === "incomplete" ? CURRENT_COLOR
       : (repByMonth[c.peak.slice(0, 7)] || UNCHARTED_COLOR);
-    const regain = c.regain_status === "regained"
-      ? String(c.months_to_regain_peak)
-      : c.regain_status === "not yet" ? "not yet" : "incomplete";
+    const useTr = CRISIS_TR && c.depth_pct_tr != null;
+    const status = useTr ? c.regain_status_tr : c.regain_status;
+    const months = useTr ? c.months_to_regain_peak_tr : c.months_to_regain_peak;
+    const depthV = useTr ? c.depth_pct_tr : c.depth_pct;
+    const regain = (status === "regained"
+      ? String(months)
+      : status === "not yet" ? "not yet" : "incomplete") +
+      (useTr && c.dividends_estimated ? " †" : "");
     const context = c.status === "incomplete" && dailyPct != null
       ? `${c.context} Depth is on monthly averages — on daily closes ` +
         `the fall to ${shortDate(cur.latest_daily_close_date)} is ` +
@@ -920,7 +930,7 @@ function crisisTable(data) {
     return `<tr>
       <td><span class="swatch" style="background:${color}"></span><strong>${esc(c.peak.slice(0, 7))}</strong>${c.status === "incomplete" ? " <span class='state-pill state-on'>latest high</span>" : ""}</td>
       <td>${c.trough ? esc(c.trough.slice(0, 7)) : "—"}</td>
-      <td class="num neg">${fmt(c.depth_pct, 2)}%</td>
+      <td class="num neg">${fmt(depthV, 2)}%${useTr && c.dividends_estimated ? " †" : ""}</td>
       <td class="num">${c.months_to_trough != null ? c.months_to_trough : "—"}</td>
       <td class="num">${regain}</td>
       <td class="num">${c.cape_at_peak != null ? fmt(c.cape_at_peak, 2) : "n/a"}</td>
@@ -928,7 +938,21 @@ function crisisTable(data) {
       <td>${esc(context)}</td>
     </tr>`;
   }).join("");
-  el.innerHTML = `<table class="pulse-table">
+  const hasTr = data.crises.some(c => c.depth_pct_tr != null);
+  if (!hasTr) CRISIS_TR = false;
+  const divLast = (data.meta.data_edges || {}).dividend_last;
+  const toggle = hasTr ? `<p class="blurb mode-switch" role="group" aria-label="Price only or with dividends">
+    <button type="button" class="legend-reset" data-crisis-tr="0" aria-pressed="${!CRISIS_TR}">Price only</button>
+    <button type="button" class="legend-reset" data-crisis-tr="1" aria-pressed="${CRISIS_TR}">With dividends reinvested</button>
+  </p>` : "";
+  const trNote = CRISIS_TR
+    ? `<p class="blurb">Showing total return: the same peak months, with Shiller's
+    dividends paid monthly and reinvested. Depth is the deepest fall of that index
+    below its peak-month level, and months to regain count until it is back there.
+    Trough and months to trough stay on price.${divLast
+      ? ` † Dividends after ${esc(monthLong(divLast))} are not yet published and are held at that month's rate.` : ""}</p>`
+    : "";
+  el.innerHTML = toggle + `<table class="pulse-table">
     <thead><tr><th>Peak</th><th>Trough</th><th class="num">Depth</th>
     <th class="num">Months to trough</th><th class="num">Months to regain peak</th>
     <th class="num">CAPE at peak</th><th class="num">P/E at peak</th><th>Context</th></tr></thead>
@@ -942,7 +966,11 @@ function crisisTable(data) {
     peak price. The color chip marks the seven charted episodes in their
     chart colors; the other rows are grey. The 2020 (COVID) episode has
     no row here — it misses the 20% rule on monthly averages — but it is
-    plotted in the charts above from daily closes.</p>`;
+    plotted in the charts above from daily closes.</p>` + trNote;
+  el.querySelectorAll("[data-crisis-tr]").forEach(b => b.addEventListener("click", () => {
+    CRISIS_TR = b.dataset.crisisTr === "1";
+    crisisTable(data);
+  }));
 }
 
 function renderGdpBea(data) {
