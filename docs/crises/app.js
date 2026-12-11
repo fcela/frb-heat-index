@@ -1309,6 +1309,41 @@ function renderBaseRate(data) {
     `<p class="blurb">${esc(b.definition)} Daily closes through ${esc(b.as_of)}.</p></details>`;
 }
 
+/* Recession split: falls as deep as today's, with and without an
+   NBER recession, then the real-time recession measures and what
+   they imply for this fall. */
+function renderRecession(data) {
+  const el = document.getElementById("recession");
+  const r = data.recession;
+  if (!el) return;
+  if (!r) { const sec = document.getElementById("recession-sec"); if (sec) sec.hidden = true; return; }
+  const d = r.as_deep_as_current, a = r.all;
+  const wr = d.with_recession, nr = d.without_recession;
+  const ci = x => x.wilson_95_pct ? `${x.wilson_95_pct[0]}% to ${x.wilson_95_pct[1]}%` : "n/a";
+  const s = r.signals || {};
+  const items = [];
+  if (s.curve) items.push(`<li><strong>Yield curve:</strong> the 10-year Treasury yield is ${fmt(Math.abs(s.curve.spread_pp), 2)} points ${s.curve.spread_pp >= 0 ? "above" : "below"} the 3-month bill (${esc(monthLong(s.curve.month))}). A model fitted on this gap since 1959 puts the odds of being in a recession a year from now at ${s.curve.model_prob_pct}%.${s.curve.inverted_months_last_24 ? ` The curve was inverted in ${s.curve.inverted_months_last_24} of the last 24 months, most recently ${esc(monthLong(s.curve.last_inverted_month))}.` : ""}</li>`);
+  if (s.sahm) items.push(`<li><strong>Sahm rule:</strong> unemployment's 3-month average is ${s.sahm.gap >= 0 ? fmt(s.sahm.gap, 2) + " points above" : fmt(-s.sahm.gap, 2) + " points below"} its low of the past year (${esc(monthLong(s.sahm.month))}). It ${s.sahm.triggered ? "<strong>has triggered</strong>" : "signals a recession"} at 0.5.</li>`);
+  if (s.claims) items.push(`<li><strong>Jobless claims:</strong> ${s.claims.level.toLocaleString("en-US")} a week in ${esc(monthLong(s.claims.month))}, ${s.claims.above_low_pct >= 0 ? fmt(s.claims.above_low_pct, 1) + "% above" : fmt(-s.claims.above_low_pct, 1) + "% below"} the lowest month of the past year.</li>`);
+  if (s.chauvet_piger) items.push(`<li><strong>Recession probability from the economic data</strong> (Chauvet and Piger): ${fmt(s.chauvet_piger.prob_pct, 1)}% for ${esc(monthLong(s.chauvet_piger.month))}.</li>`);
+  const im = r.implied;
+  const implied = im ? `<p class="blurb">Weighting the two shares by the yield curve's ${im.recession_prob_pct}% gives about <strong>${im.crash_pct}%</strong> odds that this fall becomes a crash: ${im.if_recession_pct}% if a recession comes, ${im.if_no_recession_pct}% if it doesn't. Each share rests on about ten cases, so read this as a rough guide, not a forecast.</p>` : "";
+  const yr = x => x.slice(0, 4);
+  const rows = r.falls.map(f => `<tr${f.became_crash ? ' class="neg"' : ""}>
+      <td>${esc(shortDate(f.peak_date))}, ${yr(f.peak_date)}</td>
+      <td class="num">${fmtSigned(f.low_pct, 1)}%</td>
+      <td>${f.became_crash ? "Yes" : "No"}</td>
+      <td>${f.recession ? `Yes, from ${esc(monthLong(f.recession_start))}` : "No"}</td></tr>`).join("");
+  el.innerHTML =
+    `<p class="mom-read"><strong>Of the ${wr.n + nr.n} falls as deep as today's, ${wr.k} of the ${wr.n} that came with a recession became crashes, against ${nr.k} of the ${nr.n} without one.</strong> With so few cases the true rates could be anywhere from about ${ci(wr)} with a recession and ${ci(nr)} without.</p>` +
+    `<p class="blurb">Across all ${a.with_recession.n + a.without_recession.n} falls of 10% or more, the split is ${a.with_recession.k} of ${a.with_recession.n} against ${a.without_recession.k} of ${a.without_recession.n}. ${esc(r.caveat)}</p>` +
+    (items.length ? `<p class="blurb"><strong>What the real-time measures say now:</strong></p><ul class="blurb">${items.join("")}</ul>` : "") +
+    implied +
+    `<details><summary>Each fall, and whether a recession overlapped it</summary>` +
+    `<table class="pulse-table"><thead><tr><th>Record</th><th class="num">Deepest fall</th><th>Crash?</th><th>Recession between the record and the next one?</th></tr></thead><tbody>${rows}</tbody></table>` +
+    `<p class="blurb">A recession counts when any NBER recession month falls between the record and the next record. Recession dates from FRED USREC through ${esc(monthLong(r.usrec_last))}.</p></details>`;
+}
+
 function renderContext(data) {
   const host = document.getElementById("context");
   const ctx = data.context;
@@ -1452,6 +1487,7 @@ async function boot() {
   renderWhatWouldChange(data);
   renderFalseAlarm2022(data);
   renderBaseRate(data);
+  renderRecession(data);
   renderContext(data);
   renderMarket(data);
   renderMacro(data);

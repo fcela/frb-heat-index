@@ -4960,6 +4960,12 @@ def base_rate(daily) -> dict:
     }
 
 
+# Bundle sections computed from the fetched data rather than fetched
+# themselves: their statuses stay out of the sources-live count.
+ANALYSIS_KEYS = ("context", "base_rate", "recession", "analogs",
+                 "warnings", "backdrop")
+
+
 def build(transports=None, repo=None, today=None) -> dict:
     transports = transports or {}
     repo = Path(repo) if repo is not None else REPO
@@ -5201,6 +5207,16 @@ def build(transports=None, repo=None, today=None) -> dict:
                                      "error": str(e)[:200]}
     if base is None and arch_bundle is not None:
         base = arch_bundle.get("base_rate")
+    analyses = {}
+    for key, fn in (("recession", lambda: regime.recession_block(base, macro_hist)),):
+        try:
+            if base is None:
+                raise RuntimeError("no base rate")
+            analyses[key] = fn()
+            statuses[key] = {"status": "live"}
+        except Exception as e:  # noqa: BLE001 - keep-last-good policy
+            statuses[key] = {"status": "error", "error": str(e)[:200]}
+            analyses[key] = arch_bundle.get(key) if arch_bundle else None
 
     # ---------------- write the archive ----------------
     monthly.write_csv(data_dir / "monthly.csv")
@@ -5318,9 +5334,9 @@ def build(transports=None, repo=None, today=None) -> dict:
             "data_edges": edges,
             "fetch_summary": {
                 "live": sorted(k for k, v in statuses.items()
-                               if k not in ("context", "base_rate") and v.get("status") == "live"),
+                               if k not in ANALYSIS_KEYS and v.get("status") == "live"),
                 "failed": sorted(k for k, v in statuses.items()
-                                 if k not in ("context", "base_rate") and v.get("status") != "live"),
+                                 if k not in ANALYSIS_KEYS and v.get("status") != "live"),
                 "context": statuses.get("context", {}).get("status", "live"),
             },
             "current_episode": current_episode,
@@ -5330,6 +5346,7 @@ def build(transports=None, repo=None, today=None) -> dict:
         "representative": rep,
         "context": context,
         "base_rate": base,
+        **analyses,
         "gdp_episodes": {
             "meta": {
                 "rule": "Episodes are NBER business-cycle recessions. Peak month = month before FRED USREC first turns 1 in each episode; trough = last recession month. Peak quarter = calendar quarter containing the peak month. Depth = peak-to-trough percent fall in real GDP per capita.",
