@@ -1227,6 +1227,134 @@ def test_context_page():
     print("ok context page: section, renderer, methodology")
 
 
+def test_top_line_answer_rule():
+    """The top-line answer follows the marker/valuation rule: no
+    markers fired and a similar valuation gives "Expensive, but no
+    crash signal yet.", and the deciding numbers in the answer match
+    the sibling blocks of the context section."""
+    ctx = _context()
+    tl = ctx["top_line"]
+    fired = sum(1 for f in ctx["markers"].values() if f)
+    assert fired == 0, ctx["markers"]
+    assert ctx["valuation"]["verdict"] == "similar"
+    assert tl["fired_count"] == 0
+    assert tl["fired"] == []
+    assert tl["headline"] == "Expensive, but no crash signal yet."
+    assert tl["valuation_verdict"] == "similar"
+    assert tl["as_of"] == ctx["daily_as_of"] == "2026-12-09"
+    dec = tl["deciding"]
+    assert dec["drawdown_pct"] == ctx["current"]["drawdown_pct"] == -7.2
+    assert dec["low_pct"] == ctx["current"]["low_pct"] == -11.6
+    assert dec["hy_oas"] == ctx["funding"]["hy_oas"]["value"] == 3.55
+    assert dec["pe_latest"] == ctx["earnings"]["current"]["pe_latest"] == 23.68
+    assert dec["pe_change_pct"] == ctx["earnings"]["current"]["change_pct"]
+    assert dec["pe_change_pct"] < 0
+    assert dec["unrate_latest"] == ctx["macro"]["current_unrate_latest"] == 4.0
+    assert dec["cape_at_peak"] == 40.6
+    assert dec["cape_ratio_to_highest_pct"] == 94
+    # The answer carries the deciding numbers, in two sentences.
+    assert "7.2% below" in tl["answer"]
+    assert "3.55%" in tl["answer"]
+    assert "23.7" in tl["answer"]
+    assert "4.0%" in tl["answer"]
+    assert tl["answer"].count(". ") == 1, tl["answer"]
+    assert "Headed for trouble" not in tl["answer"]
+    print("ok top line: no markers fired + similar valuation -> "
+          "expensive, but no crash signal yet")
+
+
+def test_top_line_headline_rule_branches():
+    """The headline rule itself, all six branches, from the builder
+    helper — so a future verdict flip lands on the stated headline
+    instead of a stale one."""
+    h = bc._top_line_headline
+    assert h(3, "similar") == "Headed for trouble."
+    assert h(2, "different") == "Trouble is building."
+    assert h(1, "mixed") == "One warning sign has fired."
+    assert h(0, "similar") == "Expensive, but no crash signal yet."
+    assert h(0, "mixed") == "No crash signal yet — expensive, not extreme."
+    assert h(0, "different") == "No crash signal yet."
+    print("ok top line: headline rule, all six branches")
+
+
+def test_marker_dashboard_values():
+    """Each dashboard row re-derives from the data already in the
+    tree: P/E a month ago from the monthly archive, HY OAS a week
+    and a month ago from the pulse bundle's daily history,
+    unemployment a month ago from the current episode's macro
+    window. Monthly markers have no weekly value and say so."""
+    ctx = _context()
+    dash = {r["id"]: r for r in ctx["marker_dashboard"]}
+    assert list(dash) == ["pe", "hy_oas", "unemployment"], dash
+    monthly = bc.load_archive_monthly(ARCH)
+    lookup = dict(zip(monthly["date"].to_list(),
+                      monthly["pe_trailing"].to_list()))
+    pe = dash["pe"]
+    assert pe["current"] == 23.68 and pe["current_date"] == "2026-11-01"
+    assert pe["threshold_value"] == 25.4
+    assert pe["fired"] is False
+    assert pe["month_ago"] == lookup[dt.date(2026, 10, 1)] == 25.4
+    assert pe["month_ago_date"] == "2026-10-01"
+    assert pe["direction"] == "falling"
+    assert pe["week_ago"] is None and pe["week_ago_note"], pe
+    pulse = json.loads(
+        (REPO / "docs" / "data" / "pulse.json").read_text())
+    hy_series = None
+    for seg in pulse["segments"]:
+        for ind in seg["indicators"]:
+            if ind["key"] == "hy_oas":
+                hy_series = [(p["date"], round(p["value"], 2))
+                             for p in ind["series"]]
+    assert hy_series, "pulse bundle has no HY OAS history"
+    hy = dash["hy_oas"]
+    assert hy["current"] == 3.55 and hy["current_date"] == "2026-12-04"
+    assert hy["threshold_value"] == 5.0
+    assert hy["fired"] is False
+    assert hy["week_ago"] == 3.68 and hy["week_ago_date"] == "2026-11-27"
+    assert hy["month_ago"] == 3.32 and hy["month_ago_date"] == "2026-11-04"
+    assert hy["direction"] == "falling"
+    assert hy["direction_basis"] == "week ago"
+    data = _bundle()
+    w = data["representative"]["windows"]["r2026"]["macro"]
+    un = dash["unemployment"]
+    assert un["current"] == 4.0 and un["current_date"] == "2026-11-01"
+    assert un["threshold_value"] == 4.6
+    assert un["fired"] is False
+    assert un["month_ago"] == w["unrate"][w["months"].index(0)] == 4.1
+    assert un["month_ago_date"] == "2026-10-01"
+    assert un["direction"] == "falling"
+    assert un["week_ago"] is None and un["week_ago_note"], un
+    print("ok marker dashboard: values re-derive; monthly markers "
+          "have no weekly value")
+
+
+def test_top_line_page():
+    """The answer box and dashboard sit at the top of the page,
+    above the charts; the renderer reads them from the bundle's
+    context block (nothing hardcoded), and the methodology states
+    the answer rule and the direction sources."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="top-line-sec"' in page
+    assert 'id="top-line"' in page
+    assert 'id="marker-dashboard"' in page
+    assert page.index('id="top-line-sec"') < page.index('id="market-sec"'), \
+        "the answer box must sit above the charts"
+    assert ".answer-box" in page and ".answer-headline" in page
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderTopLine" in app
+    assert "data.context.top_line" in app
+    assert "data.context.marker_dashboard" in app
+    assert "renderTopLine(data)" in app, "boot must call renderTopLine"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "The top-line answer and the marker dashboard" in meth
+    assert "Headed for trouble." in meth
+    assert "Expensive, but no crash signal yet." in meth
+    assert "Monthly series — no weekly value" in meth or \
+        "no weekly value" in meth
+    print("ok top line page: answer box above the charts, renderer, "
+          "methodology")
+
+
 def test_page_episode_toggle():
     """Regression: the legend is a set of toggle buttons — one click
     hides the episode on every chart, Show all restores everything,
@@ -1360,6 +1488,10 @@ if __name__ == "__main__":
     test_context_macro()
     test_context_recovery_range()
     test_context_verdicts_and_markers()
+    test_top_line_answer_rule()
+    test_top_line_headline_rule_branches()
+    test_marker_dashboard_values()
+    test_top_line_page()
     test_context_page()
     test_page_episode_toggle()
     test_page_one_chart_per_quantity()

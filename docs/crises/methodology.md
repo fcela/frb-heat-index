@@ -259,6 +259,41 @@ December 10, 2026 build none of the three has fired: the P/E is
 falling, HY OAS is 3.55%, unemployment is 4.0% in November against
 4.1% at the peak.
 
+**The top-line answer and the marker dashboard.** At the top of the
+page, above the charts, a short answer box and a marker dashboard
+give the one-stop-shop read, both recomputed by the builder
+(`build_context`) at every daily build from the numbers above —
+never a hardcoded judgement. The answer is one headline and two
+plain sentences: the headline and the first sentence follow from how
+many of the three markers have fired plus the valuation verdict —
+three fired, "Headed for trouble."; two, "Trouble is building.";
+one, "One warning sign has fired."; none fired, "No crash signal
+yet", qualified by how expensive the market is (valuation similar:
+"Expensive, but no crash signal yet."; mixed: "No crash signal yet
+— expensive, not extreme."). The first sentence carries the deciding
+numbers — the depth vs the peak (and the low so far), the HY OAS
+level against its 5% marker, the P/E direction since the peak, and
+the unemployment level against its peak-month level — so the answer
+is checkable at a glance; the second sentence is the standing
+caveat that the test is what happens next, not what has happened so
+far. The dashboard has one row per marker: the current value and
+its date, the threshold that fires it, fired-or-not, and recent
+direction. Direction comes from data already in the tree: HY OAS
+is daily, so it shows the value a week ago and a month ago from the
+pulse bundle's daily history (`docs/data/pulse.json`, FRED
+BAMLH0A0HYM2); trailing P/E and unemployment are monthly, so they
+show the value a month ago — from the monthly P/E series and from
+the current episode's monthly unemployment window — and say plainly
+that they have no weekly value. If a history is missing on a run,
+the row shows the current value without direction and says why;
+nothing is invented. On this build: "Expensive, but no crash signal
+yet." — the market 7.2% below its October 2026 peak (low 11.6% on
+November 20) and the second-most expensive ever by CAPE (40.6, 94%
+of the dot-com peak), with the P/E compressed 6.8% since the peak
+(25.4 → 23.7 in November), HY OAS 3.55% on December 4 (3.68% a week
+ago, 3.32% a month ago), and unemployment 4.0% in November (4.1% a
+month ago, 4.1% at the peak).
+
 ## What the rule misses
 
 Four well-known falls do not meet the 20% bar on monthly-average data

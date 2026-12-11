@@ -1758,6 +1758,69 @@ def _ctx_short_date(iso):
     return f"{_MONTHS_SHORT[d.month - 1]} {d.day}"
 
 
+def _ctx_month_label(d):
+    """A first-of-month date -> 'Nov 2026'."""
+    return f"{_MONTHS_SHORT[d.month - 1]} {d.year}"
+
+
+def _ctx_direction(new, old):
+    """'rising' / 'falling' / 'unchanged' for new vs old, or None."""
+    if new is None or old is None:
+        return None
+    if new > old:
+        return "rising"
+    if new < old:
+        return "falling"
+    return "unchanged"
+
+
+def _pulse_hy_series(repo):
+    """Daily HY OAS history from the site's pulse bundle, or None.
+
+    The pulse _meta.json carries only the latest value; the full
+    daily series lives in docs/data/pulse.json. None when the file
+    is missing or has no HY series — the dashboard then shows the
+    current value without direction rather than inventing one."""
+    try:
+        full = json.loads((repo / "docs" / "data" / "pulse.json").read_text())
+    except Exception:  # noqa: BLE001 - missing bundle, no direction
+        return None
+    for seg in full.get("segments", []):
+        for ind in seg.get("indicators", []):
+            if ind.get("key") == "hy_oas":
+                return [(pt["date"], round(float(pt["value"]), 2))
+                        for pt in (ind.get("series") or [])
+                        if pt.get("value") is not None]
+    return None
+
+
+def _series_at_or_before(series, target_iso):
+    """Last (date, value) in a [(date, value)] series at or before
+    target_iso, or None."""
+    best = None
+    for d, v in series:
+        if d <= target_iso:
+            best = (d, v)
+    return best
+
+
+def _top_line_headline(n_fired, val_verdict):
+    """The top-line headline from the marker count and the valuation
+    verdict — the whole answer rule in one place, so the builder
+    and the validator cannot drift apart."""
+    if n_fired == 3:
+        return "Headed for trouble."
+    if n_fired == 2:
+        return "Trouble is building."
+    if n_fired == 1:
+        return "One warning sign has fired."
+    if val_verdict == "similar":
+        return "Expensive, but no crash signal yet."
+    if val_verdict == "mixed":
+        return "No crash signal yet — expensive, not extreme."
+    return "No crash signal yet."
+
+
 def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
     """Representative episodes + monthly frame + the site's AI
     financing and pulse bundles -> the `context` bundle section for
@@ -1798,7 +1861,21 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
       of this size is the honest statement, not a forecast.
     The "three markers" are computed, not asserted: a rising P/E
     (latest P/E above the peak month's), HY OAS above 5%, and
-    unemployment more than 0.5pp above its peak-month level."""
+    unemployment more than 0.5pp above its peak-month level.
+
+    The top-line answer follows from the markers and the valuation
+    verdict only: three markers fired -> "Headed for trouble.";
+    two -> "Trouble is building."; one -> "One warning sign has
+    fired."; none fired -> "No crash signal yet", qualified by how
+    expensive the market is (valuation similar: "Expensive, but no
+    crash signal yet."; mixed: "No crash signal yet — expensive,
+    not extreme."). The deciding numbers (depth vs peak, HY OAS,
+    P/E direction) ride in the answer sentence, so the answer is
+    checkable at a glance. The marker dashboard shows, per marker,
+    the current value, its threshold, fired-or-not, and recent
+    direction — a week and a month ago for HY OAS (daily series in
+    the pulse bundle), a month ago for P/E and unemployment (monthly
+    series, so no weekly value)."""
     episodes = rep["episodes"]
     windows = rep["windows"]
     current = next(e for e in episodes if e["status"] == "incomplete")
@@ -2261,6 +2338,259 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
         "unemployment_rising": unrate_rising,
     }
 
+    # --- marker dashboard: current value, threshold, fired-or-not,
+    # and recent direction, per marker. Direction comes from data
+    # already in the tree: the pulse bundle's daily HY OAS history
+    # (a week and a month ago), the monthly P/E series (a month
+    # ago), and the current episode's monthly unemployment window
+    # (a month ago). P/E and unemployment are monthly, so they have
+    # no weekly value — the dashboard says so instead of inventing
+    # one. A missing history (no pulse.json on the run) leaves the
+    # direction blank with a note, never a made-up number. ---
+    pe_latest_month = dt.date.fromisoformat(pe_latest_date)
+    pe_month_ago_date = _add_months(pe_latest_month, -1)
+    pe_month_ago = _ctx_monthly(monthly, pe_month_ago_date, "pe_trailing")
+    hy_series = _pulse_hy_series(repo)
+    hy_date = dt.date.fromisoformat(hy["date"])
+    hy_week = (_series_at_or_before(
+        hy_series, str(hy_date - dt.timedelta(days=7)))
+        if hy_series else None)
+    hy_month = (_series_at_or_before(
+        hy_series, str(hy_date - dt.timedelta(days=30)))
+        if hy_series else None)
+    unrate_month_ago = None
+    unrate_month_ago_offset = None
+    if unrate_latest_month is not None:
+        mac_months = cur_mac_w["months"]
+        mac_unrate = cur_mac_w["unrate"]
+        if unrate_latest_month in mac_months:
+            j = mac_months.index(unrate_latest_month)
+            if j > 0 and mac_unrate[j - 1] is not None:
+                unrate_month_ago = _ctx_pct1(mac_unrate[j - 1])
+                unrate_month_ago_offset = mac_months[j - 1]
+    unrate_latest_1 = _ctx_pct1(unrate_latest)
+    unrate_month_label = (
+        _ctx_month_label(_add_months(peak_month, unrate_latest_month))
+        if unrate_latest_month is not None else None)
+    marker_dashboard = [
+        {
+            "id": "pe",
+            "label": "Trailing P/E",
+            "current": pe_latest,
+            "current_date": pe_latest_date,
+            "current_date_label": _ctx_month_label(pe_latest_month),
+            "digits": 2,
+            "unit": "",
+            "threshold_label": (
+                "Rising vs the peak month "
+                f"({cur_earn['pe_at_peak']:.1f})"
+                if cur_earn["pe_at_peak"] is not None else
+                "Rising vs the peak month"),
+            "threshold_value": cur_earn["pe_at_peak"],
+            "fired": markers["pe_rising"],
+            "week_ago": None,
+            "week_ago_date": None,
+            "week_ago_label": None,
+            "week_ago_note": "Monthly series — no weekly value.",
+            "month_ago": pe_month_ago,
+            "month_ago_date": str(pe_month_ago_date),
+            "month_ago_label": _ctx_month_label(pe_month_ago_date),
+            "direction": _ctx_direction(pe_latest, pe_month_ago),
+            "direction_basis": "month ago",
+        },
+        {
+            "id": "hy_oas",
+            "label": "HY OAS",
+            "current": hy_val,
+            "current_date": hy["date"],
+            "current_date_label": _ctx_short_date(hy["date"]),
+            "digits": 2,
+            "unit": "%",
+            "threshold_label": "At or above 5%",
+            "threshold_value": 5.0,
+            "fired": markers["hy_above_5"],
+            "week_ago": hy_week[1] if hy_week else None,
+            "week_ago_date": hy_week[0] if hy_week else None,
+            "week_ago_label": (_ctx_short_date(hy_week[0])
+                               if hy_week else None),
+            "week_ago_note": (None if hy_week else
+                              "No HY history in the pulse bundle "
+                              "on this run."),
+            "month_ago": hy_month[1] if hy_month else None,
+            "month_ago_date": hy_month[0] if hy_month else None,
+            "month_ago_label": (_ctx_short_date(hy_month[0])
+                                if hy_month else None),
+            "direction": _ctx_direction(
+                hy_val, hy_week[1] if hy_week else None),
+            "direction_basis": "week ago" if hy_week else None,
+        },
+        {
+            "id": "unemployment",
+            "label": "Unemployment",
+            "current": unrate_latest_1,
+            "current_date": (
+                str(_add_months(peak_month, unrate_latest_month))
+                if unrate_latest_month is not None else None),
+            "current_date_label": unrate_month_label,
+            "digits": 1,
+            "unit": "%",
+            "threshold_label": (
+                "More than 0.5pp above the peak-month level "
+                f"({cur_macro['unrate_at_peak']:.1f}%)"
+                if cur_macro["unrate_at_peak"] is not None else
+                "More than 0.5pp above the peak-month level"),
+            "threshold_value": (
+                round(cur_macro["unrate_at_peak"] + 0.5, 1)
+                if cur_macro["unrate_at_peak"] is not None else None),
+            "fired": markers["unemployment_rising"],
+            "week_ago": None,
+            "week_ago_date": None,
+            "week_ago_label": None,
+            "week_ago_note": "Monthly series — no weekly value.",
+            "month_ago": unrate_month_ago,
+            "month_ago_date": (
+                str(_add_months(peak_month, unrate_month_ago_offset))
+                if unrate_month_ago_offset is not None else None),
+            "month_ago_label": (
+                _ctx_month_label(_add_months(
+                    peak_month, unrate_month_ago_offset))
+                if unrate_month_ago_offset is not None else None),
+            "direction": _ctx_direction(
+                unrate_latest_1, unrate_month_ago),
+            "direction_basis": "month ago",
+        },
+    ]
+
+    # --- top-line answer: one headline and two plain sentences
+    # answering "are we headed for trouble?", from the markers and
+    # the valuation verdict only (see _top_line_headline). The
+    # deciding numbers ride in the first sentence, so the answer is
+    # checkable at a glance. ---
+    fired_ids = [mid for mid, flag in (
+        ("pe", markers["pe_rising"]),
+        ("hy_oas", markers["hy_above_5"]),
+        ("unemployment", markers["unemployment_rising"])) if flag]
+    n_fired = len(fired_ids)
+    headline = _top_line_headline(n_fired, val_verdict)
+    peak_label = _ctx_month_label(peak_month)
+    drop_frag = (
+        f"{abs(cur_block['drawdown_pct']):.1f}% below its {peak_label} "
+        f"peak (low {abs(cur_block['low_pct']):.1f}% on "
+        f"{_ctx_short_date(low_date)})"
+        if cur_block["drawdown_pct"] is not None
+        and cur_block["low_pct"] is not None else
+        "below its peak")
+    ratio_pct = round(ratio * 100) if ratio is not None else None
+    if val_verdict == "similar":
+        val_frag = (
+            "the second-most expensive ever by CAPE "
+            f"({cur_val['cape_at_market_peak']:.1f}, {ratio_pct}% of "
+            "the dot-com peak)")
+    elif val_verdict == "mixed":
+        val_frag = (
+            "expensive but below the most expensive peak (CAPE "
+            f"{cur_val['cape_at_market_peak']:.1f}, {ratio_pct}% of "
+            "dot-com)")
+    else:
+        val_frag = (
+            "nowhere near the most expensive peaks (CAPE "
+            f"{cur_val['cape_at_market_peak']:.1f}, {ratio_pct}% of "
+            "dot-com)")
+    if pe_latest is not None and pe_change is not None:
+        pe_frag = (
+            f"trailing P/E has {'risen' if pe_change > 0 else 'compressed'} "
+            f"{abs(pe_change):.1f}% since the peak "
+            f"({cur_earn['pe_at_peak']:.1f} → {pe_latest:.1f} in "
+            f"{_ctx_month_label(pe_latest_month)})")
+        pe_short = (
+            f"trailing P/E has {'risen' if pe_change > 0 else 'compressed'} "
+            f"{abs(pe_change):.1f}% since the peak")
+    else:
+        pe_frag = "trailing P/E is not available this month"
+        pe_short = pe_frag
+    if hy_val is not None:
+        hy_frag = (f"HY OAS is {hy_val:.2f}% "
+                   f"({_ctx_short_date(hy['date'])}), "
+                   f"{'above' if markers['hy_above_5'] else 'below'} "
+                   "the 5% marker")
+        hy_short = (f"HY OAS is {hy_val:.2f}%, "
+                    f"{'above' if markers['hy_above_5'] else 'below'} "
+                    "the 5% marker")
+    else:
+        hy_frag = "HY OAS is not available"
+        hy_short = hy_frag
+    if unrate_latest_1 is not None:
+        un_frag = (
+            f"unemployment is {unrate_latest_1:.1f}% "
+            f"({unrate_month_label}), "
+            f"{'above' if markers['unemployment_rising'] else 'below'} "
+            f"its {cur_macro['unrate_at_peak']:.1f}% peak-month level")
+        un_short = (
+            f"unemployment is {unrate_latest_1:.1f}%, "
+            f"{'above' if markers['unemployment_rising'] else 'below'} "
+            "its peak-month level")
+    else:
+        un_frag = "unemployment is not available"
+        un_short = un_frag
+    fired_frags = {"pe": pe_short, "hy_oas": hy_short,
+                   "unemployment": un_short}
+    all_frags = {"pe": pe_frag, "hy_oas": hy_frag,
+                 "unemployment": un_frag}
+    closing = ("The test is what happens next, not what has happened "
+               "so far.")
+    if n_fired == 0:
+        answer = (
+            f"The market is {drop_frag} and {val_frag} — but none of "
+            "the three markers that set the bad paths apart has "
+            f"fired: {pe_frag}, {hy_frag}, and {un_frag}. {closing}")
+    elif n_fired == 1:
+        others = [m for m in ("pe", "hy_oas", "unemployment")
+                  if m != fired_ids[0]]
+        answer = (
+            "One of the three markers that set the bad paths apart "
+            f"has fired — {fired_frags[fired_ids[0]]} — while "
+            f"{all_frags[others[0]]} and {all_frags[others[1]]}; "
+            f"the market is {drop_frag} and {val_frag}. {closing}")
+    elif n_fired == 2:
+        missing = [m for m in ("pe", "hy_oas", "unemployment")
+                   if m not in fired_ids][0]
+        answer = (
+            "Two of the three markers that set the bad paths apart "
+            f"have fired — {fired_frags[fired_ids[0]]} and "
+            f"{fired_frags[fired_ids[1]]} — while "
+            f"{all_frags[missing]}; the market is {drop_frag} and "
+            f"{val_frag}. {closing}")
+    else:
+        answer = (
+            "All three markers that set the bad paths apart have "
+            f"fired — {fired_frags['pe']}, {fired_frags['hy_oas']}, "
+            f"and {fired_frags['unemployment']}; the market is "
+            f"{drop_frag} and {val_frag}. {closing}")
+    top_line = {
+        "headline": headline,
+        "answer": answer,
+        "fired_count": n_fired,
+        "fired": fired_ids,
+        "valuation_verdict": val_verdict,
+        "as_of": daily_as_of,
+        "deciding": {
+            "drawdown_pct": cur_block["drawdown_pct"],
+            "low_pct": cur_block["low_pct"],
+            "peak_date": current["peak_date"],
+            "latest_date": latest_date,
+            "low_date": low_date,
+            "hy_oas": hy_val,
+            "hy_oas_date": hy["date"],
+            "pe_latest": pe_latest,
+            "pe_latest_date": pe_latest_date,
+            "pe_change_pct": _ctx_pct1(pe_change),
+            "cape_at_peak": cur_val["cape_at_market_peak"],
+            "cape_ratio_to_highest_pct": ratio_pct,
+            "unrate_latest": unrate_latest_1,
+            "unrate_at_peak": cur_macro["unrate_at_peak"],
+        },
+    }
+
     # --- the comparison table, in display order ---
     def _fmt_pct(v, digits=1):
         return "—" if v is None else f"{v:+.{digits}f}%"
@@ -2423,6 +2753,8 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of):
         "macro": macro,
         "recovery": recovery,
         "markers": markers,
+        "top_line": top_line,
+        "marker_dashboard": marker_dashboard,
         "verdicts": verdicts,
         "overall": " ".join(overall_parts),
     }
@@ -2467,6 +2799,55 @@ def validate_context(context, rep):
     chg = context["earnings"]["current"]["change_pct"]
     want = "different" if (chg is not None and chg < 0) else "similar"
     assert context["earnings"]["verdict"] == want, chg
+    # The top-line answer must follow the marker/valuation rule,
+    # and its deciding numbers must match the sibling blocks.
+    tl = context["top_line"]
+    fired = [mid for mid, flag in (
+        ("pe", context["markers"]["pe_rising"]),
+        ("hy_oas", context["markers"]["hy_above_5"]),
+        ("unemployment", context["markers"]["unemployment_rising"]))
+        if flag]
+    assert tl["fired_count"] == len(fired), tl
+    assert tl["fired"] == fired, tl
+    assert tl["headline"] == _top_line_headline(
+        len(fired), context["valuation"]["verdict"]), tl
+    assert tl["valuation_verdict"] == context["valuation"]["verdict"]
+    assert tl["as_of"] == context["daily_as_of"], tl
+    assert tl["answer"] and tl["headline"], tl
+    dec = tl["deciding"]
+    assert dec["drawdown_pct"] == context["current"]["drawdown_pct"]
+    assert dec["low_pct"] == context["current"]["low_pct"]
+    assert dec["hy_oas"] == context["funding"]["hy_oas"]["value"]
+    assert dec["pe_latest"] == context["earnings"]["current"]["pe_latest"]
+    assert dec["pe_change_pct"] == context["earnings"]["current"]["change_pct"]
+    assert dec["unrate_latest"] == context["macro"]["current_unrate_latest"]
+    assert dec["cape_at_peak"] == \
+        context["valuation"]["episodes"][-1]["cape_at_market_peak"]
+    # The dashboard: one row per marker, in order, fired flags and
+    # current values matching the markers and the sibling blocks;
+    # monthly markers have no weekly value, and the direction word
+    # follows the stated basis.
+    dash = {r["id"]: r for r in context["marker_dashboard"]}
+    assert list(dash) == ["pe", "hy_oas", "unemployment"], dash
+    assert dash["pe"]["fired"] == context["markers"]["pe_rising"]
+    assert dash["hy_oas"]["fired"] == context["markers"]["hy_above_5"]
+    assert dash["unemployment"]["fired"] == \
+        context["markers"]["unemployment_rising"]
+    assert dash["pe"]["current"] == context["earnings"]["current"]["pe_latest"]
+    assert dash["hy_oas"]["current"] == context["funding"]["hy_oas"]["value"]
+    assert dash["unemployment"]["current"] == \
+        context["macro"]["current_unrate_latest"]
+    assert dash["pe"]["week_ago"] is None
+    assert dash["pe"]["week_ago_note"], dash["pe"]
+    assert dash["unemployment"]["week_ago"] is None
+    assert dash["unemployment"]["week_ago_note"], dash["unemployment"]
+    assert dash["pe"]["direction"] == _ctx_direction(
+        dash["pe"]["current"], dash["pe"]["month_ago"])
+    assert dash["unemployment"]["direction"] == _ctx_direction(
+        dash["unemployment"]["current"], dash["unemployment"]["month_ago"])
+    if dash["hy_oas"]["week_ago"] is not None:
+        assert dash["hy_oas"]["direction"] == _ctx_direction(
+            dash["hy_oas"]["current"], dash["hy_oas"]["week_ago"])
 
 
 # ----------------------------------------------------------------------
