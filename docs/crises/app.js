@@ -1402,6 +1402,52 @@ function renderWarnings(data) {
     `<p class="blurb">${esc(w.method)} Today is read at the fall's 10% mark, ${esc(longDate(w.today.cross10_date))}.</p>`;
 }
 
+function renderBackdrop(data) {
+  const el = document.getElementById("backdrop");
+  const b = data.backdrop;
+  if (!el) return;
+  if (!b) { const sec = document.getElementById("backdrop-sec"); if (sec) sec.hidden = true; return; }
+  const words = ["none", "one", "two", "three", "four", "five", "six", "seven"];
+  const n = x => words[x] || String(x);
+  const andList = xs => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+  const now = b.rows.find(r => r.current);
+  const past = b.rows.filter(r => !r.current);
+  const t = b.today;
+  const stance = s => s == null ? "n/a" : s === "raising" ? "Raising" : s === "cutting" ? "Cutting" : "Steady";
+  const sgn = (v, d) => v == null ? "" : ` (${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt(Math.abs(v), d)})`;
+  const def = v => v == null ? "n/a" : v >= 0 ? `${fmt(v, 1)}% deficit` : `${fmt(-v, 1)}% surplus`;
+  const pctv = (v, d) => v == null ? "n/a" : `${fmt(v, d)}%`;
+  const parts = [];
+  if (now.deficit_pct_gdp != null && t.deficit_larger_before) {
+    const k = t.deficit_larger_before.k;
+    parts.push(k === 0
+      ? `The federal deficit going in (${fmt(now.deficit_pct_gdp, 1)}% of GDP in fiscal ${now.deficit_year}) is larger than before any of the ${n(t.deficit_larger_before.n)} past crises charted here, so the budget has less room to answer a downturn.`
+      : `The federal deficit going in is ${fmt(now.deficit_pct_gdp, 1)}% of GDP (fiscal ${now.deficit_year}); ${n(k)} of the ${n(t.deficit_larger_before.n)} past crises began with one as large.`);
+  }
+  if (now.real_rate != null && t.real_rate_higher_before) {
+    const k = t.real_rate_higher_before.k, m = t.real_rate_higher_before.n;
+    const cutLower = past.filter(r => r.fed_after === "cutting" && r.cpi_yoy != null && now.cpi_yoy != null && r.cpi_yoy < now.cpi_yoy);
+    const fed = now.fed_before === "steady" ? "has held the policy rate steady" : now.fed_before === "cutting" ? "has been cutting" : "has been raising";
+    parts.push(`Over the past year the Fed ${fed}, at ${fmt(now.rate_at_peak, 2)}%, and with inflation at ${fmt(now.cpi_yoy, 1)}% the real rate is about ${fmt(now.real_rate, 1)}%. ${k === m ? "All" : n(k).charAt(0).toUpperCase() + n(k).slice(1) + " of the " + n(m)} past crises with a reading began with a higher real rate.` +
+      (cutLower.length ? ` Inflation is higher now than it was when the Fed cut after ${andList(cutLower.map(r => r.short))}, which would make cutting harder.` : ""));
+  }
+  const lead = parts.length ? `<p class="mom-read"><strong>${esc(parts[0])}</strong> ${esc(parts.slice(1).join(" "))}</p>` : "";
+  const rows = b.rows.map(r => `<tr${r.current ? ' style="font-weight:600"' : ""}>
+      <td>${esc(r.label)}</td>
+      <td>${stance(r.fed_before)}${sgn(r.rate_change_year_before, 2)}</td>
+      <td class="num">${pctv(r.rate_at_peak, 2)}${r.rate_series === "bill_3m" ? "*" : ""}</td>
+      <td class="num">${pctv(r.cpi_yoy, 1)}</td>
+      <td class="num">${pctv(r.real_rate, 1)}</td>
+      <td class="num">${pctv(r.unrate, 1)}</td>
+      <td>${def(r.deficit_pct_gdp)}${r.deficit_year != null ? ` <span class="blurb" style="font-size:0.8rem">FY${r.deficit_year}${r.deficit_change_next_year != null ? `, then ${r.deficit_change_next_year > 0 ? "+" : r.deficit_change_next_year < 0 ? "−" : ""}${fmt(Math.abs(r.deficit_change_next_year), 1)}` : ""}</span>` : ""}</td>
+      <td>${r.current ? (r.fed_after == null ? "n/a" : stance(r.fed_after) + " so far") : stance(r.fed_after)}${sgn(r.rate_change_after, 2)}</td>
+      <td class="num">${r.unrate_change_after == null ? "n/a" : (r.unrate_change_after > 0 ? "+" : r.unrate_change_after < 0 ? "−" : "") + fmt(Math.abs(r.unrate_change_after), 1)}</td></tr>`).join("");
+  const recNote = past.filter(r => r.recession_within_12m).map(r => r.short);
+  el.innerHTML = lead +
+    `<div style="overflow-x:auto"><table class="pulse-table"><thead><tr><th>Crisis</th><th>Fed, year before the peak</th><th class="num">Policy rate</th><th class="num">Inflation</th><th class="num">Real rate</th><th class="num">Unemployment</th><th>Federal budget</th><th>Fed, year after</th><th class="num">Unemployment change, year after</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+    `<p class="blurb">A recession began within a year of the peak in ${esc(andList(recNote))}. "Then" is the change in the deficit, in points of GDP, the following fiscal year. ${esc(b.method)}</p>`;
+}
+
 function renderContext(data) {
   const host = document.getElementById("context");
   const ctx = data.context;
@@ -1548,6 +1594,7 @@ async function boot() {
   renderRecession(data);
   renderAnalogs(data);
   renderWarnings(data);
+  renderBackdrop(data);
   renderContext(data);
   renderMarket(data);
   renderMacro(data);

@@ -5211,9 +5211,10 @@ def build(transports=None, repo=None, today=None) -> dict:
     for key, fn in (("recession", lambda: regime.recession_block(base, macro_hist)),
                     ("analogs", lambda: regime.analogs_block(base, monthly, macro_hist, daily)),
                     ("warnings", lambda: regime.warnings_block(
-                        base, monthly, macro_hist, daily, regime.load_margin(repo))),):
+                        base, monthly, macro_hist, daily, regime.load_margin(repo))),
+                    ("backdrop", lambda: regime.backdrop_block(rep, monthly, macro_hist)),):
         try:
-            if base is None:
+            if base is None and key != "backdrop":
                 raise RuntimeError("no base rate")
             analyses[key] = fn()
             statuses[key] = {"status": "live"}

@@ -126,6 +126,21 @@ volatility for the VIX futures curve, neither of which has a free long
 history. On this test no sign sorts crashes from corrections well; the
 page says so.
 
+
+## The policy backdrop
+
+For each of the seven charted crises and today, read at the market-peak
+month: the policy rate (federal funds from 1954, the 3-month Treasury
+bill from 1934 to 1953, none for 1929) and whether it rose or fell by
+half a point or more over the year before and the year after; consumer
+inflation over the past year and the real rate (policy rate less that
+inflation); unemployment and its change over the next year; and the
+federal deficit as a share of GDP in the last fiscal year finished by
+the peak (fiscal years end in September, June before 1977), with its change the following year. For today the "year
+after" runs to the latest published month and the deficit is the
+latest fiscal year published. Sources: FRED FEDFUNDS, TB3MS, UNRATE,
+FYFSGDA188S; inflation from the Shiller CPI.
+
 ## Representative episodes
 
 The charts plot seven episodes, chosen for comparison value, not by the
