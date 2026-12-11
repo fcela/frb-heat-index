@@ -78,7 +78,10 @@ charts narrow, for readability. The seven are the known crises:
 (−25.4%) is the shallowest of the set and its slow-grind shape
 duplicates 1973–74, so it adds no comparison the other seven do not
 already give. Its peak (January 3, 2022, 4,796.56) and trough
-(October 12, 2022, 3,577.03) were still computed from the daily closes.
+(October 12, 2022, 3,577.03) were still computed from the daily closes,
+and it gets its own comparison section below ("The 2022 false
+alarm") — a table next to the current episode and 2000/2007, not
+an eighth charted line.
 
 ### How each peak was determined (all from the data, at build time)
 
@@ -382,6 +385,107 @@ only the financial crisis and the unemployment marker in only
 COVID (HY OAS cannot be checked that far back in the bundle's
 window). Markers that have not fired two months in are weak
 evidence; the distances are the thing to watch.
+
+**The 2022 false alarm.** Directly below the trigger table, a
+comparison section asks the reader's natural question — is this
+2022 again? 2022 is the only recent false alarm: the market fell
+about a quarter and recovered without a recession (the bundle's
+NBER episode list has no peak between February 2020 and the
+latest data). It is still not one of the seven charted episodes,
+for the stated reason — the shallowest fall of the set, its
+slow-grind shape duplicating 1973–74 — and this section does not
+add it as an eighth line. It puts 2022 next to the current
+episode and next to 2000/2007 in a table, on the marks that
+decided the outcome, every number recomputed by the builder
+(`build_context`) at every daily build from the site's own
+archives and bundles.
+
+Definitions. The 2022 peak is determined the same way as the
+charted episodes' peaks: the maximum daily close (Yahoo ^GSPC,
+`data/crises/daily.csv`) inside a calendar search window
+spanning the run-up, 2021-01-01–2022-12-31. The trough is the
+minimum close after the peak before the price regains the peak;
+depth is percent change vs the peak; months are fractional
+(days / 30.4375). On the December 10, 2026 build: peak
+January 3, 2022 at 4,796.56; trough October 12, 2022 at
+3,577.03, −25.4%, 9.3 months to the trough; peak regained
+January 19, 2024. Valuation is CAPE and trailing P/E at each
+episode's market-peak month from the monthly series (the
+current P/E is a publisher's estimate, flagged). Depth at
+month +2 is the daily close at fractional month +2 on the same
+rounded grid as the representative daily windows, with the low
+in months 0–2 beside it. The P/E path and unemployment compare
+the peak month with month +2; for the current episode, whose
+month +2 monthly prints are not yet published, they use the
+latest published month and the table says which. Unemployment,
+Fed funds (monthly average), and CPI YoY at the peak come from
+the macro frames; where CPI YoY at the peak month is null
+(October 2025 CPI was never published, so the current peak
+month has none), the latest published month at or before the
+peak is used and stated, as in the macro dimension above.
+
+HY OAS is the one mark that cannot be compared level for
+level. The pulse bundle's daily HY history starts
+October 16, 2023, after the 2022 trough, and FRED
+(BAMLH0A0HYM2) now carries only a rolling three-year window
+for the series, so 2022 spreads cannot be re-fetched from the
+primary source at build time. The 2022 cell therefore states
+that the spread is not tracked and is left empty; no value is
+filled in from an unverifiable source. The current episode's
+cell is the pulse bundle's daily history (value at the peak
+date and the latest value); the 2000/2007 cells are the
+documented anchors above with their own dates (January 2000
+4.78% → October 10, 2002 11.20%; June 1, 2007 2.41%, its
+tightest → December 15, 2008 21.82%), labelled as anchors, not
+as exact peak/trough prints. If the bundle's HY history ever
+reaches 2022, the builder fills the cell from it automatically.
+
+The verdict rule. Six marks, each pointing to 2022, to
+2000/2007, or unknown when its inputs are missing:
+
+- **Valuation at the peak** — nearest CAPE at the peak month:
+  the current value against 2022's, and against the nearer of
+  2000/2007.
+- **Depth at month +2** — nearest depth at month +2, the same
+  comparison.
+- **Earnings (P/E path)** — trailing P/E compressing since the
+  peak month points to 2022 (a valuation fall); rising points
+  to 2000/2007, the 2007 signature of earnings collapsing
+  faster than prices. (2000 also compressed at first; the
+  table shows it.)
+- **Credit (HY OAS)** — below 5% points to 2022 (no credit
+  event priced, the 2022 outcome); at or above 5% points to
+  2000/2007. This mark is against the stress threshold, not
+  against a 2022 level, because the 2022 level is not tracked;
+  the section says so.
+- **Unemployment** — a rise of more than 0.5pp from the
+  peak-month level points to 2000/2007; otherwise 2022. It is
+  a late marker: by month +2 it had not fired in 2000 or 2007
+  either, and the caveat says so.
+- **Macro backdrop** — nearest CPI YoY at the peak month, the
+  same comparison as valuation. This is the mark that
+  separates 2022's backdrop from the others: 2022 peaked into
+  high inflation with Fed funds near zero and hikes ahead of
+  it, an inflation shock being fought.
+
+The verdict is the majority of the marks that point somewhere;
+a tie is mixed, with the marks on each side named in the
+verdict text. It is never a hardcoded judgement. On the
+December 10, 2026 build the marks split 3–3, so the verdict is
+mixed: valuation (CAPE 40.6 against 36.9 in 2022, 43.2 in
+2000, 27.3 in 2007), depth at month +2 (−6.7% against −9.8%
+in 2022, −8.4% in 2000, −3.9% in 2007; the lows in months 0–2
+are −11.9%, −11.6%, −11.2% and −10.1%, so depth barely
+separates the four), and macro backdrop (CPI 3.7% and Fed
+funds 3.88% now; 2022 peaked at CPI 7.5% with Fed funds
+0.08%; 2000 at 3.8% / 5.85%, 2007 at 3.5% / 4.76%) point to
+2000/2007, while earnings (P/E 25.4 → 23.7, −6.8%, as in
+2022's 23.1 → 22.2, −4.0%; 2007 rose 20.7 → 22.4, +8.1%),
+credit (HY OAS 3.55%, below the 5% marker; 3.03% at the peak
+on October 6), and unemployment (4.1% at the peak → 4.0% in
+November 2026; 2022 fell 4.0% → 3.7% by month +2) point to
+2022. In words: the starting conditions look like 2000/2007,
+the outcome marks so far look like 2022.
 
 ## What the rule misses
 
