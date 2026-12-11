@@ -1429,6 +1429,138 @@ def test_top_line_page():
           "methodology")
 
 
+def test_what_changed_values():
+    """The motion note re-derives from the daily archive: depth vs
+    the peak now, a week ago, and a month ago (last close at or
+    before seven / thirty days before the latest), the week's
+    change, and the low since the peak against the same low a week
+    ago. The word follows the stated half-point rule."""
+    ctx = _context()
+    wc = ctx["what_changed"]
+    daily = bc.load_archive_daily(ARCH)
+    closes = dict(zip(daily["date"].to_list(),
+                      daily["close"].to_list()))
+    peak_close = ctx["current"]["peak_close"]
+    peak_date = dt.date.fromisoformat(ctx["current"]["peak_date"])
+    latest = dt.date.fromisoformat(ctx["daily_as_of"])
+
+    def at_or_before(target):
+        d = max(d for d in closes if d <= target)
+        return d, closes[d]
+
+    for key, target in (("now", latest),
+                        ("week_ago", latest - dt.timedelta(days=7)),
+                        ("month_ago", latest - dt.timedelta(days=30))):
+        d, v = at_or_before(target)
+        assert wc[key]["date"] == str(d), (key, wc[key])
+        assert wc[key]["close"] == round(v, 2), (key, wc[key])
+        assert wc[key]["depth_pct"] == round(
+            (v / peak_close - 1) * 100, 2), (key, wc[key])
+    assert wc["now"] == {"date": "2026-12-09", "close": 7258.07,
+                         "depth_pct": -7.17}
+    assert wc["week_ago"] == {"date": "2026-12-02", "close": 7401.26,
+                              "depth_pct": -5.34}
+    assert wc["month_ago"] == {"date": "2026-11-09", "close": 7549.94,
+                               "depth_pct": -3.44}
+    assert wc["week_change_pp"] == round(-7.17 - -5.34, 2) == -1.83
+    assert wc["month_change_pp"] == round(-7.17 - -3.44, 2) == -3.73
+    assert wc["threshold_pp"] == 0.5
+    assert wc["word"] == "deepening"
+    low_d, low_v = min(((d, v) for d, v in closes.items()
+                        if peak_date <= d <= latest),
+                       key=lambda kv: kv[1])
+    assert wc["low"]["date"] == str(low_d) == "2026-11-20"
+    assert wc["low"]["close"] == round(low_v, 2) == 6910.39
+    assert wc["low"]["depth_pct"] == -11.62
+    assert wc["low_week_ago"] == wc["low"]
+    assert wc["low_moved_week"] is False
+    assert wc["text"] == (
+        "What changed: the fall is deepening \u2014 \u22127.2% vs the "
+        "peak now (Dec 9), \u22125.3% a week ago (Dec 2), \u22123.4% a "
+        "month ago (Nov 9), 1.8pp deeper than a week ago. The low "
+        "since the peak has not moved this week: \u221211.6% on "
+        "Nov 20.")
+    print("ok what changed: motion values re-derive from the daily "
+          "archive")
+
+
+def test_what_changed_rule_branches():
+    """The motion rule itself, all three branches plus the
+    threshold edges, and the note builder on synthetic closes: a
+    new low this week is reported as moved, a flat week stalls, a
+    shallower close recovers."""
+    w = bc._motion_word
+    assert w(-1.83) == "deepening"
+    assert w(-0.5) == "deepening"
+    assert w(-0.49) == "stalling"
+    assert w(0.0) == "stalling"
+    assert w(0.49) == "stalling"
+    assert w(0.5) == "recovering"
+    assert w(1.83) == "recovering"
+    base = dt.date(2026, 1, 5)
+
+    def series(closes):
+        return [(base + dt.timedelta(days=i), float(v))
+                for i, v in enumerate(closes)]
+
+    # Peak 100 on day 0; a week before the latest close (day 30)
+    # the close is 95, the low so far 95; the latest close sets a
+    # new low at 90: deepening, low moved.
+    closes = [100.0] + [96.0] * 22 + [95.0, 94.0, 94.5, 94.5,
+                                       93.0, 92.0, 91.0, 90.0]
+    note = bc._what_changed_note(series(closes), base, 100.0,
+                                 base + dt.timedelta(days=30))
+    assert note["word"] == "deepening", note
+    assert note["low_moved_week"] is True, note
+    assert note["low"]["close"] == 90.0
+    assert note["low_week_ago"]["close"] == 95.0
+    assert "moved this week" in note["text"], note["text"]
+    # Flat week: same close a week ago and now, low unmoved.
+    closes = [100.0] + [95.0] * 30
+    note = bc._what_changed_note(series(closes), base, 100.0,
+                                 base + dt.timedelta(days=30))
+    assert note["word"] == "stalling", note
+    assert note["week_change_pp"] == 0.0
+    assert note["low_moved_week"] is False
+    assert "has not moved this week" in note["text"], note["text"]
+    # Recovering week: 90 a week ago, 95 now.
+    closes = [100.0] + [92.0] * 22 + [90.0, 91.0, 92.0, 93.0,
+                                       94.0, 94.5, 94.8, 95.0]
+    note = bc._what_changed_note(series(closes), base, 100.0,
+                                 base + dt.timedelta(days=30))
+    assert note["word"] == "recovering", note
+    assert note["week_change_pp"] == 5.0
+    assert "shallower than a week ago" in note["text"], note["text"]
+    print("ok what changed: rule branches and low-moved reporting")
+
+
+def test_what_changed_page():
+    """The note sits directly under the answer box, above the
+    marker dashboard and the charts; the renderer reads it from
+    the bundle (nothing hardcoded), and the methodology states
+    the rule, its threshold, and why no answer history is shown."""
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert 'id="what-changed"' in page
+    assert page.index('id="top-line"') < \
+        page.index('id="what-changed"') < \
+        page.index('id="marker-dashboard"') < \
+        page.index('id="market-sec"'), \
+        "the motion note must sit under the answer box, above " \
+        "the dashboard and the charts"
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderWhatChanged" in app
+    assert "data.context.what_changed" in app
+    assert "renderWhatChanged(data)" in app, \
+        "boot must call renderWhatChanged"
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "**What changed.**" in meth
+    for needle in ("deepening", "stalling", "recovering", "0.5pp",
+                   "seven days", "thirty", "moved this week",
+                   "no publication", "1.8pp deeper"):
+        assert needle in meth, f"methodology lacks {needle!r}"
+    print("ok what changed page: placement, renderer, methodology")
+
+
 def test_what_would_change_values():
     """The trigger table re-derives from the bundle: distances
     from the sibling context blocks, the fastest HY widening and
@@ -1913,6 +2045,9 @@ if __name__ == "__main__":
     test_top_line_headline_rule_branches()
     test_marker_dashboard_values()
     test_top_line_page()
+    test_what_changed_values()
+    test_what_changed_rule_branches()
+    test_what_changed_page()
     test_what_would_change_values()
     test_what_would_change_page()
     test_false_alarm_2022_values()

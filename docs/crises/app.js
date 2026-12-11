@@ -829,6 +829,25 @@ function renderTopLine(data) {
     <tbody>${rows}</tbody></table>`;
 }
 
+/* ---------------- what changed ----------------
+   The current episode's own motion since a week ago, one or two
+   lines directly under the answer box, from
+   data.context.what_changed — recomputed by the builder at every
+   daily build from the daily closes, never hardcoded. The text is
+   the builder's, so the motion word cannot drift from the stated
+   threshold rule. */
+function renderWhatChanged(data) {
+  const host = document.getElementById("what-changed");
+  const ctx = data.context;
+  const wc = ctx && ctx.what_changed;
+  if (!wc || !wc.text) {
+    host.innerHTML = `<p class="blurb">The what-changed note could not be built
+      on this run — see the build status in <code>data/crises/_meta.json</code>.</p>`;
+    return;
+  }
+  host.innerHTML = `<p class="what-changed">${esc(wc.text)}</p>`;
+}
+
 /* ---------------- what would change the answer ----------------
    The conditions under which the current episode would start to
    look like a real crash path, rendered from
@@ -1047,6 +1066,7 @@ async function boot() {
   renderFresh(data);
   renderRead(data);
   renderTopLine(data);
+  renderWhatChanged(data);
   renderWhatWouldChange(data);
   renderFalseAlarm2022(data);
   renderContext(data);
