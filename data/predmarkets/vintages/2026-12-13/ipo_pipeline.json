@@ -1,0 +1,160 @@
+{
+ "schema_version": 1,
+ "key": "ipo_pipeline",
+ "series_ticker": "KXIPO",
+ "vintage_date": "2026-12-13",
+ "snapshot_at_utc": "2026-12-13T21:12:30+00:00",
+ "events": [
+  {
+   "event_ticker": "KXIPO-26",
+   "title": "Which companies will officially announce an IPO this year?",
+   "close_time": "2027-01-01T04:59:00+00:00",
+   "ladder_date": "2026-12-12",
+   "markets": [
+    {
+     "ticker": "KXIPO-26-DEEP",
+     "strike": "",
+     "level": null,
+     "price": 0.03,
+     "volume": 0.07
+    },
+    {
+     "ticker": "KXIPO-26-DISCORD",
+     "strike": "",
+     "level": null,
+     "price": 0.01,
+     "volume": 11.58
+    },
+    {
+     "ticker": "KXIPO-26-PLAID",
+     "strike": "",
+     "level": null,
+     "price": 0.04,
+     "volume": 4.68
+    },
+    {
+     "ticker": "KXIPO-26-VANTA",
+     "strike": "",
+     "level": null,
+     "price": 0.02,
+     "volume": 0.0
+    }
+   ],
+   "distribution": null
+  },
+  {
+   "event_ticker": "KXIPO-27",
+   "title": "Which companies will official announce an IPO before 2028?",
+   "close_time": "2028-01-01T04:59:00+00:00",
+   "ladder_date": "2026-12-12",
+   "markets": [
+    {
+     "ticker": "KXIPO-27-AINTUITION",
+     "strike": "",
+     "level": null,
+     "price": 0.1,
+     "volume": 116.0
+    },
+    {
+     "ticker": "KXIPO-27-ANDURIL",
+     "strike": "",
+     "level": null,
+     "price": 0.22,
+     "volume": 1.0
+    },
+    {
+     "ticker": "KXIPO-27-BMBG",
+     "strike": "",
+     "level": null,
+     "price": 0.21,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-CELONIS",
+     "strike": "",
+     "level": null,
+     "price": 0.08,
+     "volume": 31.0
+    },
+    {
+     "ticker": "KXIPO-27-DATABRICKS",
+     "strike": "",
+     "level": null,
+     "price": 0.36,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-DEEP",
+     "strike": "",
+     "level": null,
+     "price": 0.81,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-DISCORD",
+     "strike": "",
+     "level": null,
+     "price": 0.33,
+     "volume": 5.0
+    },
+    {
+     "ticker": "KXIPO-27-GOPU",
+     "strike": "",
+     "level": null,
+     "price": 0.16,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-KRAKEN",
+     "strike": "",
+     "level": null,
+     "price": 0.21,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-MISTRAL",
+     "strike": "",
+     "level": null,
+     "price": 0.08,
+     "volume": 62.0
+    },
+    {
+     "ticker": "KXIPO-27-OPENAI",
+     "strike": "",
+     "level": null,
+     "price": 0.87,
+     "volume": 102.0
+    },
+    {
+     "ticker": "KXIPO-27-PLAID",
+     "strike": "",
+     "level": null,
+     "price": 0.79,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-RIPPLING",
+     "strike": "",
+     "level": null,
+     "price": 0.28,
+     "volume": 5.0
+    },
+    {
+     "ticker": "KXIPO-27-STRIPE",
+     "strike": "",
+     "level": null,
+     "price": 0.26,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXIPO-27-WAYM",
+     "strike": "",
+     "level": null,
+     "price": 0.17,
+     "volume": 26.0
+    }
+   ],
+   "distribution": null
+  }
+ ]
+}
