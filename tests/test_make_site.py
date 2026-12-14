@@ -373,6 +373,24 @@ def test_shipped_landing_heading_matches_card_count():
         f"{n} product cards")
 
 
+def test_shipped_pages_carry_no_stale_counts_or_cadence():
+    """Hand-written page text must not contradict the committed metas:
+    the FRB page's clustered-view series count equals the panel's
+    indicator count (it kept saying 48 after the panel reached 52),
+    and the landing page's Comparing Crises frequency must state the
+    daily refresh its pipeline and meta carry, not the superseded
+    monthly-on-the-5th cadence."""
+    heat_meta = json.loads((HERE / "data" / "_meta.json").read_text())
+    frb = (HERE / "docs" / "frb" / "index.html").read_text()
+    assert f"same {heat_meta['n_indicators']} series" in frb
+    crises_meta = json.loads(
+        (HERE / "data" / "crises" / "_meta.json").read_text())
+    assert crises_meta["cadence"].lower().startswith("daily")
+    landing = (HERE / "docs" / "index.html").read_text()
+    assert "refreshed on the 5th" not in landing
+    assert "Monthly series, refreshed daily" in landing
+
+
 def test_shipped_landing_page_matches_metas():
     """The committed landing page's three spec lines must equal the lines
     derived from the committed metas -- the guard against the drift this
