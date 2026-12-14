@@ -1,7 +1,12 @@
 """Tests for the weekly HF leverage nowcast (src/hf_nowcast.py).
 
 - ridge fit/predict: near-exact recovery at tiny lambda, shrinkage
-  toward the mean change at the shipped lambda=100
+  toward the mean change at the shipped lambda=100; a column constant
+  in training (staleness / quarter fraction at fixed weeks_in) must not
+  move the prediction when the live value leaves the training range
+- training rows match the live nowcast's publication lag, so a late
+  OFR print does not silently switch the target from a two-quarter
+  change to a one-quarter change
 - quarter-to-date features on a hand-computed Friday-panel fixture
   (tests/fixtures/hf/friday_panel.csv: 13 Fridays of 2026Q3)
 - vintage-log upsert replaces a rerun's rows, never duplicates
@@ -53,6 +58,46 @@ def main() -> int:
     ok &= check(abs(pred_100 - y.mean()) < abs(float(x_new @ beta_true)
                                                - y.mean()),
                 "ridge lambda=100 must shrink toward the mean change")
+
+    # --- ridge: constant training column is inert out of range.
+    # Regression: at weeks_in=10 the staleness column is constant
+    # (1/7 week) in training, with sd at floating-point noise level;
+    # the live staleness of 13.43 weeks (OFR print past its assumed
+    # publication date) was divided by that noise and shifted the
+    # 2026-12-11 vintage's 2026Q4 nowcast by about -0.49.
+    rng = np.random.default_rng(7)
+    Xc = np.column_stack([rng.normal(size=38), np.full(38, 1 / 7)])
+    yc = rng.normal(scale=0.05, size=38)
+    model_c = hf.ridge_fit(Xc, yc, 100.0)
+    pred_in = hf.ridge_pred(model_c, np.array([0.0, 1 / 7]))
+    pred_out = hf.ridge_pred(model_c, np.array([0.0, 13.42857143]))
+    ok &= check(abs(pred_out - pred_in) < 1e-9,
+                f"constant column moved prediction: in-range {pred_in}, "
+                f"out-of-range {pred_out}")
+
+    # --- training rows: target change spans the live lag.
+    fridays = pl.date_range(date(2017, 1, 6), date(2026, 12, 11),
+                            interval="1w", eager=True)
+    n = len(fridays)
+    wk_syn = pl.DataFrame({
+        "friday": fridays,
+        "sp500": 100.0 + np.arange(n) * 0.01,
+        "vixcls": np.full(n, 20.0), "baa": np.full(n, 5.0),
+        "dgs10": np.full(n, 4.0), "dgs2": np.full(n, 3.0),
+        "dtwexbgs": np.full(n, 120.0),
+    })
+    target_syn = {f"{yy}Q{qq}": 2.0 + 0.01 * (yy * 4 + qq)
+                  for yy in range(2017, 2027) for qq in range(1, 5)}
+    quarters_syn = sorted(target_syn)
+    pub_syn = [q for q in quarters_syn if q <= "2026Q2"]
+    _, y_lag2 = hf._training_rows(wk_syn, target_syn, quarters_syn,
+                                  pub_syn, 10, lag=2)
+    _, y_lag1 = hf._training_rows(wk_syn, target_syn, quarters_syn,
+                                  pub_syn, 10, lag=1)
+    ok &= check(len(y_lag2) > 20 and np.allclose(y_lag2, 0.02),
+                "lag=2 training target must be the two-quarter change")
+    ok &= check(len(y_lag1) > 20 and np.allclose(y_lag1, 0.01),
+                "lag=1 training target must be the one-quarter change")
 
     # --- QTD features on the fixture (hand-computed expectations)
     wk = pl.read_csv(FIXTURE).with_columns(

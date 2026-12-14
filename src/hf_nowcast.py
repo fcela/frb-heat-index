@@ -237,10 +237,17 @@ def qtd_features(wk: pl.DataFrame, y: int, q: int, upto: date) -> dict | None:
 
 def ridge_fit(X: np.ndarray, y: np.ndarray, lam: float):
     mu, sd = X.mean(0), X.std(0)
-    sd[sd == 0] = 1.0
+    # A column constant in training (staleness and quarter fraction are,
+    # at a fixed weeks_in) has sd at floating-point noise level, not
+    # exactly 0. Dividing a live deviation by that noise amplifies a
+    # ~1e-18 coefficient into an O(1) prediction shift, so constant
+    # columns are pinned: unit scale, zero coefficient.
+    constant = sd < 1e-12
+    sd[constant] = 1.0
     Xs = (X - mu) / sd
     A = Xs.T @ Xs + lam * np.eye(X.shape[1])
     b = np.linalg.solve(A, Xs.T @ (y - y.mean()))
+    b[constant] = 0.0
     return b, mu, sd, float(y.mean())
 
 
@@ -268,10 +275,15 @@ def _feature_vector(wk, target, quarters, yq, weeks_in_eff, upto):
     return x, last_pub_q, target[last_pub_q]
 
 
-def _training_rows(wk, target, quarters, pub, weeks_in_eff):
+def _training_rows(wk, target, quarters, pub, weeks_in_eff, lag):
     """Ragged training rows from published quarters: each published
     quarter's features truncated at weeks_in_eff, target = the quarter's
-    change from the last value published at that information date."""
+    change from the value `lag` quarters earlier — the same lag as the
+    live nowcast's last published quarter. Matching the lag matters when
+    publication runs past the assumed week-10 date: the live change then
+    spans two quarters while a rule-based training row at the same
+    weeks_in would span one, with a staleness feature far outside its
+    training range."""
     Xtr, ytr = [], []
     for q in pub:
         qy, qq = int(q[:4]), int(q[-1])
@@ -279,13 +291,12 @@ def _training_rows(wk, target, quarters, pub, weeks_in_eff):
                    - timedelta(days=1), q_end(qy, qq))
         f = qtd_features(wk, qy, qq, upto=upto)
         info_dt = q_start(qy, qq) + timedelta(weeks=weeks_in_eff)
-        prev_pub = [p for p in quarters
-                    if pub_date(int(p[:4]), int(p[-1])) <= info_dt]
-        if f is None or not prev_pub:
+        prev_q = qkey(*q_add(qy, qq, -lag))
+        if f is None or prev_q not in target:
             continue
-        lp = target[prev_pub[-1]]
-        st = (info_dt - pub_date(int(prev_pub[-1][:4]),
-                                 int(prev_pub[-1][-1]))).days / 7.0
+        lp = target[prev_q]
+        st = (info_dt - pub_date(int(prev_q[:4]),
+                                 int(prev_q[-1]))).days / 7.0
         x = np.array([f[k] for k in FEAT_KEYS]
                      + [st, min(1.0, weeks_in_eff / 13.0)], dtype=float)
         if np.isnan(x).any():
@@ -305,7 +316,8 @@ def nowcast_quarter(wk, target, quarters, vintage: date,
     xnow, last_pub_q, last_pub = got
     pub = [q for q in quarters
            if pub_date(int(q[:4]), int(q[-1])) <= vintage]
-    Xtr, ytr = _training_rows(wk, target, quarters, pub, weeks_in_eff)
+    lag = qnum(qkey(*yq)) - qnum(last_pub_q)
+    Xtr, ytr = _training_rows(wk, target, quarters, pub, weeks_in_eff, lag)
     if len(ytr) < 20:
         return None
     value = float(last_pub + ridge_pred(
