@@ -365,6 +365,40 @@ def frame_entry(df: pl.DataFrame, fetched_at: str | None) -> tuple[dict, list]:
     return updates, records
 
 
+def _quarter_start(d: dt.date) -> dt.date:
+    return dt.date(d.year, 3 * ((d.month - 1) // 3) + 1, 1)
+
+
+def _add_months(d: dt.date, months: int) -> dt.date:
+    y = d.year + (d.month - 1 + months) // 12
+    m = (d.month - 1 + months) % 12 + 1
+    return dt.date(y, m, 1)
+
+
+def quarterly_carry_is_current(frequency: str, last_observation,
+                               today: dt.date) -> bool:
+    """True when carried quarterly data is the latest published quarter.
+
+    Quarterly sources publish roughly two months after quarter-end, so
+    the latest observation expected by ``today`` is the newest quarter
+    whose start is at least five months back (three months of quarter
+    plus the publication lag). Observations may be dated at quarter
+    start (2026-07-01) or quarter end (2026-09-30); both normalize to
+    their quarter. Non-quarterly frequencies never qualify: a failed
+    daily/weekly/monthly fetch means the data really is behind.
+    """
+    if not frequency.lower().startswith("quarterly"):
+        return False
+    if isinstance(last_observation, str):
+        last_observation = dt.date.fromisoformat(last_observation)
+    if not isinstance(last_observation, dt.date):
+        return False
+    expected = _quarter_start(today)
+    while _add_months(expected, 5) > today:
+        expected = _add_months(expected, -3)
+    return _quarter_start(last_observation) >= expected
+
+
 def build(incremental: bool = False) -> dict:
     meta_indicators = {}
     site_segments = []
@@ -437,6 +471,29 @@ def build(incremental: bool = False) -> dict:
                         updates, records = frame_entry(
                             old, fetched_at=prev.get("fetched_at_utc"))
                         entry.update(updates)
+                        # Recorded history rewrites are provenance of
+                        # the carried data; a failed fetch must not
+                        # erase them (2026-12-14: the HTM entry lost
+                        # its 72 recorded pre-2012 rewrites).
+                        if prev.get("history_rewrites"):
+                            entry["history_rewrites"] = (
+                                prev["history_rewrites"])
+                        # A quarterly series whose carried observation
+                        # is still the latest published quarter is not
+                        # in error — no new print exists to miss. Keep
+                        # it live and record the fetch failure
+                        # separately, instead of dropping the live
+                        # count over a blocked fetch of data that is
+                        # already current (2026-12-14: FDIC Akamai
+                        # denial flipped HTM unrealized losses to
+                        # error although Q3 2026 was the latest QBP).
+                        if quarterly_carry_is_current(
+                                ind["frequency"],
+                                entry.get("last_observation"),
+                                dt.date.today()):
+                            entry["status"] = ind["status"]
+                            entry["fetch_error"] = entry.pop("error")
+                            entry["fetch_failed_at_utc"] = now
                         strict_json(records)
                         site_inds.append({**entry, "series": records})
                         carried = True
