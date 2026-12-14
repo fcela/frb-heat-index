@@ -570,6 +570,18 @@ SEGMENTS = {
                 "unit": "USD billions",
                 "note": "The level reflects Treasury float, TGA changes and money-fund allocation power, not just stress; read jointly with the SOFR-IORB spread.",
             },
+            "srf_usage": {
+                "title": "Standing Repo Facility take-up",
+                "why": "The Fed's standing overnight repo backstop is the mirror image of ON RRP: ON RRP take-up is cash seeking the Fed's balance sheet, SRF take-up is dealers borrowing cash from it because private repo funding was unavailable or dearer than the backstop rate. Normally zero apart from million-dollar test trades; material usage — $23.2 billion on 2026-11-27 and $41.7 billion on 2026-11-30, decaying to $1 million by 2026-12-11 — is a same-day funding-stress print, and the quantity counterpart to the SOFR–IORB price spread.",
+                "source": "NY Fed Markets Data API: repo operation results — markets.newyorkfed.org/api/rp/results/search.json",
+                "definition": "Total amount accepted in the Federal Reserve's Standing Repo Facility overnight repo operations, summed over the day's operations (NY Fed Markets Data API, operationType Repo, term Overnight, from the facility's first operation on 2021-07-29); daily (business days), in USD billions.",
+                "source_url": "https://www.newyorkfed.org/markets/repo-agreement-ops-faq-250528",
+                "series_id": "NY Fed repo results API (overnight Repo, totalAmtAccepted summed by operationDate)",
+                "frequency": "Daily",
+                "status": "live",
+                "unit": "USD billions",
+                "note": "Zero on most days by design; the information is in the spikes, which cluster at month- and quarter-ends. One afternoon operation per day until June 2025, morning plus afternoon from July 2025 — the daily total sums both. Small-value test exercises (typically $1 million) are included in the published accepted amounts. Earlier overnight repo operations in the same API (2019-2020) were temporary facilities and are not spliced in.",
+            },
             "reserve_balances": {
                 "title": "Reserve balances with Federal Reserve Banks",
                 "why": "The quantity of reserves in the banking system (H.4.1) — the stock whose scarcity turned October 2026's funding squeeze, when SOFR printed above IORB while reserves were still rebuilding from their lows (weekly average $2.93 trillion in the squeeze week). The page measured funding prices (SOFR–IORB, ON RRP) but not the quantity behind them; reserve scarcity is a stock condition first and a price event second, and this is the stock.",

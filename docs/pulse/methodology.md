@@ -198,6 +198,17 @@ from its own archived closes.
 
 - **SOFR–IORB** — FRED `SOFR` minus `IORB` (IORB starts 2021-07-29).
 - **ON RRP** — FRED `RRPONTTLD`.
+- **Standing Repo Facility take-up** — NY Fed Markets Data API repo
+  operation results (`markets.newyorkfed.org/api/rp/results/search.json`),
+  summed over each day's overnight Repo operations from the facility's
+  first operation (2021-07-29), in USD billions. The backstop mirror of
+  ON RRP: material take-up means private repo funding was unavailable or
+  dearer than the administered rate ($41.7B on 2026-11-30, $1M by
+  2026-12-11). One afternoon operation daily until June 2025, morning
+  plus afternoon from July 2025; the daily total sums both. Small-value
+  test exercises are included in the published accepted amounts. The
+  2019–2020 temporary repo operations in the same API are a different
+  facility and are not spliced in.
 - **Reserve balances / Treasury General Account** — FRED `WRESBAL` /
   `WTREGEN` (H.4.1, Wednesday levels). The quantity side of the funding
   picture the price gauges above cannot show: the October 2026 squeeze

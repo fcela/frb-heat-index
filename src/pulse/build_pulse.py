@@ -59,6 +59,7 @@ from src.pulse import (
     sovereign,
     bdc_stress,
     ofr_fsi,
+    srf,
 )
 from src.pulse.segments import SEGMENTS, FETCHABLE_STATUSES, all_indicators
 
@@ -179,6 +180,8 @@ def fetch_indicator(ind_key: str, ind: dict) -> pl.DataFrame:
         return sofr_iorb.fetch_sofr_iorb_spread()
     if ind_key == "on_rrp":
         return on_rrp.fetch_on_rrp()
+    if ind_key == "srf_usage":
+        return srf.fetch_srf_usage()
     if ind_key == "dealer_fails":
         return dealer_fails.fetch_fails_to_deliver()
     if ind_key == "fhlb":
