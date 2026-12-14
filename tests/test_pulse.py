@@ -403,6 +403,61 @@ def test_build_error_keeps_last_good_data():
     print("ok test_build_error_keeps_last_good_data")
 
 
+def test_quarterly_carry_is_current():
+    f = build_pulse.quarterly_carry_is_current
+    # 2026-12-14 HTM case: Q3 2026 (obs 2026-07-01) is the latest
+    # published QBP; Q4 is not due until late February 2027.
+    assert f("Quarterly (~2-month lag)", "2026-07-01", date(2026, 12, 14))
+    # Quarter-end dating of the same quarter also counts.
+    assert f("Quarterly", "2026-09-30", date(2026, 12, 14))
+    # One quarter behind the latest published quarter is stale.
+    assert not f("Quarterly", "2026-04-01", date(2026, 12, 14))
+    # By March 2027 the Q4 print is due, so Q3 is no longer current.
+    assert not f("Quarterly", "2026-07-01", date(2027, 3, 15))
+    assert f("Quarterly", "2026-10-01", date(2027, 3, 15))
+    # Non-quarterly frequencies never get the carry-current pass.
+    assert not f("Monthly", "2026-10-31", date(2026, 12, 14))
+    assert not f("Daily", "2026-12-11", date(2026, 12, 14))
+    assert not f("Quarterly", None, date(2026, 12, 14))
+    print("ok test_quarterly_carry_is_current")
+
+
+def test_build_quarterly_fetch_failure_stays_live_when_current():
+    # 2026-12-14: the FDIC fetch was blocked by Akamai and HTM
+    # unrealized losses flipped live -> error although the carried
+    # Q3 2026 observation was the latest published quarter, dropping
+    # the landing count 67 -> 66. A quarterly series carrying the
+    # latest published quarter stays live; the fetch failure is
+    # recorded separately.
+    tmp = Path(tempfile.mkdtemp())
+    restore, pulse_dir, site_path = _stub_build_env(tmp)
+    try:
+        # Rewrite the stub as a quarterly indicator whose stored CSV
+        # holds the latest published quarter for today.
+        today = date.today()
+        expected = build_pulse._quarter_start(today)
+        while build_pulse._add_months(expected, 5) > today:
+            expected = build_pulse._add_months(expected, -3)
+        ind = build_pulse.SEGMENTS["sovereign"]["indicators"][
+            "bill_share_marketable"]
+        ind["frequency"] = "Quarterly (~2-month lag)"
+        (pulse_dir / "sovereign" / "bill_share_marketable.csv").write_text(
+            f"date,value\n{expected},295.547\n")
+        meta = build_pulse.build(incremental=False)
+    finally:
+        restore()
+    entry = meta["indicators"]["sovereign/bill_share_marketable"]
+    assert entry["status"] == "live", entry
+    assert "error" not in entry, entry
+    assert "simulated MSPD fetch failure" in entry["fetch_error"], entry
+    assert entry["fetch_failed_at_utc"], entry
+    assert entry["last_observation"] == str(expected), entry
+    assert meta["n_live"] == 1 and meta["n_error"] == 0, meta
+    site = json.loads(site_path.read_text())
+    assert site["segments"][0]["indicators"][0]["status"] == "live"
+    print("ok test_build_quarterly_fetch_failure_stays_live_when_current")
+
+
 def test_build_error_without_stored_data_yields_nulls():
     # No stored history: there is nothing to carry forward, so the
     # indicator still ships empty — the pre-existing behaviour.
@@ -471,6 +526,8 @@ if __name__ == "__main__":
     test_detect_rewrites_flags_large_move()
     test_detect_rewrites_ignores_routine_revisions()
     test_build_error_keeps_last_good_data()
+    test_quarterly_carry_is_current()
+    test_build_quarterly_fetch_failure_stays_live_when_current()
     test_build_error_without_stored_data_yields_nulls()
     test_stub_build_does_not_touch_published_meta()
     test_merge_incremental_new_wins()

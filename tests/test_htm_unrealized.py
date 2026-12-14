@@ -60,6 +60,34 @@ def test_discover_report_page_rejects_no_match():
     print("ok test_discover_report_page_rejects_no_match")
 
 
+def test_check_response_rejects_access_denied_page():
+    # 2026-12-14: FDIC's Akamai edge answered the refresh with a
+    # 397-byte HTTP 403 "Access Denied" page. It passed the old
+    # 100-byte floor and surfaced as "could not find latest QBP report
+    # page". The fetcher must name the block instead.
+    denial = (
+        b"<HTML><HEAD>\n<TITLE>Access Denied</TITLE>\n</HEAD><BODY>\n"
+        b"<H1>Access Denied</H1>\nYou don't have permission to access "
+        b"\"http&#58;&#47;&#47;www&#46;fdic&#46;gov\" on this server.<P>\n"
+        b"</BODY></HTML>\n"
+    )
+    for status, body in [(403, denial), (200, denial), (503, b"x" * 500)]:
+        try:
+            htm_unrealized._check_response(
+                "https://www.fdic.gov/quarterly-banking-profile",
+                status, body)
+        except RuntimeError as e:
+            assert "fetch blocked" in str(e), e
+            assert "could not find" not in str(e), e
+        else:
+            raise AssertionError(
+                f"expected fetch-blocked error for HTTP {status}")
+    # A real page passes through untouched.
+    page = b"<html>" + b"a" * 500 + b"</html>"
+    assert htm_unrealized._check_response("u", 200, page) == page
+    print("ok test_check_response_rejects_access_denied_page")
+
+
 def _synthetic_workbook() -> bytes:
     import openpyxl
 
@@ -139,6 +167,7 @@ def test_committed_csv_pins_q3_2026_refresh():
 if __name__ == "__main__":
     test_discover_report_page_prefers_latest_across_schemes()
     test_discover_report_page_rejects_no_match()
+    test_check_response_rejects_access_denied_page()
     test_parse_workbook_sign_flips_and_converts()
     test_parse_workbook_rejects_missing_sheet()
     test_committed_csv_pins_q3_2026_refresh()

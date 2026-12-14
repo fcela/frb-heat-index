@@ -23,14 +23,41 @@ QBP_URL = "https://www.fdic.gov/quarterly-banking-profile"
 UA = "Mozilla/5.0 (research; financial-vulnerability-monitor)"
 
 
+def _check_response(url: str, status: int, body: bytes) -> bytes:
+    """Reject HTTP errors and bot-wall denial pages, plainly.
+
+    FDIC sits behind Akamai, which answers datacenter hosts with a
+    397-byte "Access Denied" page (HTTP 403). That page is longer than
+    the old 100-byte floor, so it used to reach discover_report_page()
+    and surface as the misleading "could not find latest QBP report
+    page" (2026-12-14 refresh). A block is a fetch failure, not a
+    discovery failure, and the error must say so.
+    """
+    if status >= 400 or b"Access Denied" in body[:2048]:
+        raise RuntimeError(
+            f"FDIC fetch blocked for {url}: HTTP {status} "
+            f"({len(body)} bytes, access-denied page)"
+        )
+    if len(body) < 100:
+        raise RuntimeError(
+            f"FDIC fetch failed for {url}: HTTP {status}, "
+            f"only {len(body)} bytes"
+        )
+    return body
+
+
 def _get(url: str, timeout: int = 90) -> bytes:
+    # -w appends the HTTP status after the body; split it back off so
+    # _check_response can distinguish a block from a short page.
     r = subprocess.run(
-        ["curl", "-sL", "--max-time", str(timeout), "-A", UA, url],
+        ["curl", "-sL", "--max-time", str(timeout), "-A", UA,
+         "-w", "\n%{http_code}", url],
         capture_output=True,
     )
-    if r.returncode != 0 or len(r.stdout) < 100:
+    if r.returncode != 0:
         raise RuntimeError(f"FDIC fetch failed for {url}: curl rc={r.returncode}")
-    return r.stdout
+    body, _, status = r.stdout.rpartition(b"\n")
+    return _check_response(url, int(status or 0), body)
 
 
 def discover_report_page(html: str) -> str:
