@@ -408,24 +408,59 @@ def test_curl_follows_redirects_and_fails_on_http_error():
 # ----------------------------------------------------------------------
 
 
-def test_yahoo_drops_unfinished_sessions():
-    today_ny = dt.datetime.now(ZoneInfo("America/New_York")).date()
-    days = [today_ny - dt.timedelta(days=2), today_ny - dt.timedelta(days=1),
-            today_ny, today_ny + dt.timedelta(days=1)]
-    payload = {"chart": {"result": [{
+def _yahoo_payload(days, closes):
+    return {"chart": {"result": [{
         "timestamp": [int(dt.datetime(d.year, d.month, d.day,
                                      tzinfo=dt.timezone.utc).timestamp())
                       for d in days],
-        "indicators": {"quote": [{"close": [10.0, 11.0, 12.0, 13.0]}]},
+        "indicators": {"quote": [{"close": closes}]},
     }], "error": None}}
+
+
+def test_yahoo_drops_unfinished_sessions():
+    # Clock fixed before the close: today's bar is a partial intraday
+    # print and must be dropped; future bars always are.
+    et = ZoneInfo("America/New_York")
+    now = dt.datetime(2026, 12, 14, 15, 0, tzinfo=et)
+    days = [now.date() - dt.timedelta(days=2),
+            now.date() - dt.timedelta(days=1),
+            now.date(), now.date() + dt.timedelta(days=1)]
+    payload = _yahoo_payload(days, [10.0, 11.0, 12.0, 13.0])
 
     def transport(url, timeout=60):
         return json.dumps(payload)
 
-    df = yahoo.fetch_daily_closes("SPY", transport=transport)
+    df = yahoo.fetch_daily_closes("SPY", transport=transport, now=now)
     got = [str(d) for d in df["date"].to_list()]
     assert got == [str(days[0]), str(days[1])], got
     print("ok yahoo: today's partial bar and future bars are dropped")
+
+
+def test_yahoo_keeps_completed_session_after_close():
+    # Regression (issue #251): a run delayed into the US evening must
+    # keep that day's completed close. The Dec 14, 2026 crises refresh
+    # ran at 22:49 ET and discarded the Dec 14 session, leaving the
+    # page a session behind.
+    et = ZoneInfo("America/New_York")
+    days = [dt.date(2026, 12, 11), dt.date(2026, 12, 14),
+            dt.date(2026, 12, 15)]
+    payload = _yahoo_payload(days, [7066.17, 6984.58, 7000.0])
+
+    def transport(url, timeout=60):
+        return json.dumps(payload)
+
+    for hour, minute in [(16, 15), (22, 49)]:
+        now = dt.datetime(2026, 12, 14, hour, minute, tzinfo=et)
+        df = yahoo.fetch_daily_closes("SPY", transport=transport, now=now)
+        got = [str(d) for d in df["date"].to_list()]
+        assert got == ["2026-12-11", "2026-12-14"], (now, got)
+        assert df["value"].to_list()[-1] == 6984.58
+    # Just before the cutoff the same bar is still partial.
+    now = dt.datetime(2026, 12, 14, 16, 14, tzinfo=et)
+    df = yahoo.fetch_daily_closes("SPY", transport=transport, now=now)
+    assert [str(d) for d in df["date"].to_list()] == ["2026-12-11"]
+    print("ok yahoo: completed session kept after the close, "
+          "future bars still dropped")
 
 
 # ----------------------------------------------------------------------
@@ -517,6 +552,7 @@ if __name__ == "__main__":
     test_holdings_url_is_current()
     test_curl_follows_redirects_and_fails_on_http_error()
     test_yahoo_drops_unfinished_sessions()
+    test_yahoo_keeps_completed_session_after_close()
     test_site_bundle_shape()
     test_meta_matches_registry()
     test_page_static_rules()
