@@ -5,10 +5,13 @@ Closes are the unadjusted quote closes, the repository's standing
 convention; dividends are not reinvested, and the choice is
 documented on the section's methodology page.
 
-Only completed sessions are returned: any bar dated today in
-America/New_York is dropped, because before the close it is a partial
-bar (the builder normally runs at 06:30 UTC, before the US open, but a
-manual mid-session run must not archive an intraday print as a close).
+Only completed sessions are returned: a bar dated today in
+America/New_York is dropped while the session is incomplete (before
+16:15 ET, allowing a small buffer after the 16:00 close for Yahoo to
+finalize it), because before the close it is a partial bar. After
+that cutoff today's bar is a completed session and is kept — a run
+GitHub delays into the US evening must still publish that day's close
+rather than lag a full session. Future-dated bars are always dropped.
 """
 
 import datetime
@@ -24,6 +27,9 @@ YAHOO_URL = (
 )
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
 _ET = ZoneInfo("America/New_York")
+# Today's bar counts as a completed session from this ET time on:
+# the 16:00 close plus a buffer for Yahoo to finalize the print.
+_SESSION_COMPLETE_ET = datetime.time(16, 15)
 
 
 def _curl(url: str, timeout: int = 60) -> bytes:
@@ -44,7 +50,8 @@ def _curl(url: str, timeout: int = 60) -> bytes:
     return r.stdout
 
 
-def fetch_daily_closes(sym: str, timeout: int = 60, transport=None) -> pl.DataFrame:
+def fetch_daily_closes(sym: str, timeout: int = 60, transport=None,
+                       now=None) -> pl.DataFrame:
     """Daily unadjusted closes for one ticker, completed sessions only.
 
     Returns pl.DataFrame with columns date (pl.Date) and value
@@ -53,7 +60,7 @@ def fetch_daily_closes(sym: str, timeout: int = 60, transport=None) -> pl.DataFr
     Raises RuntimeError on fetch/parse failure or empty output.
     """
     raw = (transport or _curl)(YAHOO_URL.format(sym=sym), timeout)
-    return _parse_closes(raw, sym)
+    return _parse_closes(raw, sym, now=now)
 
 
 YAHOO_LONG_URL = (
@@ -63,7 +70,7 @@ YAHOO_LONG_URL = (
 
 
 def fetch_daily_closes_long(sym: str, timeout: int = 60,
-                            transport=None) -> pl.DataFrame:
+                            transport=None, now=None) -> pl.DataFrame:
     """Daily unadjusted closes back to listing (completed sessions
     only, same contract as fetch_daily_closes).
 
@@ -73,7 +80,7 @@ def fetch_daily_closes_long(sym: str, timeout: int = 60,
     a name's history is an input; the section's archived ETF series
     keep the 15-year route above."""
     raw = (transport or _curl)(YAHOO_LONG_URL.format(sym=sym), timeout)
-    return _parse_closes(raw, sym)
+    return _parse_closes(raw, sym, now=now)
 
 
 # First trade date of ^GSPC (1927-12-30) as a Unix timestamp: the
@@ -85,7 +92,7 @@ YAHOO_FIRST_TRADE = -1325583000
 
 
 def fetch_daily_closes_full(sym: str, timeout: int = 60,
-                            transport=None) -> pl.DataFrame:
+                            transport=None, now=None) -> pl.DataFrame:
     """Daily unadjusted closes back to first trade (completed
     sessions only, same contract as fetch_daily_closes_long, but
     with period1 at the ticker's first trade date instead of the
@@ -95,12 +102,15 @@ def fetch_daily_closes_full(sym: str, timeout: int = 60,
     url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
            f"?period1={YAHOO_FIRST_TRADE}&period2=1799999999&interval=1d")
     raw = (transport or _curl)(url, timeout)
-    return _parse_closes(raw, sym)
+    return _parse_closes(raw, sym, now=now)
 
 
-def _parse_closes(raw, sym: str) -> pl.DataFrame:
-    """Chart-API payload to completed-session closes (shared by the
-    15-year and full-history routes; today's partial bar is dropped)."""
+def _parse_closes(raw, sym: str, now=None) -> pl.DataFrame:
+    """Chart-API payload to completed-session closes (shared by all
+    three fetch routes). `now` is injectable for tests; it defaults
+    to the current time in America/New_York. Today's bar is dropped
+    only while the session is incomplete (before _SESSION_COMPLETE_ET);
+    after the cutoff it is a completed close and is kept."""
     if isinstance(raw, bytes):
         raw = raw.decode()
     try:
@@ -109,13 +119,17 @@ def _parse_closes(raw, sym: str) -> pl.DataFrame:
         raise RuntimeError(f"Yahoo {sym} parse failed: {e}")
     ts = res["timestamp"]
     closes = res["indicators"]["quote"][0]["close"]
-    today_et = datetime.datetime.now(_ET).date()
+    now_et = now if now is not None else datetime.datetime.now(_ET)
+    today_et = now_et.date()
+    session_complete = now_et.time() >= _SESSION_COMPLETE_ET
     rows = []
     for t, c in zip(ts, closes):
         if c is None:
             continue
         d = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date()
-        if d >= today_et:
+        if d > today_et:
+            continue  # future-dated bar
+        if d == today_et and not session_complete:
             continue  # today's bar is incomplete before the close
         rows.append((d, float(c)))
     if not rows:
