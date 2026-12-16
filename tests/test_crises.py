@@ -1720,19 +1720,19 @@ def test_what_would_change_values():
 
 
 def test_what_would_change_page():
-    """The section sits directly after the top-line answer and
-    marker dashboard, above the charts; the renderer reads it
-    from the bundle (nothing hardcoded), and the methodology
-    states each threshold and its basis."""
+    """The section sits below the charts, collapsed with the rest
+    of the analysis; the renderer reads it from the bundle
+    (nothing hardcoded), and the methodology states each
+    threshold and its basis."""
     page = (REPO / "docs" / "crises" / "index.html").read_text()
     assert 'id="what-would-change-sec"' in page
     assert 'id="what-would-change"' in page
     assert "What would change the answer" in page
     assert page.index('id="marker-dashboard"') < \
-        page.index('id="what-would-change-sec"') < \
-        page.index('id="market-sec"'), \
-        "the trigger table must sit after the dashboard, " \
-        "above the charts"
+        page.index('id="market-sec"') < \
+        page.index('id="what-would-change-sec"'), \
+        "charts first: the trigger table sits below the charts, " \
+        "collapsed with the analysis"
     app = (REPO / "docs" / "crises" / "app.js").read_text()
     assert "renderWhatWouldChange" in app
     assert "data.context.what_would_change" in app
@@ -1919,8 +1919,8 @@ def test_false_alarm_2022_verdict_rule():
 
 
 def test_false_alarm_2022_page():
-    """The section sits after "What would change the answer"
-    and above the charts; the renderer reads it from the
+    """The section sits below the charts, collapsed with the
+    rest of the analysis; the renderer reads it from the
     bundle (nothing hardcoded); the methodology states the
     definitions, the HY gap, and the verdict rule; the
     seven-episode chart set and its 2022 exclusion reason
@@ -1929,11 +1929,11 @@ def test_false_alarm_2022_page():
     assert 'id="false-alarm-2022-sec"' in page
     assert 'id="false-alarm-2022"' in page
     assert "The 2022 false alarm" in page
-    assert page.index('id="what-would-change-sec"') < \
-        page.index('id="false-alarm-2022-sec"') < \
-        page.index('id="market-sec"'), \
-        "the 2022 section must sit after the trigger table, " \
-        "above the charts"
+    assert page.index('id="market-sec"') < \
+        page.index('id="what-would-change-sec"') < \
+        page.index('id="false-alarm-2022-sec"'), \
+        "the 2022 section is supporting evidence: below the " \
+        "charts, collapsed, not before them"
     assert "2022 was considered and left out" in page
     assert "Seven representative episodes" in page
     app = (REPO / "docs" / "crises" / "app.js").read_text()
@@ -1990,6 +1990,58 @@ def test_page_episode_toggle():
     meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
     assert "Hiding an episode hides it on every chart" in meth
     print("ok page: episode hide/unhide toggles")
+
+
+def test_page_chart_zoom_and_order():
+    """Regression: every chart is zoomable (drag rectangle, buttons,
+    keyboard, reset), zoom is reader-side state that survives legend
+    toggles, labels are placed against the zoomed scales and only
+    for points inside the window, and the page reads answer ->
+    markers -> charts -> collapsed analysis."""
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    # one zoom wrapper, used by every chart definition
+    assert "function zoomableCard" in app
+    assert app.count("zoomableCard(") == 13, \
+        "12 chart call sites plus the definition"
+    assert "chartViews" in app, "zoom state keyed by chart title"
+    # drag, buttons, keyboard, reset
+    for needle in ("pointerdown", "pointermove", "pointerup",
+                   'data-zoom="in"', 'data-zoom="out"',
+                   'data-zoom="reset"', "dblclick",
+                   '"Escape"', '"ArrowLeft"', '"ArrowRight"'):
+        assert needle in app, f"zoom interaction lacks {needle}"
+    # capture phase: Plot's tooltip stops pointer events bubbling
+    assert app.count("}, true);") >= 4, \
+        "drag handlers must listen in the capture phase"
+    # repChart takes a view; default window unchanged
+    assert "view = null" in app
+    assert "const X_DOMAIN = [-36, 36]" in app
+    assert "monthTicks" in app, "zoomed windows need their own ticks"
+    # labels only inside the window, placed on zoomed scales
+    assert "dotInView" in app
+    assert "ctx.frameLeft" in app
+    # the Peak label is in data coords, not frame-anchored: frame
+    # centre is month 0 only while the domain is symmetric
+    assert 'frameAnchor: "top"' not in app
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert "Drag on any chart to zoom in" in page
+    assert ".zoom-controls" in page and ".zoom-box" in page
+    order = [page.index(f'id="{i}"') for i in (
+        "top-line-sec", "market-sec", "macro-sec", "gdp-bea-sec",
+        "gdp-hist-sec", "episodes-sec", "what-would-change-sec",
+        "context-sec", "evidence-sec", "false-alarm-2022-sec",
+        "table-sec", "rule-sec", "honesty-sec")]
+    assert order == sorted(order), "page sections out of story order"
+    # charts first: every analysis section below the charts is
+    # collapsed, and a link into one opens it
+    assert page.count('<details class="analysis-details">') == 15
+    assert "Analysis and method" in page
+    assert page.index("Analysis and method") > \
+        page.index('id="gdp-hist-sec"')
+    assert "openDetailsForHash" in app
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "Every chart is zoomable" in meth
+    print("ok page: chart zoom and story order")
 
 
 def test_page_one_chart_per_quantity():
@@ -2068,8 +2120,10 @@ def test_page_label_placement_rules():
         "Plot takes dx as a constant; a per-datum function becomes NaN"
     assert "tickValues: MONTH_TICKS" not in app, \
         "tickValues is a d3-axis name; Plot silently ignores it"
-    assert "ticks: MONTH_TICKS" in app, \
-        "x ticks must be the stated -36..+36 months"
+    assert "ticks: monthTicks(xDomain)" in app, \
+        "x ticks come from monthTicks, not the d3-axis name"
+    assert "if (span >= 71) return MONTH_TICKS" in app, \
+        "the full window keeps the stated -36..+36 month ticks"
     assert 'labelAnchor: "center"' in app, \
         "the y label must run along the axis, clear of the top tick"
     assert "yDomain: [-100, 100]" in app, \

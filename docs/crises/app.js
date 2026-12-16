@@ -403,6 +403,11 @@ function placeAnnotations(pts, episodes, ctx) {
   dots.sort((a, b) => a.dot.x - b.dot.x);
   const out = [];
   for (const { dot, color } of dots) {
+    /* Outside the current view (zoomed past it): no label, and it
+       must not consume placement space from labels that are shown. */
+    const cx = ctx.px(dot.x), cy = ctx.py(dot.v);
+    if (cx < ctx.frameLeft || cx > ctx.frameRight
+        || cy < ctx.frameTop || cy > ctx.frameBottom) continue;
     const p = placeLabel(dot, `${fmtSigned(dot.v, 1)}%`, color, ctx);
     if (p) out.push(p);
   }
@@ -434,7 +439,14 @@ function placeCapLabel(pts, yHi, ctx) {
 function repChart(data, get, {
   width = 1020, height = 300, yLabel = null, yDomain = null,
   callout = null, annotate = true, pct = true, capLabel = false,
+  view = null,
 } = {}) {
+  /* Reader zoom: `view` is {x: [lo, hi], y: [lo, hi] | null} in data
+     coords, or null for the full −36..+36 window. A null view.y
+     means the y scale refits to the points inside the x window, so
+     zooming in on the months around the peak also spreads the
+     values out. The default view is unchanged. */
+  const xDomain = view && view.x ? view.x : X_DOMAIN;
   /* Only the visible episodes are drawn. The trough annotations
      and the callout are computed from these points, so a hidden
      episode loses its label and callout too — and its line never
@@ -452,22 +464,27 @@ function repChart(data, get, {
   }
   if (!pts.length) return null;
   /* The y domain, made explicit so label placement uses exactly the
-     scale the chart draws (see niceDomain). */
-  const vs = pts.map(d => d.v);
+     scale the chart draws (see niceDomain). When zoomed on x with
+     no fixed y, it refits to the points inside the window; a fixed
+     yDomain (the capped P/E scale) holds until the reader drags a
+     y range of their own. */
+  const inView = pts.filter(d => d.x >= xDomain[0] && d.x <= xDomain[1]);
+  const vs = (view && !view.y && !yDomain && inView.length ? inView : pts)
+    .map(d => d.v);
   /* Plot's y scale extends the domain to zero when every value is
      one-sided (its zero default); without this, an all-positive
      chart such as unemployment would lose its 0 baseline and its
      ticks would shift. */
   const rawLo = Math.min(...vs), rawHi = Math.max(...vs);
-  const [yLo, yHi] = yDomain || niceDomain(
+  const [yLo, yHi] = (view && view.y) || yDomain || niceDomain(
     rawLo > 0 ? 0 : rawLo, rawHi < 0 ? 0 : rawHi);
   /* Pixel transforms and line segments for placement. Segments are
      built from consecutive plotted points per episode, in x order,
      so the line-clear test sees the lines as drawn. */
   const plotW = GEOM.width - GEOM.ml - GEOM.mr;
   const plotH = GEOM.height - GEOM.mt - GEOM.mb;
-  const pxPerMonth = plotW / (X_DOMAIN[1] - X_DOMAIN[0]);
-  const px = x => GEOM.ml + (x - X_DOMAIN[0]) * pxPerMonth;
+  const pxPerMonth = plotW / (xDomain[1] - xDomain[0]);
+  const px = x => GEOM.ml + (x - xDomain[0]) * pxPerMonth;
   const py = v => GEOM.mt + (1 - (v - yLo) / (yHi - yLo)) * plotH;
   const segs = [];
   for (const ep of eps) {
@@ -481,9 +498,17 @@ function repChart(data, get, {
     frameLeft: GEOM.ml, frameRight: GEOM.ml + plotW,
     frameTop: GEOM.mt, frameBottom: GEOM.mt + plotH,
     plotH, ySpan: yHi - yLo, pxPerMonth };
-  const annotations = annotate ? placeAnnotations(pts, eps, ctx) : [];
-  if (capLabel) {
-    const spike = placeCapLabel(pts, yHi, ctx);
+  /* Labels only for points inside the current view: a trough label
+     for a point the reader has zoomed past would sit on the frame
+     edge pointing at nothing. Placement runs against the zoomed
+     scales, so labels keep clearing the lines at any zoom. */
+  const dotInView = d => d.x >= xDomain[0] && d.x <= xDomain[1]
+    && d.v >= yLo && d.v <= yHi;
+  const annotations = (annotate ? placeAnnotations(pts, eps, ctx) : [])
+    .filter(a => dotInView(a));
+  if (capLabel && !(view && view.y)) {
+    const spike = placeCapLabel(
+      pts.filter(d => d.x >= xDomain[0] && d.x <= xDomain[1]), yHi, ctx);
     if (spike) annotations.push(spike);
   }
   let call = null;
@@ -492,20 +517,25 @@ function repChart(data, get, {
     const own = pts.filter(d => d.ep === (cur && cur.id));
     if (cur && own.length) {
       const last = own[own.length - 1];
-      call = placeLabel(last, callout(last, cur), CURRENT_COLOR, ctx);
+      if (dotInView(last)) {
+        call = placeLabel(last, callout(last, cur), CURRENT_COLOR, ctx);
+      }
     }
   }
-  const marks = [
-    Plot.ruleX([0], { stroke: T().faint, strokeDasharray: "3,3" }),
-    Plot.ruleY([0], { stroke: T().faint, strokeDasharray: "3,3" }),
-    Plot.text(["Peak"], {
-      /* frameAnchor "top" centres the label on the frame, which is
-         the peak line: the x-domain is symmetric around 0, so the
-         frame centre and month 0 coincide. */
-      frameAnchor: "top", dx: 6, textAnchor: "start",
-      fontSize: 11, fill: T().muted,
-    }),
-  ];
+  const marks = [];
+  if (xDomain[0] <= 0 && xDomain[1] >= 0) {
+    marks.push(Plot.ruleX([0], { stroke: T().faint, strokeDasharray: "3,3" }));
+    /* "Peak" at month 0 in data coords. It used frameAnchor "top",
+       which only coincides with month 0 while the domain is
+       symmetric around 0 — false as soon as the reader zooms. */
+    marks.push(Plot.text([{ x: 0, v: yHi }], {
+      x: "x", y: "v", text: () => "Peak", dx: 6, dy: 12,
+      textAnchor: "start", fontSize: 11, fill: T().muted,
+    }));
+  }
+  if (yLo <= 0 && yHi >= 0) {
+    marks.push(Plot.ruleY([0], { stroke: T().faint, strokeDasharray: "3,3" }));
+  }
   /* One line mark per episode (literal stroke colors; Plot's
      strokeWidth / strokeDasharray are constants, not channels, so a
      shared mark cannot dash only the current episode). */
@@ -582,7 +612,7 @@ function repChart(data, get, {
       title: d => `${d.label} (${d.peak})\nmonth ${d.x > 0 ? "+" : ""}${d.x}\n${pct ? fmtSigned(d.v, 1) + "%" : fmt(d.v)}${yLabel && !pct ? " " + yLabel : ""}`,
     })),
   );
-  return basePlot({
+  const fig = basePlot({
     width, height,
     marginLeft: GEOM.ml, marginRight: GEOM.mr, marginTop: GEOM.mt, marginBottom: GEOM.mb,
     /* The y label is centred on the axis, not across the top: at the
@@ -590,10 +620,30 @@ function repChart(data, get, {
        `tickValues`, is Plot's option for explicit tick values —
        the old name was silently ignored, which is why the axis
        showed −35..+35 instead of the stated −36..+36. */
-    x: { label: "Months from peak", domain: X_DOMAIN, grid: true, tickSize: 0, ticks: MONTH_TICKS },
+    x: { label: "Months from peak", domain: xDomain, grid: true, tickSize: 0,
+      ticks: monthTicks(xDomain) },
     y: { label: yLabel || null, labelAnchor: "center", grid: true, domain: [yLo, yHi] },
     marks,
   });
+  /* The drawn domains, for the zoom wrapper's pixel mapping. */
+  fig.__xDomain = xDomain;
+  fig.__yDomain = [yLo, yHi];
+  fig.__geom = GEOM;
+  return fig;
+}
+
+/* Month ticks for a domain: the full window keeps the stated
+   −36..+36 every-6-months ticks; a zoomed window gets a step that
+   keeps roughly a dozen labels, aligned to whole months. */
+function monthTicks(domain) {
+  const span = domain[1] - domain[0];
+  if (span >= 71) return MONTH_TICKS;
+  const step = [1, 2, 3, 6, 12].find(s => span / s <= 12) || 12;
+  const ticks = [];
+  for (let t = Math.ceil(domain[0] / step) * step; t <= domain[1]; t += step) {
+    ticks.push(t);
+  }
+  return ticks;
 }
 
 /* ---------------- render ---------------- */
@@ -687,6 +737,177 @@ function chartCard(title, blurb, fig, prov) {
   return card;
 }
 
+/* ---------------- chart zoom ----------------
+   Every chart is zoomable. Drag a rectangle on the chart to zoom
+   to it (a mostly-horizontal drag zooms the months only and the
+   values refit); double-click, Escape, or Reset restores the full
+   window. Buttons and keys cover touch and keyboard: +/− zoom
+   around the centre, arrow keys pan. Zoom is reader-side state
+   keyed by chart title, so it survives legend toggles and theme
+   changes, and never enters the bundle. */
+const chartViews = new Map();
+
+function zoomableCard(title, blurb, render, prov, unit = "months") {
+  const card = chartCard(title, blurb, null, prov);
+  const host = card.querySelector(".pulse-chart");
+  const controls = document.createElement("div");
+  controls.className = "zoom-controls";
+  controls.innerHTML =
+    `<span class="zoom-hint">Drag on the chart to zoom in. ` +
+    `Double-click or Reset for the full window.</span>` +
+    `<span class="zoom-readout" aria-live="polite"></span>` +
+    `<button type="button" class="legend-reset" data-zoom="out" ` +
+    `aria-label="Zoom out on ${esc(title)}">−</button>` +
+    `<button type="button" class="legend-reset" data-zoom="in" ` +
+    `aria-label="Zoom in on ${esc(title)}">+</button>` +
+    `<button type="button" class="legend-reset" data-zoom="reset">Reset</button>`;
+  host.before(controls);
+  const readout = controls.querySelector(".zoom-readout");
+  const resetBtn = controls.querySelector('[data-zoom="reset"]');
+  host.classList.add("zoom-host");
+  host.tabIndex = 0;
+  host.setAttribute("role", "application");
+  host.setAttribute("aria-label",
+    `${title}. Drag to zoom, plus and minus keys zoom, ` +
+    `arrow keys pan, Escape resets.`);
+
+  let fig = null;
+  let fullX = null;
+  const view = () => chartViews.get(title) || null;
+
+  function draw() {
+    host.innerHTML = "";
+    fig = render(view());
+    if (!fig) {
+      if (hiddenEpisodes.size) {
+        host.innerHTML = `<p class="blurb">All episodes on this chart are hidden. ` +
+          `Use “Show all” in the legend above to bring them back.</p>`;
+      }
+      readout.textContent = "";
+      resetBtn.disabled = !view();
+      return;
+    }
+    if (!fullX) fullX = fig.__xDomain;
+    host.appendChild(fig);
+    const v = view();
+    readout.textContent = v
+      ? `Showing ${unit} ${fmt(v.x[0], 0)} to ${fmt(v.x[1], 0)}` : "";
+    resetBtn.disabled = !v;
+  }
+
+  function setView(v) {
+    if (!v || (fullX && v.x[0] <= fullX[0] && v.x[1] >= fullX[1] && !v.y)) {
+      chartViews.delete(title);
+    } else {
+      chartViews.set(title, v);
+    }
+    draw();
+  }
+
+  function zoomBy(factor) {
+    if (!fig) return;
+    const cur = view() ? view().x : fig.__xDomain;
+    const mid = (cur[0] + cur[1]) / 2;
+    let span = (cur[1] - cur[0]) * factor;
+    span = Math.max(2, Math.min(span, fullX[1] - fullX[0]));
+    let lo = mid - span / 2, hi = mid + span / 2;
+    if (lo < fullX[0]) { hi += fullX[0] - lo; lo = fullX[0]; }
+    if (hi > fullX[1]) { lo -= hi - fullX[1]; hi = fullX[1]; }
+    setView({ x: [lo, hi], y: view() ? view().y : null });
+  }
+
+  function pan(frac) {
+    const v = view();
+    if (!v) return;
+    const span = v.x[1] - v.x[0];
+    let lo = v.x[0] + span * frac;
+    lo = Math.max(fullX[0], Math.min(lo, fullX[1] - span));
+    setView({ x: [lo, lo + span], y: v.y });
+  }
+
+  controls.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-zoom]");
+    if (!b) return;
+    if (b.dataset.zoom === "in") zoomBy(1 / 1.6);
+    else if (b.dataset.zoom === "out") zoomBy(1.6);
+    else setView(null);
+  });
+  host.addEventListener("dblclick", () => setView(null));
+  host.addEventListener("keydown", (e) => {
+    if (e.key === "+" || e.key === "=") { zoomBy(1 / 1.6); e.preventDefault(); }
+    else if (e.key === "-" || e.key === "_") { zoomBy(1.6); e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { pan(-0.15); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { pan(0.15); e.preventDefault(); }
+    else if (e.key === "Escape" || e.key === "0") { setView(null); e.preventDefault(); }
+  });
+
+  /* Drag rectangle. Pointer events cover mouse and touch; the
+     overlay rectangle is square-cornered like everything else.
+     Capture phase: Plot's tooltip pointer handler stops these
+     events bubbling from the svg, so a bubble-phase listener on
+     the host never sees a real drag. */
+  let drag = null;
+  const toData = (clientX, clientY) => {
+    const svg = host.querySelector("svg");
+    const r = svg.getBoundingClientRect();
+    const g = fig.__geom;
+    const sx = (clientX - r.left) / r.width * g.width;
+    const sy = (clientY - r.top) / r.height * g.height;
+    const xd = fig.__xDomain, yd = fig.__yDomain;
+    return {
+      px: clientX, py: clientY,
+      x: xd[0] + (sx - g.ml) / (g.width - g.ml - g.mr) * (xd[1] - xd[0]),
+      y: yd ? yd[0] + (1 - (sy - g.mt) / (g.height - g.mt - g.mb))
+        * (yd[1] - yd[0]) : null,
+      inFrame: sx >= g.ml && sx <= g.width - g.mr
+        && sy >= g.mt && sy <= g.height - g.mb,
+    };
+  };
+  host.addEventListener("pointerdown", (e) => {
+    if (!fig || e.button > 0) return;
+    const start = toData(e.clientX, e.clientY);
+    if (!start.inFrame) return;
+    drag = { start, box: document.createElement("div") };
+    drag.box.className = "zoom-box";
+    host.appendChild(drag.box);
+    try { host.setPointerCapture(e.pointerId); } catch (err) {}
+  }, true);
+  host.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const hr = host.getBoundingClientRect();
+    const x0 = Math.min(drag.start.px, e.clientX) - hr.left;
+    const y0 = Math.min(drag.start.py, e.clientY) - hr.top;
+    drag.box.style.left = x0 + "px";
+    drag.box.style.top = y0 + "px";
+    drag.box.style.width = Math.abs(e.clientX - drag.start.px) + "px";
+    drag.box.style.height = Math.abs(e.clientY - drag.start.py) + "px";
+  }, true);
+  host.addEventListener("pointerup", (e) => {
+    if (!drag) return;
+    const end = toData(e.clientX, e.clientY);
+    const w = Math.abs(e.clientX - drag.start.px);
+    const h = Math.abs(e.clientY - drag.start.py);
+    drag.box.remove();
+    const start = drag.start;
+    drag = null;
+    if (w < 10) return; /* a click, not a zoom */
+    const lo = Math.max(fullX[0], Math.min(start.x, end.x));
+    const hi = Math.min(fullX[1], Math.max(start.x, end.x));
+    if (hi - lo < 1) return;
+    /* A tall drag zooms values too; a flat drag zooms months only
+       and lets the values refit to the window. */
+    const y = (h >= 24 && start.y != null && end.y != null)
+      ? [Math.min(start.y, end.y), Math.max(start.y, end.y)] : null;
+    setView({ x: [lo, hi], y });
+  }, true);
+  host.addEventListener("pointercancel", () => {
+    if (drag) { drag.box.remove(); drag = null; }
+  }, true);
+
+  draw();
+  return card;
+}
+
 /* Daily chart callout: "Dec 9 · −7.2%" from the bundle's
    current-episode daily facts (recomputed at every build, never
    hardcoded). */
@@ -721,7 +942,7 @@ function renderMarket(data) {
      episodes overlaid. Every chart shares the same x-axis (months
      from peak, −36 to +36, 0 at the peak) and the same y-axis
      meaning: percent change vs the peak value, 0 at the peak. */
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "Nominal S&P 500 — change vs peak (%)",
     "Daily closing prices, one line per representative episode, " +
     "months −36 to +36 around the daily peak. Every line's peak sits " +
@@ -731,10 +952,10 @@ function renderMarket(data) {
     (F.cur.peak_date ? longDate(F.cur.peak_date) : "latest high") +
     ", latest high to date) is dashed navy. Price-only, dividends " +
     "not reinvested; before 1957 the series is the S&P composite.",
-    repChart(data, (w) => w.daily.months.map((x, i) => [x, w.daily.nominal[i]]),
-      { yLabel: "change vs peak (%)", callout: dailyCallout(data) }),
+    view => repChart(data, (w) => w.daily.months.map((x, i) => [x, w.daily.nominal[i]]),
+      { yLabel: "change vs peak (%)", callout: dailyCallout(data), view }),
     provenanceHTML(src, "price_daily")));
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "Real S&P 500 — change vs peak (%)",
     "Nominal price divided by NSA CPI, monthly. Each line is measured " +
     "from that episode's own real-price peak month (the maximum real " +
@@ -743,11 +964,11 @@ function renderMarket(data) {
     (F.own.real ? monthLong(F.own.real) : "n/a") + ". " +
     "The October 2025 real price is missing — CPI was never published " +
     "that month — and is shown as a gap, not interpolated.",
-    repChart(data, (w, ep) => w.monthly.months.map((x, i) => [x, w.monthly.real[i]]),
+    view => repChart(data, (w, ep) => w.monthly.months.map((x, i) => [x, w.monthly.real[i]]),
       { yLabel: "change vs peak (%)",
-        callout: monthlyCallout(ep => ep.monthly_peak_months.real) }),
+        callout: monthlyCallout(ep => ep.monthly_peak_months.real), view }),
     provenanceHTML(src, ["price_nominal", "cpi"])));
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "CAPE — change vs peak (%)",
     "Shiller cyclically-adjusted P/E: price divided by the 10-year " +
     "average of inflation-adjusted earnings. Each line is measured " +
@@ -758,11 +979,11 @@ function renderMarket(data) {
     "table below and the dot chart after it." +
     (F.edges.cape_last ? " CAPE is published through " +
       monthLong(F.edges.cape_last) + ", so the current episode's line ends there." : ""),
-    repChart(data, (w) => w.monthly.months.map((x, i) => [x, w.monthly.cape[i]]),
+    view => repChart(data, (w) => w.monthly.months.map((x, i) => [x, w.monthly.cape[i]]),
       { yLabel: "change vs peak (%)",
-        callout: monthlyCallout(ep => ep.monthly_peak_months.cape) }),
+        callout: monthlyCallout(ep => ep.monthly_peak_months.cape), view }),
     provenanceHTML(src, "cape")));
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "Trailing P/E — change vs peak (%)",
     "Price divided by trailing-12-month reported (GAAP) earnings. " +
     "Each line is measured from that episode's own P/E peak month — " +
@@ -779,9 +1000,9 @@ function renderMarket(data) {
     "far larger than anything else on this chart, so the axis is " +
     "capped at +100%: the 2007 line leaves the top of the scale and " +
     "its true peak is labelled instead of being clipped silently.",
-    repChart(data, (w) => w.monthly.months.map((x, i) => [x, w.monthly.pe[i]]),
+    view => repChart(data, (w) => w.monthly.months.map((x, i) => [x, w.monthly.pe[i]]),
       { yLabel: "change vs peak (%)", yDomain: [-100, 100], capLabel: true,
-        callout: monthlyCallout(ep => ep.monthly_peak_months.pe) }),
+        callout: monthlyCallout(ep => ep.monthly_peak_months.pe), view }),
     provenanceHTML(src, "pe_trailing")));
   renderCapeAtPeak(data);
 }
@@ -812,10 +1033,15 @@ function renderCapeAtPeak(data) {
       date: ep.monthly_peak_months.cape,
     }))
     .filter(d => d.cape != null);
-  const fig = withLevels.length ? basePlot({
+  const capeFull = withLevels.length
+    ? niceDomain(0, Math.max(...withLevels.map(d => d.cape))) : [0, 1];
+  const makeFig = (view) => {
+    if (!withLevels.length) return null;
+    const fig = basePlot({
     width: 1020, height: 340,
     marginLeft: 90, marginRight: 20, marginTop: 14, marginBottom: 40,
-    x: { label: "CAPE at peak", grid: true, tickSize: 0 },
+    x: { label: "CAPE at peak", grid: true, tickSize: 0,
+      domain: view && view.x ? view.x : capeFull },
     /* The y values are episode names — an ordinal scale. Say so
        explicitly: otherwise Plot warns that "1929" and "1987" look
        like numbers, and renders its warning badge on this chart. */
@@ -839,55 +1065,62 @@ function renderCapeAtPeak(data) {
         sort: { y: "x", reverse: true },
       }),
     ],
-  }) : null;
-  host.appendChild(chartCard(
+    });
+    /* Zoom wrapper mapping: x is CAPE level here, not months; the
+       y scale is ordinal episode names, so there is no y zoom. */
+    fig.__xDomain = view && view.x ? view.x : capeFull;
+    fig.__yDomain = null;
+    fig.__geom = { width: 1020, height: 340, ml: 90, mr: 20, mt: 14, mb: 40 };
+    return fig;
+  };
+  host.appendChild(zoomableCard(
     "CAPE at each peak — was the market expensive?",
     "One dot per representative episode, at its own CAPE peak month. " +
     capeRankSentence(data) + "The full " +
     "eighteen-crisis levels are in the table below.",
-    fig, provenanceHTML(data.meta.sources, "cape")));
+    makeFig, provenanceHTML(data.meta.sources, "cape"), "CAPE"));
 }
 
 function renderMacro(data) {
   const host = document.getElementById("macro");
   host.innerHTML = repLegend(data);
   const peakMonthOf = ep => ep.peak_date.slice(0, 7) + "-01";
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "Unemployment around market peaks",
     "Civilian unemployment rate, percent, in the same ±36-month " +
     "windows around each market peak. The 1929 line is missing — the " +
     "series starts in 1948. Nulls where the series had not started; " +
     "never backfilled.",
-    repChart(data, (w) => w.macro.months.map((x, i) => [x, w.macro.unrate[i]]),
+    view => repChart(data, (w) => w.macro.months.map((x, i) => [x, w.macro.unrate[i]]),
       { yLabel: "unemployment rate (%)", pct: false, annotate: false,
         callout: (last, ep) => {
           const when = monthLabel(addMonths(peakMonthOf(ep), Math.round(last.x)));
           return `${when} · ${fmt(last.v, 1)}%`;
-        } }),
+        }, view }),
     provenanceHTML(data.meta.sources, "unrate")));
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "Federal funds rate around market peaks",
     "Effective federal funds rate, percent. The 1929 line is missing — " +
     "the series starts in July 1954, after 1929's whole window. Nulls " +
     "where the series had not started; never backfilled.",
-    repChart(data, (w) => w.macro.months.map((x, i) => [x, w.macro.fedfunds[i]]),
+    view => repChart(data, (w) => w.macro.months.map((x, i) => [x, w.macro.fedfunds[i]]),
       { yLabel: "federal funds rate (%)", pct: false, annotate: false,
         callout: (last, ep) => {
           const when = monthLabel(addMonths(peakMonthOf(ep), Math.round(last.x)));
           return `${when} · ${fmt(last.v, 2)}%`;
-        } }),
+        }, view }),
     provenanceHTML(data.meta.sources, "fedfunds")));
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "CPI inflation around market peaks",
     "Year-on-year percent change in NSA CPI. Null where the October " +
     "2025 CPI was never published (it enters both the October 2025 " +
     "and October 2026 readings).",
-    repChart(data, (w) => w.macro.months.map((x, i) => [x, w.macro.cpi_yoy[i]]),
+    view => repChart(data, (w) => w.macro.months.map((x, i) => [x, w.macro.cpi_yoy[i]]),
       { yLabel: "CPI inflation, YoY (%)", pct: false, annotate: false,
         callout: (last, ep) => {
           const when = monthLabel(addMonths(peakMonthOf(ep), Math.round(last.x)));
           return `${when} · ${fmt(last.v, 1)}%`;
-        } }),
+        }, view }),
     provenanceHTML(data.meta.sources, "cpi")));
 }
 
@@ -990,7 +1223,7 @@ function renderGdpBea(data) {
     const what = last.v === 0 ? "at peak" : `${fmtSigned(last.v, 1)}%`;
     return `${when} · ${what}`;
   };
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "Real GDP per capita — change vs peak (%)",
     "The six representative episodes with BEA data, quarterly " +
     "observations plotted at their month offsets from the peak " +
@@ -1010,19 +1243,19 @@ function renderGdpBea(data) {
     "404s. Episodes whose GDP never fell inside the window are " +
     "labelled with their value at the end of the window instead of " +
     "a trough.",
-    repChart(data, (w) => (w.gdp.gdpc1_pc || []).map((v, i) => [w.gdp.months[i], v]),
+    view => repChart(data, (w) => (w.gdp.gdpc1_pc || []).map((v, i) => [w.gdp.months[i], v]),
       { yLabel: "change vs peak (%)",
-        callout: (last, ep) => qtrLabel(ep, last) }),
+        callout: (last, ep) => qtrLabel(ep, last), view }),
     provenanceHTML(g.meta.sources, "gdpc1")));
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "Real GDP (aggregate) — change vs peak (%)",
     "The same six episodes, aggregate real GDP rather than per " +
     "capita — its own chart, on the same months-from-peak axis and " +
     "the same percent-change scale, so the two read side by side " +
     "without sharing a chart.",
-    repChart(data, (w) => (w.gdp.gdpc1 || []).map((v, i) => [w.gdp.months[i], v]),
+    view => repChart(data, (w) => (w.gdp.gdpc1 || []).map((v, i) => [w.gdp.months[i], v]),
       { yLabel: "change vs peak (%)",
-        callout: (last, ep) => qtrLabel(ep, last) }),
+        callout: (last, ep) => qtrLabel(ep, last), view }),
     provenanceHTML(g.meta.sources, "gdpc1")));
   const rows = g.episodes.map(e => `<tr>
     <td><strong>${esc(e.peak_quarter)}</strong></td>
@@ -1051,26 +1284,26 @@ function renderGdpHist(data) {
   const rep = data.representative;
   const histEps = rep.episodes.filter(ep => rep.windows[ep.id].gdp.panel === "historical");
   host.innerHTML = repLegend(data, histEps);
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "Maddison GDP per capita — change vs peak (%)",
     "The one representative episode before 1947: 1929. Annual data, " +
     "yearly observations plotted at their month offsets from the peak " +
     "year (−36 to +36 months, 12 months apart); the line's peak sits " +
     "at month 0. " +
     esc(g.meta.break_note || ""),
-    repChart(data, (w) => (w.gdp.gdppc || []).map((v, i) => [w.gdp.months[i], v]),
+    view => repChart(data, (w) => (w.gdp.gdppc || []).map((v, i) => [w.gdp.months[i], v]),
       { yLabel: "change vs peak (%)",
-        callout: null }),
+        callout: null, view }),
     provenanceHTML(g.meta.sources, "gdppc")));
-  host.appendChild(chartCard(
+  host.appendChild(zoomableCard(
     "MeasuringWorth real GDP (aggregate) — change vs peak (%)",
     "The MeasuringWorth aggregate as a cross-check on the Maddison " +
     "per-capita chart above — its own chart, on the same " +
     "months-from-peak axis and the same percent-change scale, not a " +
     "second line on the same chart.",
-    repChart(data, (w) => (w.gdp.mw_real_gdp || []).map((v, i) => [w.gdp.months[i], v]),
+    view => repChart(data, (w) => (w.gdp.mw_real_gdp || []).map((v, i) => [w.gdp.months[i], v]),
       { yLabel: "change vs peak (%)",
-        callout: null }),
+        callout: null, view }),
     provenanceHTML(g.meta.sources, ["gdppc", "mw_real_gdp"])));
   const rows = g.episodes.map(e => `<tr>
     <td><strong>${esc(String(e.peak_year))}</strong></td>
@@ -1623,5 +1856,20 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
     boot().catch(fail);
   }
 });
+
+// Analysis sections sit collapsed below the charts. A link to a
+// section inside a closed <details> must open it, or the anchor
+// lands on a summary line with the content still hidden.
+function openDetailsForHash() {
+  if (!location.hash) return;
+  const el = document.getElementById(location.hash.slice(1));
+  const det = el && el.closest("details");
+  if (det && !det.open) {
+    det.open = true;
+    el.scrollIntoView();
+  }
+}
+window.addEventListener("hashchange", openDetailsForHash);
+openDetailsForHash();
 
 boot().catch(fail);

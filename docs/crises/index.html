@@ -51,6 +51,29 @@
   .answer-text { font-size: 1.05rem; line-height: 1.55; margin: 0 0 0.5rem; }
   /* What-changed motion note: one or two lines under the answer box. */
   .what-changed { font-size: 1rem; line-height: 1.55; margin: 0.5rem 0 1rem; }
+  /* Chart zoom: controls row above each chart, drag rectangle over
+     it. Square corners, like the charts. */
+  .zoom-controls { display: flex; align-items: center; gap: 0.4rem;
+    flex-wrap: wrap; margin: 0.2rem 0 0.3rem; font-size: 0.85rem; }
+  .zoom-hint { color: var(--muted, #75705f); margin-right: auto; }
+  .zoom-readout { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .zoom-host { position: relative; cursor: crosshair; touch-action: pan-y; }
+  .zoom-host:focus-visible { outline: 2px solid #2166ac; outline-offset: 2px; }
+  .zoom-box { position: absolute; border: 1px solid #2166ac;
+    background: rgba(33, 102, 172, 0.12); pointer-events: none; }
+  /* Charts first: one-line caption under each chart heading. */
+  .chart-cap { color: var(--muted, #75705f); font-size: 0.92rem;
+    margin: 0.2rem 0 1rem; }
+  /* Analysis below the charts, collapsed. The summary is the
+     heading; the section's own h3 is hidden to avoid saying it
+     twice. */
+  .analysis-details { border-top: 1px solid var(--line, #d8d2c4);
+    padding: 0.35rem 0; }
+  .analysis-details > summary { cursor: pointer;
+    font-family: Newsreader, Georgia, serif; font-size: 1.15rem;
+    font-weight: 600; padding: 0.55rem 0; }
+  .analysis-details > summary:hover { color: var(--accent-ink, #2166ac); }
+  .analysis-details section > h3 { display: none; }
 </style>
 <script>
   // Set theme before first paint to avoid a flash.
@@ -83,18 +106,10 @@
   <header class="pulse-hero">
     <p class="kicker">Comparing Crises · market crashes &amp; recessions since 1871</p>
     <h1>Every crash on the same scale, <span class="tick">▮</span> and what GDP did</h1>
-    <p class="lede">Seven representative crashes since 1929, each on its own
-      scale — daily closing prices, real prices, CAPE and P/E at each
-      peak, each on its own chart — and what GDP per capita did around
-      them, in two panels that are deliberately not joined: BEA
-      quarterly accounts from 1947, and Maddison's historical annual
-      estimates before that. Every chart's x-axis is months from
-      peak, −36 to +36, and every line's peak sits at month 0, the
-      origin of every chart. The full list of eighteen crises the
-      rule finds since 1871 stays in the table below the charts. The
-      current episode starts at the latest high to date, not
-      a confirmed peak — and it is the line to watch if the AI buildout unwinds:
-      the only episode still in progress, with no trough and no recovery yet.</p>
+    <p class="lede">Seven crashes since 1929 and the current fall,
+      every peak at month 0. Percent change vs peak, months −36 to +36.
+      Drag any chart to zoom; click a legend episode to hide it
+      everywhere.</p>
   </header>
 </div>
 
@@ -105,50 +120,142 @@
     <section id="top-line-sec" aria-label="Top-line answer">
       <div id="top-line"></div>
       <div id="what-changed"></div>
-      <h3>Watched markers</h3>
-      <p class="blurb">Three markers would change the picture — a rising P/E,
-        widening credit, rising unemployment. Each row shows the current
-        value, the threshold that fires it, and where it was a week and
-        a month ago. P/E and unemployment are monthly series, so they
-        have no weekly value; HY OAS is daily, so it has both.</p>
+      <h3>Watched markers — none fired means no crash signal yet</h3>
       <div id="marker-dashboard"></div>
     </section>
-
+    <section id="market-sec">
+      <h3>Market crises, change vs peak</h3>
+      <p class="chart-cap">Price and valuation at each peak. Trough depth labelled.</p>
+      <div id="market"></div>
+      <div id="cape-peak"></div>
+    </section>
+    <section id="macro-sec">
+      <h3>Macro backdrop around market peaks</h3>
+      <p class="chart-cap">Jobs, policy rate and inflation around each peak.</p>
+      <div id="macro"></div>
+    </section>
+    <section id="gdp-bea-sec">
+      <h3>GDP: BEA quarterly, 1947–present</h3>
+      <p class="chart-cap">Quarterly GDP since 1947, percent vs peak quarter.</p>
+      <div id="gdp-bea"></div>
+    </section>
+    <section id="gdp-hist-sec">
+      <h3>GDP: historical annual, before 1947</h3>
+      <p class="chart-cap">Annual GDP before 1947. Estimated; not joined to the BEA panel.</p>
+      <div id="gdp-hist"></div>
+    </section>
+    <h3 style="margin-top:2.5rem">Analysis and method</h3>
+    <p class="chart-cap">Everything that was above the charts,
+      collapsed. Open what you want.</p>
+    <details class="analysis-details"><summary>The seven episodes, and how to read the charts</summary>
+    <section id="episodes-sec" aria-label="The seven episodes and how to read the charts">
+      <h3>The seven episodes, and how to read every chart</h3>
+      <p class="blurb">Seven representative episodes, chosen because they are the
+        known crises: <strong>1929</strong> (deepest fall),
+        <strong>1973–74</strong> (stagflation, the slow grind),
+        <strong>1987</strong> (fastest crash before 2020, no recession behind
+        it), <strong>Dot-com</strong> (the most expensive market ever by CAPE —
+        price divided by ten years of inflation-adjusted earnings),
+        <strong>Financial crisis</strong> (deepest fall since 1929),
+        <strong>COVID</strong> (fastest crash and fastest recovery), and
+        <strong>Current (2026)</strong> — dashed navy, starting at the
+        latest high to date rather than a confirmed peak: the line to watch if the AI buildout unwinds. 2022 was considered and left out of the
+        charts (it is compared in text below): its fall was the
+        shallowest of the set and its shape duplicates 1973–74. The full list
+        of eighteen crises the rule finds since 1871 is in the table further
+        down.</p>
+      <p class="blurb">Every chart reads the same way. The x-axis is months
+        from the peak: month 0 is the peak, negative months are the run-up,
+        positive months the fall and recovery. The y-axis is percent change
+        vs the peak value: 0 at the peak, −50% is half the peak value.
+        <strong>Drag on any chart to zoom in</strong>; double-click or Reset
+        restores the full −36 to +36 months. Click an episode in the legend
+        to hide it on every chart — click again to bring it back, or use
+        Show all.</p>
+    </section>
+    </details>
+    <details class="analysis-details"><summary>What would change the answer</summary>
     <section id="what-would-change-sec" aria-label="What would change the answer">
       <h3>What would change the answer</h3>
       <div id="what-would-change"></div>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>Is this time different? — verdict by dimension</summary>
+    <section id="context-sec">
+      <h3>Is this time different?</h3>
+      <p class="blurb">The charts above show the shape of each fall. They do not
+        answer the question the current episode raises: the market is
+        down from its latest high to date — is this the start of
+        something like 2000 or 2007, or nothing like them? This section
+        does the comparison with numbers, one dimension at a time, from
+        the data this site already measures. Every figure is recomputed
+        at every daily build, so the "where are we" numbers stay
+        current; the verdicts follow the rules stated in the
+        methodology, not anyone's judgement.</p>
+      <div id="context"></div>
+    </section>
+    </details>
+    <details class="analysis-details"><summary>Supporting evidence</summary>
+    <section id="evidence-sec" aria-label="Supporting evidence">
+      <h3>Supporting evidence</h3>
+      <p class="blurb">Five further checks on the same question, each with its
+        own headline: the 2022 comparison, how often falls like this became
+        crashes, whether a recession is the difference, which past falls
+        looked most like this one, which warning signs are on, and what the
+        Fed and the budget were doing. They support the answer above; none
+        of them replaces it.</p>
+    </section>
+    </details>
+    <details class="analysis-details"><summary>The 2022 false alarm</summary>
     <section id="false-alarm-2022-sec" aria-label="The 2022 false alarm">
       <h3>The 2022 false alarm: is this 2022 again?</h3>
       <div id="false-alarm-2022"></div>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>How often a 10% fall becomes a crash</summary>
     <section id="base-rate-sec" aria-label="How often a 10% fall becomes a crash">
       <h3>How often a 10% fall becomes a crash</h3>
       <div id="base-rate"></div>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>Does a recession turn the fall into a crash?</summary>
     <section id="recession-sec" aria-label="Does a recession turn the fall into a crash?">
       <h3>Does a recession turn the fall into a crash?</h3>
       <div id="recession"></div>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>Which past falls looked most like this one?</summary>
     <section id="analogs-sec" aria-label="Which past falls looked most like this one?">
       <h3>Which past falls looked most like this one?</h3>
       <div id="analogs"></div>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>Warning signs: which are on, and did they work before?</summary>
     <section id="warnings-sec" aria-label="Which warning signs are on, and did they work before?">
       <h3>Which warning signs are on, and did they work before?</h3>
       <div id="warnings"></div>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>Backdrop: the Fed and the budget</summary>
     <section id="backdrop-sec" aria-label="What the Fed and the budget were doing">
       <h3>What the Fed and the budget were doing</h3>
       <div id="backdrop"></div>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>The eighteen-crisis table</summary>
+    <section id="table-sec">
+      <h3>The crisis table</h3>
+      <p class="blurb">Peak, trough, depth, time to trough, time to regain the
+        peak, and valuation at the peak — the numbers behind the charts.
+        All eighteen crises the rule finds, on monthly-average prices.
+        The color chip marks the seven charted episodes in their chart
+        colors; the 2020 (COVID) episode has no row here — it misses the
+        20% rule on monthly averages — but it is plotted in the charts
+        above from daily closes.</p>
+      <div id="crisis-table"></div>
+    </section>
+    </details>
+    <details class="analysis-details"><summary>The crisis rule</summary>
     <section id="rule-sec">
       <h3>The rule</h3>
       <p class="mom-read" id="read"></p>
@@ -175,96 +282,19 @@
         containing the market peak where it has none. The exact peak dates,
         search windows, and depths are in the methodology.</p>
     </section>
-
-    <section id="market-sec">
-      <h3>Market crises, change vs peak</h3>
-      <p class="blurb">Seven representative episodes, months −36 to +36 around the peak,
-        one chart per quantity. Every chart shows percent change vs
-        the peak value — 0 at the peak, negative below it, positive above
-        it — and every line's peak sits at month 0. The charts show seven
-        episodes for readability; the full list of eighteen is in the table
-        below. The seven are the known crises, each in for a reason:
-        <strong>1929</strong> (deepest fall), <strong>1973–74</strong>
-        (stagflation, the slow grind), <strong>1987</strong> (fastest crash
-        before 2020, no recession behind it), <strong>Dot-com</strong> (the
-        most expensive market ever by CAPE), <strong>Financial crisis</strong>
-        (deepest fall since 1929), <strong>COVID</strong> (fastest crash and
-        fastest recovery of all), and the <strong>Current (2026)</strong>
-        episode — the live one to watch. 2022 was considered and left out:
-        its fall was the shallowest of the set and its slow-grind shape
-        duplicates 1973–74. The current episode is dashed navy.
-        Click an episode in the legend to hide it on every chart — click
-        again to bring it back, or use Show all.</p>
-      <div id="market"></div>
-      <div id="cape-peak"></div>
-    </section>
-
-    <section id="context-sec">
-      <h3>Is this time different?</h3>
-      <p class="blurb">The charts above show the shape of each fall. They do not
-        answer the question the current episode raises: the market is
-        down from its latest high to date — is this the start of
-        something like 2000 or 2007, or nothing like them? This section
-        does the comparison with numbers, one dimension at a time, from
-        the data this site already measures. Every figure is recomputed
-        at every daily build, so the "where are we" numbers stay
-        current; the verdicts follow the rules stated in the
-        methodology, not anyone's judgement.</p>
-      <div id="context"></div>
-    </section>
-
-    <section id="table-sec">
-      <h3>The crisis table</h3>
-      <p class="blurb">Peak, trough, depth, time to trough, time to regain the
-        peak, and valuation at the peak — the numbers behind the charts.
-        All eighteen crises the rule finds, on monthly-average prices.
-        The color chip marks the seven charted episodes in their chart
-        colors; the 2020 (COVID) episode has no row here — it misses the
-        20% rule on monthly averages — but it is plotted in the charts
-        above from daily closes.</p>
-      <div id="crisis-table"></div>
-    </section>
-
-    <section id="macro-sec">
-      <h3>Macro backdrop around market peaks</h3>
-      <p class="blurb">Unemployment, the federal funds rate, and CPI inflation
-        in the same ±36-month windows around each market peak, each on its
-        own chart, for the same seven episodes. Nulls where a series had not started; never backfilled.</p>
-      <div id="macro"></div>
-    </section>
-
-    <section id="gdp-bea-sec">
-      <h3>GDP: BEA quarterly, 1947–present</h3>
-      <p class="blurb">Real GDP per capita around the six representative episodes
-        with BEA data, ±36 months around the peak quarter — quarterly
-        observations, 3 months apart, each quantity on its own chart.
-        The table below the charts lists all twelve NBER recessions since
-        1948. This panel and the historical panel below are separate: the 1947
-        join is a visible break, not a splice — different units, different
-        methods, different frequency.</p>
-      <div id="gdp-bea"></div>
-    </section>
-
-    <section id="gdp-hist-sec">
-      <h3>GDP: historical annual, before 1947</h3>
-      <p class="blurb">The one representative episode before 1947: 1929.
-        Annual data, ±36 months around the peak year — yearly observations,
-        12 months apart, each quantity on its own chart. The table below
-        lists all twenty-two NBER recessions before 1947. Pre-1947 numbers are historical estimates, not BEA accounts.</p>
-      <div id="gdp-hist"></div>
-    </section>
-
+    </details>
+    <details class="analysis-details"><summary>What the rule misses</summary>
     <section id="misses-sec">
       <h3>What the rule misses</h3>
       <p class="blurb">Four well-known falls do not meet the 20% bar on
-        monthly-average data. They are not plotted as crises in the table
-        below; they are listed here so the rule's blind spot is visible.
+        monthly-average data. They are not rows in the crisis table; they are listed here so the rule's blind spot is visible.
         The reason in every case is the same: monthly averaging smooths
         intra-month falls. 2020 is plotted in the charts above anyway,
         from daily closes.</p>
       <div id="misses"></div>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>Caveats and methodology</summary>
     <section id="honesty-sec" class="honesty">
       <h3>What to be careful about</h3>
       <p><strong>Daily closes on the charts, monthly averages in the table.</strong>
@@ -349,13 +379,15 @@
         built: the NBER site was down on the build date, and Historical
         Statistics of the United States is paywalled — neither is claimed.</p>
     </section>
-
+    </details>
+    <details class="analysis-details"><summary>Unverified items</summary>
     <section id="unverified-sec">
       <h3>Unverified items</h3>
       <p class="blurb">What could not be checked at build time, stated rather
         than papered over.</p>
       <div id="unverified"></div>
     </section>
+    </details>
 
     <div class="pulse-foot">
       <p>Comparing Crises is the long-run companion to the

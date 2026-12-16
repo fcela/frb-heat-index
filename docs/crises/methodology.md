@@ -710,6 +710,29 @@ below the line. The other three are not plotted anywhere.
   visible label. The crisis table and the "Is this time different?"
   verdicts are not affected by hiding: the table is the full record of
   all eighteen crises, and the verdicts are computed from the bundle.
+- **Every chart is zoomable, reader-side only.** Dragging a rectangle
+  on a chart zooms to it; a mostly-horizontal drag zooms the months
+  only and the value scale refits to the window, a tall drag zooms
+  values too. Double-click, Escape, or Reset restores the full
+  −36..+36 window; +/− buttons and keys zoom around the centre and
+  arrow keys pan. The CAPE-at-peak dot chart zooms on its CAPE axis.
+  Zoom is per chart, survives legend toggles, and is never written
+  into the bundle; the default view, the data, and every computed
+  number are unchanged. Trough labels and the current-episode
+  callout are placed against the zoomed scales and shown only when
+  their point is inside the window, so zooming never leaves a label
+  pointing at a point off screen.
+- **Page order.** Charts first: the current answer, what changed,
+  and the marker dashboard, then all twelve charts with one-line
+  captions. Every analysis and method section — the seven episodes
+  and how to read a chart, what would change the answer, the
+  dimension-by-dimension verdict, supporting evidence (2022
+  comparison, base rates, recession split, closest past falls,
+  warning signs, Fed and budget backdrop), the crisis table, the
+  rule, and the caveats — sits below the charts, collapsed, and
+  opens on click. Nothing was removed to get the charts up top;
+  the text is demoted, not deleted. A link to a collapsed section
+  opens it.
 - **Normalization is percent change vs peak, exactly 0.0 at the peak
   offset** for every rebased window (asserted at every build, along with
   depths recomputed from the series): y[t] / y[peak] − 1, in percent.
