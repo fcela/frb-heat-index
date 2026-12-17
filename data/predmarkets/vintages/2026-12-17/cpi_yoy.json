@@ -1,0 +1,2115 @@
+{
+ "schema_version": 1,
+ "key": "cpi_yoy",
+ "series_ticker": "KXCPIYOY",
+ "vintage_date": "2026-12-17",
+ "snapshot_at_utc": "2026-12-17T12:44:19+00:00",
+ "events": [
+  {
+   "event_ticker": "KXCPIYOY-26SEP",
+   "title": "Inflation in September 2026 (CPI YoY)",
+   "close_time": "2026-10-14T12:29:00+00:00",
+   "ladder_date": "2026-10-14",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.1",
+     "strike": "3.1",
+     "level": 3.1,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.2",
+     "strike": "3.2",
+     "level": 3.2,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.3",
+     "strike": "3.3",
+     "level": 3.3,
+     "price": 0.98,
+     "volume": 1100.46
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.4",
+     "strike": "3.4",
+     "level": 3.4,
+     "price": 0.95,
+     "volume": 2558.73
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.5",
+     "strike": "3.5",
+     "level": 3.5,
+     "price": 0.86,
+     "volume": 3743.85
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.6",
+     "strike": "3.6",
+     "level": 3.6,
+     "price": 0.43,
+     "volume": 8267.75
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.7",
+     "strike": "3.7",
+     "level": 3.7,
+     "price": 0.18,
+     "volume": 9051.23
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.8",
+     "strike": "3.8",
+     "level": 3.8,
+     "price": 0.03,
+     "volume": 4808.85
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T3.9",
+     "strike": "3.9",
+     "level": 3.9,
+     "price": 0.01,
+     "volume": 476.52
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.0",
+     "strike": "4.0",
+     "level": 4.0,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.1",
+     "strike": "4.1",
+     "level": 4.1,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.2",
+     "strike": "4.2",
+     "level": 4.2,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.3",
+     "strike": "4.3",
+     "level": 4.3,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.4",
+     "strike": "4.4",
+     "level": 4.4,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.5",
+     "strike": "4.5",
+     "level": 4.5,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.6",
+     "strike": "4.6",
+     "level": 4.6,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.7",
+     "strike": "4.7",
+     "level": 4.7,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.8",
+     "strike": "4.8",
+     "level": 4.8,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T4.9",
+     "strike": "4.9",
+     "level": 4.9,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26SEP-T5.0",
+     "strike": "5.0",
+     "level": 5.0,
+     "price": 0.01,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.1,
+      "mass": 0.0
+     },
+     {
+      "low": 3.1,
+      "high": 3.2,
+      "mass": 0.0
+     },
+     {
+      "low": 3.2,
+      "high": 3.3,
+      "mass": 0.01020408163265307
+     },
+     {
+      "low": 3.3,
+      "high": 3.4,
+      "mass": 0.03061224489795921
+     },
+     {
+      "low": 3.4,
+      "high": 3.5,
+      "mass": 0.09183673469387751
+     },
+     {
+      "low": 3.5,
+      "high": 3.6,
+      "mass": 0.4387755102040816
+     },
+     {
+      "low": 3.6,
+      "high": 3.7,
+      "mass": 0.25510204081632654
+     },
+     {
+      "low": 3.7,
+      "high": 3.8,
+      "mass": 0.15306122448979592
+     },
+     {
+      "low": 3.8,
+      "high": 3.9,
+      "mass": 0.02040816326530612
+     },
+     {
+      "low": 3.9,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.1,
+      "mass": 0.0
+     },
+     {
+      "low": 4.1,
+      "high": 4.2,
+      "mass": 0.0
+     },
+     {
+      "low": 4.2,
+      "high": 4.3,
+      "mass": 0.0
+     },
+     {
+      "low": 4.3,
+      "high": 4.4,
+      "mass": 0.0
+     },
+     {
+      "low": 4.4,
+      "high": 4.5,
+      "mass": 0.0
+     },
+     {
+      "low": 4.5,
+      "high": 4.6,
+      "mass": 0.0
+     },
+     {
+      "low": 4.6,
+      "high": 4.7,
+      "mass": 0.0
+     },
+     {
+      "low": 4.7,
+      "high": 4.8,
+      "mass": 0.0
+     },
+     {
+      "low": 4.8,
+      "high": 4.9,
+      "mass": 0.0
+     },
+     {
+      "low": 4.9,
+      "high": 5.0,
+      "mass": 0.0
+     },
+     {
+      "low": 5.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 3.4099999999999997,
+     "q25": 3.526744186046512,
+     "q50": 3.583720930232558,
+     "q75": 3.6700000000000004,
+     "q95": 3.7806666666666664
+    },
+    "mean": 3.5938775510204084,
+    "variance": 0.011646189087880066
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-26NOV",
+   "title": "CPI YoY in November",
+   "close_time": "2026-12-10T13:29:00+00:00",
+   "ladder_date": "2026-12-10",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.1",
+     "strike": "3.1",
+     "level": 3.1,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.2",
+     "strike": "3.2",
+     "level": 3.2,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.3",
+     "strike": "3.3",
+     "level": 3.3,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.4",
+     "strike": "3.4",
+     "level": 3.4,
+     "price": 0.99,
+     "volume": 11262.4
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.5",
+     "strike": "3.5",
+     "level": 3.5,
+     "price": 0.92,
+     "volume": 17467.28
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.6",
+     "strike": "3.6",
+     "level": 3.6,
+     "price": 0.69,
+     "volume": 15500.36
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.7",
+     "strike": "3.7",
+     "level": 3.7,
+     "price": 0.31,
+     "volume": 14172.71
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.8",
+     "strike": "3.8",
+     "level": 3.8,
+     "price": 0.08,
+     "volume": 3590.07
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T3.9",
+     "strike": "3.9",
+     "level": 3.9,
+     "price": 0.02,
+     "volume": 5844.34
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.0",
+     "strike": "4.0",
+     "level": 4.0,
+     "price": 0.01,
+     "volume": 250.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.1",
+     "strike": "4.1",
+     "level": 4.1,
+     "price": 0.01,
+     "volume": 2337.97
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.2",
+     "strike": "4.2",
+     "level": 4.2,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.3",
+     "strike": "4.3",
+     "level": 4.3,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.4",
+     "strike": "4.4",
+     "level": 4.4,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.5",
+     "strike": "4.5",
+     "level": 4.5,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.6",
+     "strike": "4.6",
+     "level": 4.6,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.7",
+     "strike": "4.7",
+     "level": 4.7,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.8",
+     "strike": "4.8",
+     "level": 4.8,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T4.9",
+     "strike": "4.9",
+     "level": 4.9,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26NOV-T5.0",
+     "strike": "5.0",
+     "level": 5.0,
+     "price": 0.01,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.1,
+      "mass": 0.0
+     },
+     {
+      "low": 3.1,
+      "high": 3.2,
+      "mass": 0.0
+     },
+     {
+      "low": 3.2,
+      "high": 3.3,
+      "mass": 0.0
+     },
+     {
+      "low": 3.3,
+      "high": 3.4,
+      "mass": 0.0
+     },
+     {
+      "low": 3.4,
+      "high": 3.5,
+      "mass": 0.07142857142857138
+     },
+     {
+      "low": 3.5,
+      "high": 3.6,
+      "mass": 0.2346938775510205
+     },
+     {
+      "low": 3.6,
+      "high": 3.7,
+      "mass": 0.38775510204081626
+     },
+     {
+      "low": 3.7,
+      "high": 3.8,
+      "mass": 0.2346938775510204
+     },
+     {
+      "low": 3.8,
+      "high": 3.9,
+      "mass": 0.061224489795918366
+     },
+     {
+      "low": 3.9,
+      "high": 4.0,
+      "mass": 0.010204081632653062
+     },
+     {
+      "low": 4.0,
+      "high": 4.1,
+      "mass": 0.0
+     },
+     {
+      "low": 4.1,
+      "high": 4.2,
+      "mass": 0.0
+     },
+     {
+      "low": 4.2,
+      "high": 4.3,
+      "mass": 0.0
+     },
+     {
+      "low": 4.3,
+      "high": 4.4,
+      "mass": 0.0
+     },
+     {
+      "low": 4.4,
+      "high": 4.5,
+      "mass": 0.0
+     },
+     {
+      "low": 4.5,
+      "high": 4.6,
+      "mass": 0.0
+     },
+     {
+      "low": 4.6,
+      "high": 4.7,
+      "mass": 0.0
+     },
+     {
+      "low": 4.7,
+      "high": 4.8,
+      "mass": 0.0
+     },
+     {
+      "low": 4.8,
+      "high": 4.9,
+      "mass": 0.0
+     },
+     {
+      "low": 4.9,
+      "high": 5.0,
+      "mass": 0.0
+     },
+     {
+      "low": 5.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 3.47,
+     "q25": 3.5760869565217392,
+     "q50": 3.65,
+     "q75": 3.723913043478261,
+     "q95": 3.835
+    },
+    "mean": 3.6510204081632653,
+    "variance": 0.010917326114119111
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-26DEC",
+   "title": "CPI YoY in December",
+   "close_time": "2027-01-13T13:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.99,
+     "volume": 18232.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.1",
+     "strike": "3.1",
+     "level": 3.1,
+     "price": 0.97,
+     "volume": 2422.92
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.2",
+     "strike": "3.2",
+     "level": 3.2,
+     "price": 0.78,
+     "volume": 2775.03
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.3",
+     "strike": "3.3",
+     "level": 3.3,
+     "price": 0.44,
+     "volume": 16947.97
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.4",
+     "strike": "3.4",
+     "level": 3.4,
+     "price": 0.09,
+     "volume": 7449.69
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.5",
+     "strike": "3.5",
+     "level": 3.5,
+     "price": 0.03,
+     "volume": 1971.73
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.6",
+     "strike": "3.6",
+     "level": 3.6,
+     "price": 0.02,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.7",
+     "strike": "3.7",
+     "level": 3.7,
+     "price": 0.02,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.8",
+     "strike": "3.8",
+     "level": 3.8,
+     "price": 0.02,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T3.9",
+     "strike": "3.9",
+     "level": 3.9,
+     "price": 0.02,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.0",
+     "strike": "4.0",
+     "level": 4.0,
+     "price": 0.01,
+     "volume": 20.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.1",
+     "strike": "4.1",
+     "level": 4.1,
+     "price": 0.02,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.2",
+     "strike": "4.2",
+     "level": 4.2,
+     "price": 0.02,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.3",
+     "strike": "4.3",
+     "level": 4.3,
+     "price": 0.01,
+     "volume": 2.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.4",
+     "strike": "4.4",
+     "level": 4.4,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.5",
+     "strike": "4.5",
+     "level": 4.5,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.6",
+     "strike": "4.6",
+     "level": 4.6,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.7",
+     "strike": "4.7",
+     "level": 4.7,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.8",
+     "strike": "4.8",
+     "level": 4.8,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T4.9",
+     "strike": "4.9",
+     "level": 4.9,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-26DEC-T5.0",
+     "strike": "5.0",
+     "level": 5.0,
+     "price": 0.01,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 3.0,
+      "mass": 0.01020408163265307
+     },
+     {
+      "low": 3.0,
+      "high": 3.1,
+      "mass": 0.02040816326530614
+     },
+     {
+      "low": 3.1,
+      "high": 3.2,
+      "mass": 0.1938775510204081
+     },
+     {
+      "low": 3.2,
+      "high": 3.3,
+      "mass": 0.34693877551020413
+     },
+     {
+      "low": 3.3,
+      "high": 3.4,
+      "mass": 0.35714285714285715
+     },
+     {
+      "low": 3.4,
+      "high": 3.5,
+      "mass": 0.061224489795918366
+     },
+     {
+      "low": 3.5,
+      "high": 3.6,
+      "mass": 0.01020408163265306
+     },
+     {
+      "low": 3.6,
+      "high": 3.7,
+      "mass": 0.0
+     },
+     {
+      "low": 3.7,
+      "high": 3.8,
+      "mass": 0.0
+     },
+     {
+      "low": 3.8,
+      "high": 3.9,
+      "mass": 0.0
+     },
+     {
+      "low": 3.9,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.1,
+      "mass": 0.0
+     },
+     {
+      "low": 4.1,
+      "high": 4.2,
+      "mass": 0.0
+     },
+     {
+      "low": 4.2,
+      "high": 4.3,
+      "mass": 0.0
+     },
+     {
+      "low": 4.3,
+      "high": 4.4,
+      "mass": 0.0
+     },
+     {
+      "low": 4.4,
+      "high": 4.5,
+      "mass": 0.0
+     },
+     {
+      "low": 4.5,
+      "high": 4.6,
+      "mass": 0.0
+     },
+     {
+      "low": 4.6,
+      "high": 4.7,
+      "mass": 0.0
+     },
+     {
+      "low": 4.7,
+      "high": 4.8,
+      "mass": 0.0
+     },
+     {
+      "low": 4.8,
+      "high": 4.9,
+      "mass": 0.0
+     },
+     {
+      "low": 4.9,
+      "high": 5.0,
+      "mass": 0.0
+     },
+     {
+      "low": 5.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 3.11,
+     "q25": 3.2073529411764707,
+     "q50": 3.2794117647058822,
+     "q75": 3.3499999999999996,
+     "q95": 3.435
+    },
+    "mean": 3.275,
+    "variance": 0.009706632653061193
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27JAN",
+   "title": "CPI YoY in January",
+   "close_time": "2027-02-11T13:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27JAN-T3.3",
+     "strike": "3.3",
+     "level": 3.3,
+     "price": 0.6,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JAN-T3.4",
+     "strike": "3.4",
+     "level": 3.4,
+     "price": 0.37,
+     "volume": 5422.05
+    },
+    {
+     "ticker": "KXCPIYOY-27JAN-T3.5",
+     "strike": "3.5",
+     "level": 3.5,
+     "price": 0.32,
+     "volume": 100.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JAN-T3.6",
+     "strike": "3.6",
+     "level": 3.6,
+     "price": 0.24,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JAN-T3.7",
+     "strike": "3.7",
+     "level": 3.7,
+     "price": 0.15,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JAN-T3.8",
+     "strike": "3.8",
+     "level": 3.8,
+     "price": 0.13,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JAN-T3.9",
+     "strike": "3.9",
+     "level": 3.9,
+     "price": 0.07,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JAN-T4.0",
+     "strike": "4.0",
+     "level": 4.0,
+     "price": 0.06,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JAN-T4.1",
+     "strike": "4.1",
+     "level": 4.1,
+     "price": 0.03,
+     "volume": 10.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 3.3,
+      "mass": 0.4705882352941177
+     },
+     {
+      "low": 3.3,
+      "high": 3.4,
+      "mass": 0.27058823529411763
+     },
+     {
+      "low": 3.4,
+      "high": 3.5,
+      "mass": 0.05882352941176469
+     },
+     {
+      "low": 3.5,
+      "high": 3.6,
+      "mass": 0.05882352941176469
+     },
+     {
+      "low": 3.6,
+      "high": 3.7,
+      "mass": 0.05882352941176469
+     },
+     {
+      "low": 3.7,
+      "high": 3.8,
+      "mass": 0.02352941176470587
+     },
+     {
+      "low": 3.8,
+      "high": 3.9,
+      "mass": 0.02352941176470587
+     },
+     {
+      "low": 3.9,
+      "high": 4.0,
+      "mass": 0.011764705882352951
+     },
+     {
+      "low": 4.0,
+      "high": 4.1,
+      "mass": 0.011764705882352951
+     },
+     {
+      "low": 4.1,
+      "high": null,
+      "mass": 0.011764705882352951
+     }
+    ],
+    "quantiles": {
+     "q05": 3.3,
+     "q25": 3.3,
+     "q50": 3.310869565217391,
+     "q75": 3.415,
+     "q95": 3.837499999999999
+    },
+    "mean": 3.4070588235294115,
+    "variance": 0.03242076124567477
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27FEB",
+   "title": "CPI YoY in February",
+   "close_time": "2027-03-10T13:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27FEB-T2.9",
+     "strike": "2.9",
+     "level": 2.9,
+     "price": 0.13,
+     "volume": 1860.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.12,
+     "volume": 1170.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.1",
+     "strike": "3.1",
+     "level": 3.1,
+     "price": 0.02,
+     "volume": 949.02
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.2",
+     "strike": "3.2",
+     "level": 3.2,
+     "price": 0.05,
+     "volume": 1269.02
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.3",
+     "strike": "3.3",
+     "level": 3.3,
+     "price": 0.13,
+     "volume": 802.91
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.4",
+     "strike": "3.4",
+     "level": 3.4,
+     "price": 0.48,
+     "volume": 2748.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.5",
+     "strike": "3.5",
+     "level": 3.5,
+     "price": 0.39,
+     "volume": 1691.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.6",
+     "strike": "3.6",
+     "level": 3.6,
+     "price": 0.33,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.7",
+     "strike": "3.7",
+     "level": 3.7,
+     "price": 0.25,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.8",
+     "strike": "3.8",
+     "level": 3.8,
+     "price": 0.18,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T3.9",
+     "strike": "3.9",
+     "level": 3.9,
+     "price": 0.12,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T4.0",
+     "strike": "4.0",
+     "level": 4.0,
+     "price": 0.08,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27FEB-T4.1",
+     "strike": "4.1",
+     "level": 4.1,
+     "price": 0.06,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 2.9,
+      "mass": 0.9775280898876404
+     },
+     {
+      "low": 2.9,
+      "high": 3.0,
+      "mass": 0.011235955056179785
+     },
+     {
+      "low": 3.0,
+      "high": 3.1,
+      "mass": 0.011235955056179785
+     },
+     {
+      "low": 3.1,
+      "high": 3.2,
+      "mass": 0.0
+     },
+     {
+      "low": 3.2,
+      "high": 3.3,
+      "mass": 0.0
+     },
+     {
+      "low": 3.3,
+      "high": 3.4,
+      "mass": 0.0
+     },
+     {
+      "low": 3.4,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": 3.6,
+      "mass": 0.0
+     },
+     {
+      "low": 3.6,
+      "high": 3.7,
+      "mass": 0.0
+     },
+     {
+      "low": 3.7,
+      "high": 3.8,
+      "mass": 0.0
+     },
+     {
+      "low": 3.8,
+      "high": 3.9,
+      "mass": 0.0
+     },
+     {
+      "low": 3.9,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.1,
+      "mass": 0.0
+     },
+     {
+      "low": 4.1,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 2.9,
+     "q25": 2.9,
+     "q50": 2.9,
+     "q75": 2.9,
+     "q95": 2.9
+    },
+    "mean": 2.9022471910112357,
+    "variance": 0.00027584900896351493
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27MAR",
+   "title": "CPI YoY in March",
+   "close_time": "2027-04-13T12:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27MAR-T2.2",
+     "strike": "2.2",
+     "level": 2.2,
+     "price": 0.9,
+     "volume": 254.0
+    },
+    {
+     "ticker": "KXCPIYOY-27MAR-T2.4",
+     "strike": "2.4",
+     "level": 2.4,
+     "price": 0.13,
+     "volume": 894.0
+    },
+    {
+     "ticker": "KXCPIYOY-27MAR-T2.5",
+     "strike": "2.5",
+     "level": 2.5,
+     "price": 0.6,
+     "volume": 9.0
+    },
+    {
+     "ticker": "KXCPIYOY-27MAR-T2.6",
+     "strike": "2.6",
+     "level": 2.6,
+     "price": 0.62,
+     "volume": 100.0
+    },
+    {
+     "ticker": "KXCPIYOY-27MAR-T2.8",
+     "strike": "2.8",
+     "level": 2.8,
+     "price": 0.39,
+     "volume": 2946.0
+    },
+    {
+     "ticker": "KXCPIYOY-27MAR-T2.9",
+     "strike": "2.9",
+     "level": 2.9,
+     "price": 0.44,
+     "volume": 2.4
+    },
+    {
+     "ticker": "KXCPIYOY-27MAR-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.35,
+     "volume": 100.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 2.2,
+      "mass": 0.11494252873563215
+     },
+     {
+      "low": 2.2,
+      "high": 2.4,
+      "mass": 0.8850574712643678
+     },
+     {
+      "low": 2.4,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.6,
+      "mass": 0.0
+     },
+     {
+      "low": 2.6,
+      "high": 2.8,
+      "mass": 0.0
+     },
+     {
+      "low": 2.8,
+      "high": 2.9,
+      "mass": 0.0
+     },
+     {
+      "low": 2.9,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 2.2,
+     "q25": 2.230519480519481,
+     "q50": 2.287012987012987,
+     "q75": 2.3435064935064935,
+     "q95": 2.3887012987012985
+    },
+    "mean": 2.2885057471264365,
+    "variance": 0.0010173074382348983
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27APR",
+   "title": "CPI YoY in April",
+   "close_time": "2027-05-12T12:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27APR-T1.7",
+     "strike": "1.7",
+     "level": 1.7,
+     "price": 0.01,
+     "volume": 1583.48
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T1.8",
+     "strike": "1.8",
+     "level": 1.8,
+     "price": 0.03,
+     "volume": 1011.06
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T1.9",
+     "strike": "1.9",
+     "level": 1.9,
+     "price": 0.03,
+     "volume": 969.3
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T2.0",
+     "strike": "2.0",
+     "level": 2.0,
+     "price": 0.63,
+     "volume": 1085.08
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T2.1",
+     "strike": "2.1",
+     "level": 2.1,
+     "price": 0.41,
+     "volume": 2.0
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T2.3",
+     "strike": "2.3",
+     "level": 2.3,
+     "price": 0.56,
+     "volume": 100.0
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T2.4",
+     "strike": "2.4",
+     "level": 2.4,
+     "price": 0.39,
+     "volume": 2665.0
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T2.6",
+     "strike": "2.6",
+     "level": 2.6,
+     "price": 0.3,
+     "volume": 1713.0
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T2.7",
+     "strike": "2.7",
+     "level": 2.7,
+     "price": 0.01,
+     "volume": 1118.02
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T2.8",
+     "strike": "2.8",
+     "level": 2.8,
+     "price": 0.21,
+     "volume": 32.0
+    },
+    {
+     "ticker": "KXCPIYOY-27APR-T2.9",
+     "strike": "2.9",
+     "level": 2.9,
+     "price": 0.13,
+     "volume": 432.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 1.7,
+      "mass": 1.0
+     },
+     {
+      "low": 1.7,
+      "high": 1.8,
+      "mass": 0.0
+     },
+     {
+      "low": 1.8,
+      "high": 1.9,
+      "mass": 0.0
+     },
+     {
+      "low": 1.9,
+      "high": 2.0,
+      "mass": 0.0
+     },
+     {
+      "low": 2.0,
+      "high": 2.1,
+      "mass": 0.0
+     },
+     {
+      "low": 2.1,
+      "high": 2.3,
+      "mass": 0.0
+     },
+     {
+      "low": 2.3,
+      "high": 2.4,
+      "mass": 0.0
+     },
+     {
+      "low": 2.4,
+      "high": 2.6,
+      "mass": 0.0
+     },
+     {
+      "low": 2.6,
+      "high": 2.7,
+      "mass": 0.0
+     },
+     {
+      "low": 2.7,
+      "high": 2.8,
+      "mass": 0.0
+     },
+     {
+      "low": 2.8,
+      "high": 2.9,
+      "mass": 0.0
+     },
+     {
+      "low": 2.9,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 1.7,
+     "q25": 1.7,
+     "q50": 1.7,
+     "q75": 1.7,
+     "q95": 1.7
+    },
+    "mean": 1.7,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27MAY",
+   "title": "CPI YoY in May",
+   "close_time": "2027-06-10T12:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27MAY-T1.4",
+     "strike": "1.4",
+     "level": 1.4,
+     "price": 0.86,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27MAY-T2.1",
+     "strike": "2.1",
+     "level": 2.1,
+     "price": 0.55,
+     "volume": 100.0
+    },
+    {
+     "ticker": "KXCPIYOY-27MAY-T2.2",
+     "strike": "2.2",
+     "level": 2.2,
+     "price": 0.38,
+     "volume": 1908.0
+    },
+    {
+     "ticker": "KXCPIYOY-27MAY-T2.3",
+     "strike": "2.3",
+     "level": 2.3,
+     "price": 0.42,
+     "volume": 398.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 1.4,
+      "mass": 0.0
+     },
+     {
+      "low": 1.4,
+      "high": 2.1,
+      "mass": 0.0
+     },
+     {
+      "low": 2.1,
+      "high": 2.2,
+      "mass": 0.0
+     },
+     {
+      "low": 2.2,
+      "high": 2.3,
+      "mass": 0.0
+     },
+     {
+      "low": 2.3,
+      "high": null,
+      "mass": 1.0
+     }
+    ],
+    "quantiles": {
+     "q05": 2.3,
+     "q25": 2.3,
+     "q50": 2.3,
+     "q75": 2.3,
+     "q95": 2.3
+    },
+    "mean": 2.3,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27JUN",
+   "title": "CPI YoY in June",
+   "close_time": "2027-07-14T12:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27JUN-T2.1",
+     "strike": "2.1",
+     "level": 2.1,
+     "price": 0.84,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JUN-T2.7",
+     "strike": "2.7",
+     "level": 2.7,
+     "price": 0.63,
+     "volume": 65.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JUN-T2.9",
+     "strike": "2.9",
+     "level": 2.9,
+     "price": 0.41,
+     "volume": 1686.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JUN-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.45,
+     "volume": 200.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 2.1,
+      "mass": 0.0
+     },
+     {
+      "low": 2.1,
+      "high": 2.7,
+      "mass": 0.0
+     },
+     {
+      "low": 2.7,
+      "high": 2.9,
+      "mass": 0.0
+     },
+     {
+      "low": 2.9,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": null,
+      "mass": 1.0
+     }
+    ],
+    "quantiles": {
+     "q05": 3.0,
+     "q25": 3.0,
+     "q50": 3.0,
+     "q75": 3.0,
+     "q95": 3.0
+    },
+    "mean": 3.0,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27JUL",
+   "title": "CPI YoY in July",
+   "close_time": "2027-08-11T12:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27JUL-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.3,
+     "volume": 2267.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JUL-T3.1",
+     "strike": "3.1",
+     "level": 3.1,
+     "price": 0.41,
+     "volume": 106.0
+    },
+    {
+     "ticker": "KXCPIYOY-27JUL-T3.5",
+     "strike": "3.5",
+     "level": 3.5,
+     "price": 0.26,
+     "volume": 100.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 3.0,
+      "mass": 1.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.1,
+      "mass": 0.0
+     },
+     {
+      "low": 3.1,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 3.0,
+     "q25": 3.0,
+     "q50": 3.0,
+     "q75": 3.0,
+     "q95": 3.0
+    },
+    "mean": 3.0,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27AUG",
+   "title": "CPI YoY in August",
+   "close_time": "2027-09-14T12:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27AUG-T2.3",
+     "strike": "2.3",
+     "level": 2.3,
+     "price": 0.76,
+     "volume": 10.0
+    },
+    {
+     "ticker": "KXCPIYOY-27AUG-T2.9",
+     "strike": "2.9",
+     "level": 2.9,
+     "price": 0.47,
+     "volume": 1364.0
+    },
+    {
+     "ticker": "KXCPIYOY-27AUG-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.42,
+     "volume": 241.0
+    },
+    {
+     "ticker": "KXCPIYOY-27AUG-T3.3",
+     "strike": "3.3",
+     "level": 3.3,
+     "price": 0.22,
+     "volume": 778.0
+    },
+    {
+     "ticker": "KXCPIYOY-27AUG-T3.4",
+     "strike": "3.4",
+     "level": 3.4,
+     "price": 0.27,
+     "volume": 817.0
+    },
+    {
+     "ticker": "KXCPIYOY-27AUG-T3.5",
+     "strike": "3.5",
+     "level": 3.5,
+     "price": 0.19,
+     "volume": 301.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 2.3,
+      "mass": 0.38095238095238093
+     },
+     {
+      "low": 2.3,
+      "high": 2.9,
+      "mass": 0.46031746031746035
+     },
+     {
+      "low": 2.9,
+      "high": 3.0,
+      "mass": 0.07936507936507935
+     },
+     {
+      "low": 3.0,
+      "high": 3.3,
+      "mass": 0.07936507936507935
+     },
+     {
+      "low": 3.3,
+      "high": 3.4,
+      "mass": 0.0
+     },
+     {
+      "low": 3.4,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 2.3,
+     "q25": 2.3,
+     "q50": 2.4551724137931035,
+     "q75": 2.7810344827586206,
+     "q95": 3.111
+    },
+    "mean": 2.557142857142857,
+    "variance": 0.06617913832199548
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27SEP",
+   "title": "CPI YoY in September",
+   "close_time": "2027-10-14T12:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27SEP-T2.6",
+     "strike": "2.6",
+     "level": 2.6,
+     "price": 0.37,
+     "volume": 2240.0
+    },
+    {
+     "ticker": "KXCPIYOY-27SEP-T2.7",
+     "strike": "2.7",
+     "level": 2.7,
+     "price": 0.45,
+     "volume": 300.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 2.6,
+      "mass": 1.0
+     },
+     {
+      "low": 2.6,
+      "high": 2.7,
+      "mass": 0.0
+     },
+     {
+      "low": 2.7,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 2.6,
+     "q25": 2.6,
+     "q50": 2.6,
+     "q75": 2.6,
+     "q95": 2.6
+    },
+    "mean": 2.6,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27OCT",
+   "title": "CPI YoY in October",
+   "close_time": "2027-11-10T13:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27OCT-T2.4",
+     "strike": "2.4",
+     "level": 2.4,
+     "price": 0.3,
+     "volume": 675.92
+    },
+    {
+     "ticker": "KXCPIYOY-27OCT-T2.5",
+     "strike": "2.5",
+     "level": 2.5,
+     "price": 0.29,
+     "volume": 1536.0
+    },
+    {
+     "ticker": "KXCPIYOY-27OCT-T2.6",
+     "strike": "2.6",
+     "level": 2.6,
+     "price": 0.27,
+     "volume": 219.4
+    },
+    {
+     "ticker": "KXCPIYOY-27OCT-T2.7",
+     "strike": "2.7",
+     "level": 2.7,
+     "price": 0.24,
+     "volume": 70.84
+    },
+    {
+     "ticker": "KXCPIYOY-27OCT-T2.8",
+     "strike": "2.8",
+     "level": 2.8,
+     "price": 0.23,
+     "volume": 70.4
+    },
+    {
+     "ticker": "KXCPIYOY-27OCT-T2.9",
+     "strike": "2.9",
+     "level": 2.9,
+     "price": 0.26,
+     "volume": 222.16
+    },
+    {
+     "ticker": "KXCPIYOY-27OCT-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.29,
+     "volume": 274.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 2.4,
+      "mass": 0.9459459459459459
+     },
+     {
+      "low": 2.4,
+      "high": 2.5,
+      "mass": 0.013513513513513526
+     },
+     {
+      "low": 2.5,
+      "high": 2.6,
+      "mass": 0.013513513513513526
+     },
+     {
+      "low": 2.6,
+      "high": 2.7,
+      "mass": 0.013513513513513526
+     },
+     {
+      "low": 2.7,
+      "high": 2.8,
+      "mass": 0.013513513513513488
+     },
+     {
+      "low": 2.8,
+      "high": 2.9,
+      "mass": 0.0
+     },
+     {
+      "low": 2.9,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 2.4,
+     "q25": 2.4,
+     "q50": 2.4,
+     "q75": 2.4,
+     "q95": 2.4299999999999997
+    },
+    "mean": 2.4108108108108106,
+    "variance": 0.0027209642074506957
+   }
+  },
+  {
+   "event_ticker": "KXCPIYOY-27NOV",
+   "title": "CPI YoY in November",
+   "close_time": "2027-12-10T13:29:00+00:00",
+   "ladder_date": "2026-12-16",
+   "markets": [
+    {
+     "ticker": "KXCPIYOY-27NOV-T1.8",
+     "strike": "1.8",
+     "level": 1.8,
+     "price": 0.02,
+     "volume": 1122.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T1.9",
+     "strike": "1.9",
+     "level": 1.9,
+     "price": 0.01,
+     "volume": 717.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.0",
+     "strike": "2.0",
+     "level": 2.0,
+     "price": 0.67,
+     "volume": 203.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.1",
+     "strike": "2.1",
+     "level": 2.1,
+     "price": 0.65,
+     "volume": 237.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.2",
+     "strike": "2.2",
+     "level": 2.2,
+     "price": 0.62,
+     "volume": 238.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.3",
+     "strike": "2.3",
+     "level": 2.3,
+     "price": 0.03,
+     "volume": 863.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.4",
+     "strike": "2.4",
+     "level": 2.4,
+     "price": 0.53,
+     "volume": 221.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.5",
+     "strike": "2.5",
+     "level": 2.5,
+     "price": 0.5,
+     "volume": 221.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.6",
+     "strike": "2.6",
+     "level": 2.6,
+     "price": 0.44,
+     "volume": 222.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.7",
+     "strike": "2.7",
+     "level": 2.7,
+     "price": 0.41,
+     "volume": 201.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.8",
+     "strike": "2.8",
+     "level": 2.8,
+     "price": 0.03,
+     "volume": 1038.02
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T2.9",
+     "strike": "2.9",
+     "level": 2.9,
+     "price": 0.32,
+     "volume": 1613.32
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T3.0",
+     "strike": "3.0",
+     "level": 3.0,
+     "price": 0.3,
+     "volume": 450.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T3.1",
+     "strike": "3.1",
+     "level": 3.1,
+     "price": 0.35,
+     "volume": 357.0
+    },
+    {
+     "ticker": "KXCPIYOY-27NOV-T3.2",
+     "strike": "3.2",
+     "level": 3.2,
+     "price": 0.03,
+     "volume": 975.02
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 1.8,
+      "mass": 0.98989898989899
+     },
+     {
+      "low": 1.8,
+      "high": 1.9,
+      "mass": 0.010101010101010102
+     },
+     {
+      "low": 1.9,
+      "high": 2.0,
+      "mass": 0.0
+     },
+     {
+      "low": 2.0,
+      "high": 2.1,
+      "mass": 0.0
+     },
+     {
+      "low": 2.1,
+      "high": 2.2,
+      "mass": 0.0
+     },
+     {
+      "low": 2.2,
+      "high": 2.3,
+      "mass": 0.0
+     },
+     {
+      "low": 2.3,
+      "high": 2.4,
+      "mass": 0.0
+     },
+     {
+      "low": 2.4,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.6,
+      "mass": 0.0
+     },
+     {
+      "low": 2.6,
+      "high": 2.7,
+      "mass": 0.0
+     },
+     {
+      "low": 2.7,
+      "high": 2.8,
+      "mass": 0.0
+     },
+     {
+      "low": 2.8,
+      "high": 2.9,
+      "mass": 0.0
+     },
+     {
+      "low": 2.9,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.1,
+      "mass": 0.0
+     },
+     {
+      "low": 3.1,
+      "high": 3.2,
+      "mass": 0.0
+     },
+     {
+      "low": 3.2,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 1.8,
+     "q25": 1.8,
+     "q50": 1.8,
+     "q75": 1.8,
+     "q95": 1.8
+    },
+    "mean": 1.8005050505050506,
+    "variance": 2.499744923987353e-05
+   }
+  }
+ ]
+}
