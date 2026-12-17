@@ -740,12 +740,19 @@ function chartCard(title, blurb, fig, prov) {
 /* ---------------- chart zoom ----------------
    Every chart is zoomable. Drag a rectangle on the chart to zoom
    to it (a mostly-horizontal drag zooms the months only and the
-   values refit); double-click, Escape, or Reset restores the full
-   window. Buttons and keys cover touch and keyboard: +/− zoom
-   around the centre, arrow keys pan. Zoom is reader-side state
-   keyed by chart title, so it survives legend toggles and theme
-   changes, and never enters the bundle. */
+   values refit), or pinch with two fingers: spreading zooms in
+   around the point between the fingers, closing zooms back out,
+   and moving both fingers pans. Double-click, Escape, or Reset
+   restores the full window. Buttons and keys cover the rest:
+   +/− zoom around the centre, arrow keys pan. Zoom is
+   reader-side state keyed by chart title, so it survives legend
+   toggles and theme changes, and never enters the bundle. */
 const chartViews = new Map();
+/* Each chart's full (unzoomed) x domain, by title. Recorded on
+   unzoomed draws: a card recreated by a legend toggle while
+   zoomed first draws the zoomed window, and taking that as the
+   full domain would clamp every later zoom-out to it. */
+const chartFullX = new Map();
 
 function zoomableCard(title, blurb, render, prov, unit = "months") {
   const card = chartCard(title, blurb, null, prov);
@@ -753,7 +760,7 @@ function zoomableCard(title, blurb, render, prov, unit = "months") {
   const controls = document.createElement("div");
   controls.className = "zoom-controls";
   controls.innerHTML =
-    `<span class="zoom-hint">Drag on the chart to zoom in. ` +
+    `<span class="zoom-hint">Drag or pinch on the chart to zoom in. ` +
     `Double-click or Reset for the full window.</span>` +
     `<span class="zoom-readout" aria-live="polite"></span>` +
     `<button type="button" class="legend-reset" data-zoom="out" ` +
@@ -768,7 +775,7 @@ function zoomableCard(title, blurb, render, prov, unit = "months") {
   host.tabIndex = 0;
   host.setAttribute("role", "application");
   host.setAttribute("aria-label",
-    `${title}. Drag to zoom, plus and minus keys zoom, ` +
+    `${title}. Drag or pinch to zoom, plus and minus keys zoom, ` +
     `arrow keys pan, Escape resets.`);
 
   let fig = null;
@@ -787,7 +794,8 @@ function zoomableCard(title, blurb, render, prov, unit = "months") {
       resetBtn.disabled = !view();
       return;
     }
-    if (!fullX) fullX = fig.__xDomain;
+    if (!view()) chartFullX.set(title, fig.__xDomain);
+    fullX = chartFullX.get(title) || fig.__xDomain;
     host.appendChild(fig);
     const v = view();
     readout.textContent = v
@@ -841,12 +849,22 @@ function zoomableCard(title, blurb, render, prov, unit = "months") {
     else if (e.key === "Escape" || e.key === "0") { setView(null); e.preventDefault(); }
   });
 
-  /* Drag rectangle. Pointer events cover mouse and touch; the
-     overlay rectangle is square-cornered like everything else.
-     Capture phase: Plot's tooltip pointer handler stops these
-     events bubbling from the svg, so a bubble-phase listener on
-     the host never sees a real drag. */
+  /* Drag rectangle and two-finger pinch. Pointer events cover
+     mouse and touch; the overlay rectangle is square-cornered
+     like everything else. Capture phase: Plot's tooltip pointer
+     handler stops these events bubbling from the svg, so a
+     bubble-phase listener on the host never sees a real drag.
+     The host keeps touch-action: pan-y (see index.html), so a
+     one-finger vertical swipe still scrolls the page; a pinch is
+     not a browser gesture under pan-y, so both fingers report
+     here. A second finger cancels any drag in progress and
+     starts the pinch; the finger left behind when a pinch ends
+     must not turn into a drag, so drags stay suppressed until
+     every pointer is up. */
   let drag = null;
+  let pinch = null;
+  let suppressDrag = false;
+  const pointers = new Map();
   const toData = (clientX, clientY) => {
     const svg = host.querySelector("svg");
     const r = svg.getBoundingClientRect();
@@ -863,17 +881,77 @@ function zoomableCard(title, blurb, render, prov, unit = "months") {
         && sy >= g.mt && sy <= g.height - g.mb,
     };
   };
+  /* Pinch redraws are throttled to animation frames: a move event
+     per finger per frame would otherwise re-render the chart
+     several times per frame. The pending view is flushed when
+     the pinch ends, so the final position is never dropped. */
+  let pinchFrame = 0;
+  let pinchView = null;
+  function queuePinchView(v) {
+    pinchView = v;
+    if (pinchFrame) return;
+    pinchFrame = requestAnimationFrame(() => {
+      pinchFrame = 0;
+      if (pinchView) { const p = pinchView; pinchView = null; setView(p); }
+    });
+  }
+  function flushPinchView() {
+    if (pinchFrame) { cancelAnimationFrame(pinchFrame); pinchFrame = 0; }
+    if (pinchView) { const p = pinchView; pinchView = null; setView(p); }
+  }
+  function startPinch() {
+    const [a, b] = [...pointers.values()];
+    const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+    pinch = {
+      dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      span: fig.__xDomain[1] - fig.__xDomain[0],
+      /* The data value between the fingers stays between them:
+         zooming is anchored there, and moving both fingers
+         together pans. */
+      anchor: toData(midX, midY).x,
+      y: view() ? view().y : null,
+    };
+  }
+  function movePinch() {
+    const [a, b] = [...pointers.values()];
+    const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const fullSpan = fullX[1] - fullX[0];
+    const span = Math.max(2, Math.min(pinch.span * pinch.dist / dist,
+      fullSpan));
+    const svg = host.querySelector("svg");
+    if (!svg) return;
+    const r = svg.getBoundingClientRect();
+    const g = fig.__geom;
+    const frameLeft = r.left + g.ml / g.width * r.width;
+    const frameW = (g.width - g.ml - g.mr) / g.width * r.width;
+    const frac = Math.max(0, Math.min(1,
+      ((a.x + b.x) / 2 - frameLeft) / frameW));
+    let lo = pinch.anchor - frac * span;
+    lo = Math.max(fullX[0], Math.min(lo, fullX[1] - span));
+    queuePinchView({ x: [lo, lo + span], y: pinch.y });
+  }
   host.addEventListener("pointerdown", (e) => {
     if (!fig || e.button > 0) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { host.setPointerCapture(e.pointerId); } catch (err) {}
+    if (pointers.size === 2) {
+      if (drag) { drag.box.remove(); drag = null; }
+      startPinch();
+      return;
+    }
+    if (pointers.size > 2 || suppressDrag) return;
     const start = toData(e.clientX, e.clientY);
     if (!start.inFrame) return;
-    drag = { start, box: document.createElement("div") };
+    drag = { id: e.pointerId, start, box: document.createElement("div") };
     drag.box.className = "zoom-box";
     host.appendChild(drag.box);
-    try { host.setPointerCapture(e.pointerId); } catch (err) {}
   }, true);
   host.addEventListener("pointermove", (e) => {
-    if (!drag) return;
+    if (pointers.has(e.pointerId)) {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinch && pointers.size >= 2) { movePinch(); return; }
+    if (!drag || e.pointerId !== drag.id) return;
     const hr = host.getBoundingClientRect();
     const x0 = Math.min(drag.start.px, e.clientX) - hr.left;
     const y0 = Math.min(drag.start.py, e.clientY) - hr.top;
@@ -882,14 +960,22 @@ function zoomableCard(title, blurb, render, prov, unit = "months") {
     drag.box.style.width = Math.abs(e.clientX - drag.start.px) + "px";
     drag.box.style.height = Math.abs(e.clientY - drag.start.py) + "px";
   }, true);
-  host.addEventListener("pointerup", (e) => {
-    if (!drag) return;
-    const end = toData(e.clientX, e.clientY);
-    const w = Math.abs(e.clientX - drag.start.px);
-    const h = Math.abs(e.clientY - drag.start.py);
-    drag.box.remove();
+  function endPointer(e, cancelled) {
+    pointers.delete(e.pointerId);
+    if (pinch && pointers.size < 2) {
+      pinch = null;
+      suppressDrag = pointers.size > 0;
+      flushPinchView();
+    }
+    if (!pointers.size) suppressDrag = false;
+    if (!drag || e.pointerId !== drag.id) return;
     const start = drag.start;
+    drag.box.remove();
     drag = null;
+    if (cancelled) return;
+    const end = toData(e.clientX, e.clientY);
+    const w = Math.abs(e.clientX - start.px);
+    const h = Math.abs(e.clientY - start.py);
     if (w < 10) return; /* a click, not a zoom */
     const lo = Math.max(fullX[0], Math.min(start.x, end.x));
     const hi = Math.min(fullX[1], Math.max(start.x, end.x));
@@ -899,10 +985,9 @@ function zoomableCard(title, blurb, render, prov, unit = "months") {
     const y = (h >= 24 && start.y != null && end.y != null)
       ? [Math.min(start.y, end.y), Math.max(start.y, end.y)] : null;
     setView({ x: [lo, hi], y });
-  }, true);
-  host.addEventListener("pointercancel", () => {
-    if (drag) { drag.box.remove(); drag = null; }
-  }, true);
+  }
+  host.addEventListener("pointerup", (e) => endPointer(e, false), true);
+  host.addEventListener("pointercancel", (e) => endPointer(e, true), true);
 
   draw();
   return card;
@@ -1813,6 +1898,26 @@ function renderContext(data) {
     `<p class="blurb">Current episode: peak ${fmt(cur.peak_close)} on ${esc(cur.peak_date)}, latest close ${fmt(cur.latest_close)} on ${esc(cur.latest_date)} (${fmtSigned(cur.drawdown_pct, 1)}%), low ${fmt(cur.low_close)} on ${esc(cur.low_date)} (${fmtSigned(cur.low_pct, 1)}%), ${fmt(cur.months_since_peak, 1)} months in. AI financing as of ${esc(fin.as_of)}; funding indicators as of ${esc(fund.as_of)}; market data through ${esc(ctx.daily_as_of)}. P/E marked * is a publisher's estimate. Verdict rules are stated in the <a href="methodology.md">methodology</a>.</p>`;
 }
 
+/* Wide tables scroll inside their own region instead of widening
+   the page: at phone width an unwrapped table (the marker
+   dashboard is ~730px of columns) stretches the layout viewport
+   and the whole page scrolls sideways. Wrapping every table the
+   renderers emit — rather than editing each template — keeps
+   new tables contained by default. Tables already inside an
+   overflow container are left alone. On desktop the wrapper is
+   exactly as wide as the table, so nothing moves. */
+function wrapTables() {
+  for (const t of document.querySelectorAll("table.pulse-table")) {
+    const parent = t.parentElement;
+    if (!parent || parent.classList.contains("table-scroll")) continue;
+    if (getComputedStyle(parent).overflowX === "auto") continue;
+    const wrap = document.createElement("div");
+    wrap.className = "table-scroll";
+    parent.insertBefore(wrap, t);
+    wrap.appendChild(t);
+  }
+}
+
 async function boot() {
   const data = await loadJSON("crises.json");
   cachedData = data;
@@ -1836,6 +1941,7 @@ async function boot() {
   renderGdpHist(data);
   renderMisses(data);
   renderUnverified(data);
+  wrapTables();
   window.__crisesBooted = true;
 }
 
