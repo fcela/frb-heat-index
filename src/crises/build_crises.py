@@ -351,6 +351,48 @@ CONTEXT_TELECOM_2000 = {
                "to $49bn (2002); vendor financing at least $25.6bn "
                "outstanding at end-1999."),
 }
+# Top-10 concentration at the 2000 peak, the comparison for how
+# much of the index the largest names carry now. No series on this
+# site reaches 2000: the equal-weight fund (RSP) began in April
+# 2003, the archived RSP/SPY ratio starts in November 2011, the
+# constituent-breadth gauges apply today's roster to history, and
+# the SPY top-10 gauge is a snapshot series from December 2026.
+# The 2000 figures are therefore documented anchors, like the
+# telecom figures above, and the live level comes from the site's
+# momentum bundle. Two bases differ and the page says so: the 2000
+# anchor counts the ten largest companies; the live SPY gauge sums
+# the ten largest holding lines, so a company with two listed
+# classes (Alphabet) counts once per class and the live figure
+# understates the company-basis share. The 2000 weights are also
+# full-market-cap weights: S&P moved the index to float-adjusted
+# weighting in March-September 2005, which reweights closely held
+# companies down. Neither difference is close to the gap between
+# the two levels, and the verdict rule (live above the 2000 peak)
+# is conservative under the lines basis.
+CONTEXT_CONCENTRATION_2000 = {
+    "peak_2000_pct": 27.0,   # intra-year peak, about
+    "ye_2000_pct": 23.2,     # December 31, 2000
+    "source": ("RBC Wealth Management, 'The Great Narrowing: "
+               "S&P 500 concentration' (January 22, 2026, FactSet "
+               "data): the ten largest companies were about 27% "
+               "of the index at the intra-year peak in 2000 and "
+               "roughly 23% at the end of 2000; the year-end "
+               "figure is 23.2% in McDermott (2017), 'The Myth "
+               "of Market Concentration', Pavilion Advisory "
+               "Group, Table 1, sourced to Standard & Poor's. "
+               "S&P Dow Jones Indices' long quarterly series "
+               "(Edwards, 'In the Shadows of Giants', 2026) puts "
+               "the top 10 at almost 40% by mid-2025, a level "
+               "not seen since the mid-1960s."),
+    "caveat": ("The 2000 anchor counts the ten largest companies "
+               "on full-market-cap weights (float adjustment "
+               "began in 2005); the live figure sums SPY's ten "
+               "largest holding lines, which understates the "
+               "company-basis share when a company has two "
+               "listed classes. Read the gap, not the second "
+               "decimal."),
+}
+
 # Verdict words the context section may use, in display order.
 CONTEXT_VERDICTS = ("similar", "different", "mixed", "unknown")
 
@@ -2297,13 +2339,15 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
     the "Is this time different?" part of the page.
 
     Every number is computed here from the assembled frames and the
-    two bundles in the tree (docs/data/ai_financing.json,
-    docs/data/pulse/_meta.json); the AI aggregates are re-derived
-    from the per-firm stack and checked against the bundle's own
-    aggregates, and a mismatch raises (the caller falls back to the
-    archived context). Nothing is hardcoded except the documented
-    historical anchors in CONTEXT_HY_ANCHORS and
-    CONTEXT_TELECOM_2000, which are history that does not change.
+    bundles in the tree (docs/data/ai_financing.json,
+    docs/data/pulse/_meta.json, docs/data/momentum.json); the AI
+    aggregates are re-derived from the per-firm stack and checked
+    against the bundle's own aggregates, and a mismatch raises
+    (the caller falls back to the archived context). Nothing is
+    hardcoded except the documented historical anchors in
+    CONTEXT_HY_ANCHORS, CONTEXT_TELECOM_2000 and
+    CONTEXT_CONCENTRATION_2000, which are history that does not
+    change.
 
     Verdict rules, stated so the page can be checked against them:
     - valuation: current CAPE at the market-peak month vs the
@@ -2322,6 +2366,12 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
       aggregate, but commitments are several times annual cash flow
       and some firms are already FCF-negative); capex at or above
       cash flow -> similar to 2000's debt-funded boom.
+    - concentration: live SPY top-10 weight above the 2000
+      intra-year peak anchor (about 27%) -> different (more
+      concentrated than 2000); at or below it -> similar. The
+      live gauge sums holding lines, not companies, so it
+      understates the company-basis share; the rule is
+      conservative under that basis.
     - funding: HY OAS below 5% -> different (no stress priced);
       5-8% -> mixed; above 8% -> similar (stress priced).
     - macro: unemployment and CPI YoY at the peak within 1pp and
@@ -2722,6 +2772,41 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
         nominal_gdp = load_archive_nominal_gdp(
             repo / "data" / "crises")
     financing["scale"] = _buildout_scale(financing, nominal_gdp)
+
+    # --- concentration: how much of the index the ten largest
+    # names carry, live from the momentum bundle's SPY top-10
+    # gauge, against the documented 2000 anchor. No series on
+    # this site reaches 2000 (see CONTEXT_CONCENTRATION_2000), so
+    # this is a cited two-point comparison, not a chart. ---
+    # A missing or malformed momentum bundle must not take the
+    # whole context section down with it: the dimension reports
+    # unknown and says why, rather than carrying a stale level.
+    try:
+        momentum = json.loads(
+            (repo / "docs" / "data" / "momentum.json").read_text())
+        top10 = momentum["concentration"]["top10"]
+        conc_current = round(float(top10["value"]), 1)
+        conc_date = top10["date"]
+    except Exception:  # noqa: BLE001 - stated as unknown below
+        conc_current = None
+        conc_date = None
+    concentration = {
+        "current_pct": conc_current,
+        "current_date": conc_date,
+        "peak_2000_pct": CONTEXT_CONCENTRATION_2000["peak_2000_pct"],
+        "ye_2000_pct": CONTEXT_CONCENTRATION_2000["ye_2000_pct"],
+        "gap_vs_peak_pp": (
+            None if conc_current is None else round(
+                conc_current
+                - CONTEXT_CONCENTRATION_2000["peak_2000_pct"], 1)),
+        "source": CONTEXT_CONCENTRATION_2000["source"],
+        "caveat": CONTEXT_CONCENTRATION_2000["caveat"],
+        "verdict": (
+            "unknown" if conc_current is None else
+            "different" if conc_current
+            > CONTEXT_CONCENTRATION_2000["peak_2000_pct"]
+            else "similar"),
+    }
 
     # --- credit and funding stress: the site's Early Warning
     # indicators, live values from the pulse bundle ---
@@ -4119,6 +4204,27 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
             }[financing["verdict"]],
         },
         {
+            "dimension": "concentration",
+            "short": "concentration",
+            "title": "Concentration in the largest names",
+            "current": (
+                "Top-10 gauge unavailable in this build"
+                if concentration["current_pct"] is None else
+                f"Top 10 = {concentration['current_pct']:.1f}% of "
+                f"SPY ({_ctx_short_date(concentration['current_date'])})"),
+            "analogue": (
+                f"2000 — top 10 about "
+                f"{concentration['peak_2000_pct']:.0f}% at the "
+                f"intra-year peak, "
+                f"{concentration['ye_2000_pct']:.1f}% at year-end"),
+            "verdict": concentration["verdict"],
+            "verdict_label": {
+                "different": "Different — more concentrated than 2000",
+                "similar": "Similar — no more concentrated than 2000",
+                "unknown": "Unknown — top-10 gauge unavailable",
+            }[concentration["verdict"]],
+        },
+        {
             "dimension": "funding",
             "short": "funding",
             "title": "Credit and funding stress",
@@ -4199,6 +4305,7 @@ def build_context(rep, monthly, repo, current_episode, as_of, daily_as_of,
         "depth": depth,
         "earnings": earnings,
         "financing": financing,
+        "concentration": concentration,
         "funding": funding,
         "macro": macro,
         "recovery": recovery,
@@ -4222,12 +4329,13 @@ def validate_context(context, rep):
     assert context["current"]["label"] == "Current (2026)"
     dims = [v["dimension"] for v in context["verdicts"]]
     assert dims == ["valuation", "depth", "earnings", "financing",
-                    "funding", "macro", "recovery"], dims
+                    "concentration", "funding", "macro",
+                    "recovery"], dims
     for v in context["verdicts"]:
         assert v["verdict"] in CONTEXT_VERDICTS, v
         assert v["current"] and v["analogue"] and v["verdict_label"], v
     for block in ("valuation", "depth", "earnings", "financing",
-                  "funding", "macro", "recovery"):
+                  "concentration", "funding", "macro", "recovery"):
         assert context[block]["verdict"] in CONTEXT_VERDICTS, block
     # The depth analogue must be the episode whose low in months
     # 0..2 is closest to the current episode's.
@@ -4243,6 +4351,19 @@ def validate_context(context, rep):
     want = ("similar" if ratio >= 0.90 else
             "mixed" if ratio >= 0.75 else "different")
     assert val["verdict"] == want, (val["verdict"], ratio)
+    # The concentration verdict must follow the 2000-peak rule,
+    # and the gap must recompute from the two levels.
+    conc = context["concentration"]
+    if conc["current_pct"] is None:
+        assert conc["verdict"] == "unknown", conc
+        assert conc["gap_vs_peak_pp"] is None, conc
+    else:
+        want = ("different" if conc["current_pct"]
+                > conc["peak_2000_pct"] else "similar")
+        assert conc["verdict"] == want, conc
+        assert conc["gap_vs_peak_pp"] == round(
+            conc["current_pct"] - conc["peak_2000_pct"], 1), conc
+    assert conc["source"] and conc["caveat"], conc
     # The funding verdict must follow the HY OAS rule.
     hy = context["funding"]["hy_oas"]["value"]
     want = ("different" if hy < 5.0 else

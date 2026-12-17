@@ -23,7 +23,7 @@ daily closing peaks from the full Yahoo history, monthly series at
 their own peak months, GDP at the NBER peak quarter), the daily
 archive (1927-12-30 to the latest session), and the daily workflow
 schedule; and the "Is this time different?" context section — the
-seven-dimension comparison of the current episode against the six
+eight-dimension comparison of the current episode against the six
 completed ones, with verdicts that follow stated rules — whose
 numbers re-derive from the bundle, the monthly and daily archives,
 and the site's AI financing and pulse bundles.
@@ -1311,12 +1311,13 @@ def test_context_verdicts_and_markers():
     ctx = _context()
     dims = [v["dimension"] for v in ctx["verdicts"]]
     assert dims == ["valuation", "depth", "earnings", "financing",
-                    "funding", "macro", "recovery"], dims
+                    "concentration", "funding", "macro",
+                    "recovery"], dims
     assert [(v["dimension"], v["verdict"]) for v in ctx["verdicts"]] == [
         ("valuation", "similar"), ("depth", "mixed"),
         ("earnings", "different"), ("financing", "mixed"),
-        ("funding", "different"), ("macro", "similar"),
-        ("recovery", "unknown")]
+        ("concentration", "unknown"), ("funding", "different"),
+        ("macro", "similar"), ("recovery", "unknown")]
     for v in ctx["verdicts"]:
         assert v["verdict"] in bc.CONTEXT_VERDICTS, v
         assert v["current"] and v["analogue"] and v["verdict_label"], v
@@ -1326,6 +1327,49 @@ def test_context_verdicts_and_markers():
         "Similar on valuation, macro. Different on earnings, funding "
         "so far. Mixed on depth and speed, financing.")
     print("ok context: verdict table, markers, overall sentence")
+
+
+def test_context_concentration():
+    """The concentration dimension: live SPY top-10 weight from
+    the momentum bundle against the documented 2000 anchor; the
+    verdict follows the above-the-2000-peak rule, the gap
+    recomputes, and the basis caveat and sources ride in the
+    bundle. No site series reaches 2000, so nothing here is a
+    backfilled history."""
+    # The frozen vintage carries no momentum bundle, so the
+    # dimension reports unknown there rather than a stale level.
+    vconc = _context()["concentration"]
+    assert vconc["current_pct"] is None, vconc
+    assert vconc["verdict"] == "unknown", vconc
+    assert vconc["gap_vs_peak_pp"] is None, vconc
+    # The live bundle carries the measured level.
+    live = json.loads(LIVE_BUNDLE.read_text())
+    conc = live["context"]["concentration"]
+    mom = json.loads(
+        (REPO / "docs" / "data" / "momentum.json").read_text())
+    top10 = mom["concentration"]["top10"]
+    assert conc["current_date"] == top10["date"], conc
+    assert conc["current_pct"] == round(float(top10["value"]), 1), conc
+    assert conc["peak_2000_pct"] == \
+        bc.CONTEXT_CONCENTRATION_2000["peak_2000_pct"]
+    assert conc["ye_2000_pct"] == \
+        bc.CONTEXT_CONCENTRATION_2000["ye_2000_pct"]
+    assert conc["gap_vs_peak_pp"] == round(
+        conc["current_pct"] - conc["peak_2000_pct"], 1), conc
+    want = ("different" if conc["current_pct"]
+            > conc["peak_2000_pct"] else "similar")
+    assert conc["verdict"] == want, conc
+    assert "RBC Wealth Management" in conc["source"]
+    assert "float" in conc["caveat"]
+    row = next(v for v in live["context"]["verdicts"]
+               if v["dimension"] == "concentration")
+    assert row["verdict"] == conc["verdict"]
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "ctx.concentration" in app
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "Concentration in the largest names" in meth
+    assert "23.2%" in meth
+    print("ok context concentration: live top-10 vs 2000 anchor")
 
 
 def test_context_page():
@@ -2958,6 +3002,7 @@ if __name__ == "__main__":
     test_context_funding()
     test_context_macro()
     test_context_recovery_range()
+    test_context_concentration()
     test_context_verdicts_and_markers()
     test_top_line_answer_rule()
     test_top_line_headline_rule_branches()
