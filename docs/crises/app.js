@@ -1866,6 +1866,14 @@ function renderContext(data) {
     <p>${esc(scale.interpretation)} ${esc(scale.caveat)}
     ${esc(scale.market_cap_note)}</p>` : "";
 
+  /* Concentration in the largest names. The live figure is the
+     momentum bundle's SPY top-10 gauge (ten largest holding
+     lines); the 2000 figures are the documented anchor in
+     ctx.concentration — no series on this site reaches 2000, so
+     this is a cited two-point comparison, not a chart. */
+  const conc = ctx.concentration;
+  const concPara = conc && conc.current_pct != null ? `<p><strong>Concentration.</strong> The ten largest holdings are ${fmt(conc.current_pct, 1)}% of SPY (${shortDate(conc.current_date)}). At the dot-com peak the ten largest companies were about ${fmt(conc.peak_2000_pct, 0)}% of the S&amp;P 500, and ${fmt(conc.ye_2000_pct, 1)}% at the end of 2000 — so the index is ${conc.gap_vs_peak_pp > 0 ? `${fmt(conc.gap_vs_peak_pp, 1)} points more concentrated than at the 2000 peak` : "no more concentrated than at the 2000 peak"}. ${esc(conc.caveat)} Sources: ${esc(conc.source)}</p>` : "";
+
   /* Credit and funding stress. */
   const anchors = fund.anchors;
   const cpStale = fund.cp_ois.stale && fund.fra_ois.stale;
@@ -1894,7 +1902,7 @@ function renderContext(data) {
       <thead><tr><th>Dimension</th><th>Current episode</th><th>Closest historical analogue</th><th>Verdict</th></tr></thead>
       <tbody>${rows}</tbody></table>` +
     markerLine +
-    `<div class="honesty">${valPara}${depPara}${earnPara}${finPara}${scaleBlock}${fundPara}${macPara}${recPara}</div>` +
+    `<div class="honesty">${valPara}${depPara}${earnPara}${finPara}${scaleBlock}${concPara}${fundPara}${macPara}${recPara}</div>` +
     `<p class="blurb">Current episode: peak ${fmt(cur.peak_close)} on ${esc(cur.peak_date)}, latest close ${fmt(cur.latest_close)} on ${esc(cur.latest_date)} (${fmtSigned(cur.drawdown_pct, 1)}%), low ${fmt(cur.low_close)} on ${esc(cur.low_date)} (${fmtSigned(cur.low_pct, 1)}%), ${fmt(cur.months_since_peak, 1)} months in. AI financing as of ${esc(fin.as_of)}; funding indicators as of ${esc(fund.as_of)}; market data through ${esc(ctx.daily_as_of)}. P/E marked * is a publisher's estimate. Verdict rules are stated in the <a href="methodology.md">methodology</a>.</p>`;
 }
 

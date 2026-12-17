@@ -242,12 +242,12 @@ is not yet published).
 The charts show the shape of each fall. The context section answers
 the question the current episode raises — is this the start of
 something like 2000 or 2007, or nothing like them — by comparing the
-current episode against the six completed ones on seven dimensions,
+current episode against the six completed ones on eight dimensions,
 one row per dimension: the current number, the closest historical
 analogue, and a verdict (similar / different / mixed / unknown).
 Every number is computed by the builder (`src/crises/build_crises.py`,
 `build_context`) from the assembled frames and the site's own AI
-financing and pulse bundles, at every daily build — the "where are
+financing, pulse and momentum bundles, at every daily build — the "where are
 we" numbers stay current, and the verdicts follow the rules below,
 not anyone's judgement. The section does not forecast a trough or a
 date; the recovery row states the range of what followed a fall of
@@ -338,6 +338,40 @@ this size, and that is the honest statement.
   telecom capex $121bn was 1.18% of 2000 GDP ($10,251bn) — so
   today's AI capex is a larger claim on the economy than telecom
   capex was at its peak, 1.8 times the share.
+- **Concentration in the largest names.** The combined weight of
+  the ten largest holdings in SPY, live from the momentum bundle's
+  top-10 gauge (State Street holdings file, one observation per
+  weekly build, snapshot series from December 2, 2026), against a
+  documented 2000 anchor. No series on this site reaches 2000: the
+  equal-weight fund RSP began in April 2003 and the archived
+  RSP/SPY ratio starts November 25, 2011; the constituent-breadth
+  gauges apply today's roster to all of history and start in
+  2011–2014; the top-10 gauge has no backfilled history. The
+  comparison is therefore two cited points, not a chart. Anchor:
+  RBC Wealth Management, "The 'Great Narrowing': S&P 500
+  concentration" (January 22, 2026, FactSet data) — the ten
+  largest companies were about 27% of the index at the intra-year
+  peak in 2000 and roughly 23% at the end of 2000; the year-end
+  figure is 23.2% in McDermott (2017), "The Myth of Market
+  Concentration", Pavilion Advisory Group, Table 1, sourced to
+  Standard & Poor's. S&P Dow Jones Indices' long quarterly series
+  (Edwards, "In the Shadows of Giants", 2026) puts the top 10 at
+  almost 40% by mid-2025, a level not seen since the mid-1960s;
+  that series is published as a chart and decade changes, not as
+  a downloadable table, so no 2000 point is read off it. Basis
+  differences, stated on the page: the 2000 anchor counts the ten
+  largest companies on full-market-cap weights — S&P moved the
+  index to float-adjusted weighting in March–September 2005,
+  which reweights closely held companies down — while the live
+  gauge sums SPY's ten largest holding lines, so a company with
+  two listed classes counts once per class and the live figure
+  understates the company-basis share. Sector reclassifications
+  since 2000 do not change a top-10 weight. Verdict: live weight
+  above the 2000 peak anchor — different (more concentrated than
+  2000); at or below it — similar. The lines basis makes the rule
+  conservative. On the December 11, 2026 momentum build: top 10 =
+  35.9% of SPY, 8.9 points above the 2000 peak anchor — different.
+
 - **Credit and funding stress.** Live values from the site's pulse
   bundle (`docs/data/pulse/_meta.json`): HY, IG and BBB option-adjusted
   spreads, the OFR Financial Stress Index, the cross-currency basis,
