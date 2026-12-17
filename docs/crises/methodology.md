@@ -713,7 +713,9 @@ below the line. The other three are not plotted anywhere.
 - **Every chart is zoomable, reader-side only.** Dragging a rectangle
   on a chart zooms to it; a mostly-horizontal drag zooms the months
   only and the value scale refits to the window, a tall drag zooms
-  values too. Double-click, Escape, or Reset restores the full
+  values too. Pinching with two fingers zooms around the point
+  between them (moving both fingers pans); the value scale refits
+  as with a flat drag. Double-click, Escape, or Reset restores the full
   −36..+36 window; +/− buttons and keys zoom around the centre and
   arrow keys pan. The CAPE-at-peak dot chart zooms on its CAPE axis.
   Zoom is per chart, survives legend toggles, and is never written

@@ -2011,7 +2011,7 @@ def test_page_chart_zoom_and_order():
                    '"Escape"', '"ArrowLeft"', '"ArrowRight"'):
         assert needle in app, f"zoom interaction lacks {needle}"
     # capture phase: Plot's tooltip stops pointer events bubbling
-    assert app.count("}, true);") >= 4, \
+    assert app.count(", true);") >= 4, \
         "drag handlers must listen in the capture phase"
     # repChart takes a view; default window unchanged
     assert "view = null" in app
@@ -2024,7 +2024,7 @@ def test_page_chart_zoom_and_order():
     # centre is month 0 only while the domain is symmetric
     assert 'frameAnchor: "top"' not in app
     page = (REPO / "docs" / "crises" / "index.html").read_text()
-    assert "Drag on any chart to zoom in" in page
+    assert "Drag or pinch on any chart to zoom in" in page
     assert ".zoom-controls" in page and ".zoom-box" in page
     order = [page.index(f'id="{i}"') for i in (
         "top-line-sec", "market-sec", "macro-sec", "gdp-bea-sec",
@@ -2042,6 +2042,34 @@ def test_page_chart_zoom_and_order():
     meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
     assert "Every chart is zoomable" in meth
     print("ok page: chart zoom and story order")
+
+
+def test_page_pinch_zoom_and_phone_tables():
+    """Regression: two-finger pinch zooms every chart through the
+    same per-chart view state as drag/buttons (a second finger
+    cancels the drag, the leftover finger does not become one),
+    and wide tables scroll in their own region instead of
+    widening the page at phone width. The full x domain is
+    remembered per chart title: a card recreated by a legend
+    toggle while zoomed must not take the zoomed window as the
+    full domain and clamp later zoom-outs to it."""
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    for needle in ("startPinch", "movePinch", "suppressDrag",
+                   "chartFullX", "wrapTables", "table-scroll"):
+        assert needle in app, f"pinch/phone fix lacks {needle}"
+    # pinch shares the drag handlers' capture phase (Plot tooltip)
+    assert app.count(", true);") >= 4
+    page = (REPO / "docs" / "crises" / "index.html").read_text()
+    assert ".table-scroll { overflow-x: auto" in page
+    # main is a flex column; auto margins made .mom-wrap
+    # fit-content sized (770px at a 390px viewport)
+    assert "width: 100%; min-width: 0" in page
+    # touch keeps vertical page scroll; pinch is not a browser
+    # gesture under pan-y, so both fingers reach the handlers
+    assert "touch-action: pan-y" in page
+    meth = (REPO / "docs" / "crises" / "methodology.md").read_text()
+    assert "Pinching with two fingers" in meth
+    print("ok page: pinch zoom and phone-width tables")
 
 
 def test_page_one_chart_per_quantity():
@@ -2944,6 +2972,8 @@ if __name__ == "__main__":
     test_false_alarm_2022_verdict_rule()
     test_false_alarm_2022_page()
     test_context_page()
+    test_page_chart_zoom_and_order()
+    test_page_pinch_zoom_and_phone_tables()
     test_page_episode_toggle()
     test_page_one_chart_per_quantity()
     test_page_static_rules()

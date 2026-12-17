@@ -15,7 +15,12 @@
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/pulse.css">
 <style>
-  .mom-wrap { max-width: 1180px; margin: 0 auto; padding: 0 1.25rem; }
+  /* width: 100% + min-width: 0: main is a flex column and the
+     auto margins make this flex item fit-content sized, so it
+     grew to its widest table (770px) and the page overflowed
+     sideways at phone width. */
+  .mom-wrap { max-width: 1180px; margin: 0 auto; padding: 0 1.25rem;
+    width: 100%; min-width: 0; }
   .mom-read { font-size: 1.05rem; line-height: 1.55; margin: 0.5rem 0 1.5rem; }
   .state-pill { display: inline-block; padding: 0.08rem 0.55rem; border-radius: 999px;
     font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
@@ -23,6 +28,9 @@
   .swatch { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 2px;
     margin-right: 0.4rem; vertical-align: baseline; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  /* Wide tables scroll in their own region (wrapTables in app.js)
+     so the page itself never overflows at phone width. */
+  .table-scroll { overflow-x: auto; max-width: 100%; }
   .neg { color: #b2182b; } .pos { color: #2166ac; }
   .honesty p { margin: 0 0 0.6rem; }
   .honesty p:last-child { margin-bottom: 0; }
@@ -108,7 +116,7 @@
     <h1>Every crash on the same scale, <span class="tick">▮</span> and what GDP did</h1>
     <p class="lede">Seven crashes since 1929 and the current fall,
       every peak at month 0. Percent change vs peak, months −36 to +36.
-      Drag any chart to zoom; click a legend episode to hide it
+      Drag or pinch any chart to zoom; click a legend episode to hide it
       everywhere.</p>
   </header>
 </div>
@@ -168,7 +176,7 @@
         from the peak: month 0 is the peak, negative months are the run-up,
         positive months the fall and recovery. The y-axis is percent change
         vs the peak value: 0 at the peak, −50% is half the peak value.
-        <strong>Drag on any chart to zoom in</strong>; double-click or Reset
+        <strong>Drag or pinch on any chart to zoom in</strong>; double-click or Reset
         restores the full −36 to +36 months. Click an episode in the legend
         to hide it on every chart — click again to bring it back, or use
         Show all.</p>
