@@ -190,7 +190,10 @@ def technical_recession_quarters(gdp: pl.DataFrame) -> pl.DataFrame:
     """
     schema = pl.DataFrame(schema={"date": pl.Utf8, "value": pl.Float64,
                                   "rec_flag": pl.Boolean})
-    if gdp.height == 0:
+    if gdp is None or gdp.height == 0:
+        # A missing feed (the FRED fetch failed and the build degraded
+        # to no realized frames) yields no overlay, never a crash:
+        # fed_funds_around already follows this contract.
         return schema
     d = gdp.sort("date").with_columns(
         pl.col("date").str.strptime(pl.Date, "%Y-%m-%d").alias("_d"))

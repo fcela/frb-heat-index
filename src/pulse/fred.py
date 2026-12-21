@@ -10,13 +10,21 @@ import polars as pl
 
 
 def curl_transport(url: str, timeout: int = 60) -> str:
+    # -f: an HTTP error status must fail here with a clear message,
+    # never reach the CSV parser as if it were data. Without it curl
+    # exits 0 on HTTP errors and an error page surfaces downstream as
+    # a misleading parse error (the sovereign transport got this fix
+    # on 2026-12-07; FRED began returning 403 to datacenter clients
+    # on 2026-12-19, which is what exposed the gap here).
     r = subprocess.run(
-        ["curl", "-s", "--max-time", str(timeout), "-A", "curl", url],
+        ["curl", "-sL", "-f", "--max-time", str(timeout), "-A", "curl", url],
         capture_output=True,
         text=True,
     )
     if r.returncode != 0 or not r.stdout.strip():
-        raise RuntimeError(f"curl fetch failed for {url}: rc={r.returncode}")
+        raise RuntimeError(
+            f"curl fetch failed for {url}: rc={r.returncode} "
+            f"{r.stderr.strip()[:200]}")
     return r.stdout
 
 

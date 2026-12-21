@@ -53,6 +53,8 @@ import argparse
 import io
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -127,10 +129,22 @@ def last_friday(d: date) -> date:
 # fetches (keyless public sources)
 # ----------------------------------------------------------------------------
 
-def _get(url: str) -> bytes:
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return resp.read()
+def _get(url: str, attempts: int = 3) -> bytes:
+    """GET with bounded retries: a transient 403/5xx or connection
+    reset from a public endpoint must not kill the weekly vintage.
+    The last error still raises — a persistent failure stays a
+    visible failed run, never a silently stale bundle."""
+    last = None
+    for i in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.read()
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            last = e
+            if i + 1 < attempts:
+                time.sleep(5 * (i + 1))
+    raise last
 
 
 def fetch_ofr_series(mnemonic: str) -> dict[date, float]:
@@ -414,7 +428,14 @@ def main() -> int:
           f"{sorted(target)[-1]} = {target[sorted(target)[-1]]:.4f}")
     series = {sid: fetch_fred(sid) for sid in PRED_IDS}
     wk = build_friday_panel(series, date(2012, 12, 28), vintage)
-    scoos = fetch_scoos()
+    try:
+        scoos = fetch_scoos()
+    except Exception as e:
+        # SCOOS is a displayed cross-check, never modeled: its fetch
+        # failing must not kill the nowcast. The bundle marks it
+        # pending with no value (compute_bundle handles {}).
+        print(f"SCOOS fetch failed, marking pending: {e}")
+        scoos = {}
     bundle = compute_bundle(vintage, target, wk, scoos)
     BUNDLE.parent.mkdir(parents=True, exist_ok=True)
     BUNDLE.write_text(json.dumps(bundle, indent=1) + "\n")
