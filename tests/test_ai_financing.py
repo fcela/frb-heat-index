@@ -185,16 +185,20 @@ def test_latest_ecb8_totals_include_anthropic_leases():
     the ECB-eight leases total $1,328.8bn -> $1,780.0bn and the
     off-balance-sheet total $4,119.7bn -> $4,570.9bn; the Nvidia
     refresh (issue #184) then moves them to $1,829.0bn and $4,842.4bn
-    (Fed-seven leases $1,377.8bn)."""
+    (Fed-seven leases $1,377.8bn). The Oracle 2026-11-30 10-Q and
+    Broadcom FY2026 10-K refresh then moves them to $1,804.3bn and
+    $4,898.0bn (Fed-seven leases $1,353.1bn): Oracle leases
+    $288bn -> $263bn outweigh Broadcom's first disclosed
+    not-yet-commenced lease ($0.394bn)."""
     latest = commitment_totals("latest", ECB8)
     assert "anthropic" in latest["firms_covered"]["leases_not_yet_commenced"]
-    assert abs(latest["leases_not_yet_commenced"] / BN - 1828.952) < 0.05
-    assert abs(latest["off_balance_sheet_total_usd"] / BN - 4842.392) < 0.05
+    assert abs(latest["leases_not_yet_commenced"] / BN - 1804.346) < 0.05
+    assert abs(latest["off_balance_sheet_total_usd"] / BN - 4897.982) < 0.05
     # The Fed-seven total is untouched by Anthropic: Anthropic is
-    # ECB-eight only. Its $1,377.8bn here is the Nvidia refresh
-    # (issue #184), not the Anthropic record.
+    # ECB-eight only. Its $1,353.1bn here is the Oracle/Broadcom
+    # December refresh, not the Anthropic record.
     fed7 = commitment_totals("latest", FED7)
-    assert abs(fed7["leases_not_yet_commenced"] / BN - 1377.752) < 0.05
+    assert abs(fed7["leases_not_yet_commenced"] / BN - 1353.146) < 0.05
     # The 2026Q2 vintage is unaffected (no Anthropic filing then).
     assert not [r for r in COMMITMENTS if r["firm"] == "anthropic"
                 and r["vintage"] == "2026q2"
@@ -312,13 +316,18 @@ def test_nvidia_q3_fy2027_refresh():
     # The $32bn neocloud agreements are excluded from the headline
     # purchase total (conditional, substantial majority not yet in
     # effect) and carried only as a visible record.
+    # Totals include the later Oracle 2026-11-30 10-Q (leases
+    # $288bn -> $263bn, purchase $34.150bn -> $62.196bn) and
+    # Broadcom FY2026 10-K (purchase $126.821bn -> $130.471bn,
+    # guarantees $29bn -> $77.5bn incl. the October SPE caps)
+    # refresh; the Nvidia records above are unchanged by it.
     fed7 = commitment_totals("latest", FED7)
-    assert abs(fed7["leases_not_yet_commenced"] / BN - 1377.752) < 0.001
-    assert abs(fed7["purchase_take_or_pay"] / BN - 2446.916) < 0.001
-    assert abs(fed7["guarantees_max"] / BN - 252.705) < 0.001
-    assert abs(fed7["off_balance_sheet_total_usd"] / BN - 4077.373) < 0.001
+    assert abs(fed7["leases_not_yet_commenced"] / BN - 1353.146) < 0.001
+    assert abs(fed7["purchase_take_or_pay"] / BN - 2478.612) < 0.001
+    assert abs(fed7["guarantees_max"] / BN - 301.205) < 0.001
+    assert abs(fed7["off_balance_sheet_total_usd"] / BN - 4132.963) < 0.001
     ecb8 = commitment_totals("latest", ECB8)
-    assert abs(ecb8["off_balance_sheet_total_usd"] / BN - 4842.392) < 0.001
+    assert abs(ecb8["off_balance_sheet_total_usd"] / BN - 4897.982) < 0.001
     # The 2026Q2 vintage is a frozen cross-check snapshot and must not
     # move with this refresh.
     q2 = commitment_totals("2026q2", FED7)
@@ -350,8 +359,8 @@ def test_nvidia_q3_fy2027_stack_row_and_panel():
     as_of = {r["firm"]: r["as_of"] for r in bundle["latest_stack"]}
     assert as_of == {"alphabet": "2026-09-30", "amazon": "2026-09-30",
                      "meta": "2026-09-30", "microsoft": "2026-09-30",
-                     "nvidia": "2026-10-25", "oracle": "2026-08-31",
-                     "broadcom": "2026-08-02", "anthropic": "2026-09-30"}
+                     "nvidia": "2026-10-25", "oracle": "2026-11-30",
+                     "broadcom": "2026-11-01", "anthropic": "2026-09-30"}
 
 
 def test_broadcom_latest_lease_is_fy2025_point():

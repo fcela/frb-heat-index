@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-15",
+ "generated_at": "2026-12-21",
  "universes": {
   "fed7": [
    "alphabet",
@@ -73,10 +73,10 @@
  ],
  "aggregates": {
   "latest_fed7": {
-   "leases_not_yet_commenced": 1377752000000.0,
-   "purchase_take_or_pay": 2446916000000.0,
-   "guarantees_max": 252705000000.0,
-   "off_balance_sheet_total_usd": 4077373000000.0,
+   "leases_not_yet_commenced": 1353146000000.0,
+   "purchase_take_or_pay": 2478612000000.0,
+   "guarantees_max": 301205000000.0,
+   "off_balance_sheet_total_usd": 4132963000000.0,
    "firms_covered": {
     "leases_not_yet_commenced": [
      "alphabet",
@@ -84,7 +84,8 @@
      "meta",
      "microsoft",
      "nvidia",
-     "oracle"
+     "oracle",
+     "broadcom"
     ],
     "purchase_take_or_pay": [
      "alphabet",
@@ -111,16 +112,16 @@
     "oracle",
     "broadcom"
    ],
-   "debt_usd": 642347000000.0,
-   "lease_liability_usd": 315256000000.0,
-   "ocf_ttm_usd": 923272000000.0,
-   "capex_ttm_usd": 702405000000.0
+   "debt_usd": 649665000000.0,
+   "lease_liability_usd": 324453000000.0,
+   "ocf_ttm_usd": 934199000000.0,
+   "capex_ttm_usd": 721905000000.0
   },
   "latest_ecb8": {
-   "leases_not_yet_commenced": 1828952000000.0,
-   "purchase_take_or_pay": 2760735000000.0,
-   "guarantees_max": 252705000000.0,
-   "off_balance_sheet_total_usd": 4842392000000.0,
+   "leases_not_yet_commenced": 1804346000000.0,
+   "purchase_take_or_pay": 2792431000000.0,
+   "guarantees_max": 301205000000.0,
+   "off_balance_sheet_total_usd": 4897982000000.0,
    "firms_covered": {
     "leases_not_yet_commenced": [
      "alphabet",
@@ -129,6 +130,7 @@
      "microsoft",
      "nvidia",
      "oracle",
+     "broadcom",
      "anthropic"
     ],
     "purchase_take_or_pay": [
@@ -158,10 +160,10 @@
     "broadcom",
     "anthropic"
    ],
-   "debt_usd": 642347000000.0,
-   "lease_liability_usd": 319740000000.0,
-   "ocf_ttm_usd": 923272000000.0,
-   "capex_ttm_usd": 702405000000.0
+   "debt_usd": 649665000000.0,
+   "lease_liability_usd": 328937000000.0,
+   "ocf_ttm_usd": 934199000000.0,
+   "capex_ttm_usd": 721905000000.0
   },
   "vintage_2026q2_fed7": {
    "leases_not_yet_commenced": 1115504000000.0,
@@ -228,8 +230,8 @@
   "meta": "2026-09-30",
   "microsoft": "2026-09-30",
   "nvidia": "2026-10-25",
-  "oracle": "2026-08-31",
-  "broadcom": "2026-08-02",
+  "oracle": "2026-11-30",
+  "broadcom": "2026-11-01",
   "anthropic": "2026-09-30"
  }
 }

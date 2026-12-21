@@ -131,12 +131,12 @@ _RECORDS = [
      "Nearest filing to 2026-06-30; excludes the August 2026 SB Energy guarantees, signed after the report date."),
 
     # ---- Oracle ----
-    ("oracle", "latest", "leases_not_yet_commenced", 288.0 * BN,
-     "2026-08-31", "10-Q", "2026-09-11", "0001193125-26-389274",
-     "Additional lease commitments, substantially all data-center arrangements; expected to commence Q2 FY2027-FY2029, terms 15-19 years; not reflected on the balance sheet."),
-    ("oracle", "latest", "purchase_take_or_pay", 34.150 * BN,
-     "2026-08-31", "10-Q", "2026-09-11", "0001193125-26-389274",
-     "Unconditional purchase and certain other obligations with terms of one year or more; primarily long-term supply arrangements for cloud-infrastructure components and data-center power."),
+    ("oracle", "latest", "leases_not_yet_commenced", 263.0 * BN,
+     "2026-11-30", "10-Q", "2026-12-15", "0001193125-26-497485",
+     "Additional lease commitments, substantially all data-center arrangements; expected to commence Q3 FY2027-FY2029, terms 15-19 years; not reflected on the balance sheet. Down from $288bn at 2026-08-31; the filing does not split the fall between leases commencing (operating lease liabilities rose $34.621bn to $42.488bn over the quarter) and other changes."),
+    ("oracle", "latest", "purchase_take_or_pay", 62.196 * BN,
+     "2026-11-30", "10-Q", "2026-12-15", "0001193125-26-497485",
+     "Unconditional purchase and certain other obligations with terms of one year or more; primarily long-term supply arrangements for cloud-infrastructure components and data-center power. Maturity table total $62,196m, up from $34,150m at 2026-08-31."),
     ("oracle", "2026q2", "leases_not_yet_commenced", 260.0 * BN,
      "2026-05-31", "10-K", "2026-06-22", "0001193125-26-277521",
      "Additional lease commitments, substantially all data-center arrangements; commence Q1 FY2027-FY2029, terms 15-19 years."),
@@ -148,12 +148,15 @@ _RECORDS = [
      "Guarantee of up to $3.3bn of a lessor's borrowing under one of the not-yet-commenced leases; borrowing matures September 2026."),
 
     # ---- Broadcom ----
-    ("broadcom", "latest", "purchase_take_or_pay", 126.821 * BN,
-     "2026-08-02", "10-Q", "2026-09-10", "0001730168-26-000080",
-     "Unconditional purchase commitments (primarily inventory), enforceable and legally binding with fixed/minimum quantities; excludes cancelable agreements. Excludes other contractual commitments $3.941bn (IT/service agreements). No not-yet-commenced lease total is disclosed."),
-    ("broadcom", "latest", "guarantees_max", 29.0 * BN,
-     "2026-08-02", "10-Q", "2026-09-10", "0001730168-26-000080",
-     "AI XPV platform backstop: maximum potential liability on full deployment of AI racks, undiscounted, approximately $29bn; payable on customer lease default net of asset value; no amounts paid."),
+    ("broadcom", "latest", "leases_not_yet_commenced", 0.394 * BN,
+     "2026-11-01", "10-K", "2026-12-16", "0001730168-26-000094",
+     "Data center lease not yet commenced, $394m of future lease payments; commences fiscal 2029, 10-year term. First not-yet-commenced total Broadcom has disclosed in this panel."),
+    ("broadcom", "latest", "purchase_take_or_pay", 130.471 * BN,
+     "2026-11-01", "10-K", "2026-12-16", "0001730168-26-000094",
+     "Unconditional purchase commitments (primarily inventory), enforceable and legally binding with fixed/minimum quantities; excludes cancelable agreements, commitments with remaining terms of one year or less, and fixed-quantity commitments with prices to be negotiated. Excludes other contractual commitments $3.660bn (IT/service agreements). $96.499bn of the total falls in fiscal 2028."),
+    ("broadcom", "latest", "guarantees_max", (43.0 + 29.0 + 5.5) * BN,
+     "2026-11-01", "10-K", "2026-12-16", "0001730168-26-000094",
+     "Residual value guarantees on AI rack leases, maximum potential liability capped at $43bn (October 2026 SPE arrangement; no racks deployed at report date, so no current liability) plus $29bn (June 2026 leasing-entity arrangement; current maximum $1.5bn at report date), plus credit-default guarantees on the SPE's interest-rate swaps, maximum potential exposure $5.5bn. Caps are on full deployment, undiscounted; payable only on lessee default net of rack value. Excludes lending commitments with no guarantee category here: a $15.7bn secured delayed-draw loan commitment to a customer (undrawn) and a $1.5bn loan facility to the SPE."),
     ("broadcom", "2026q2", "purchase_take_or_pay", 128.110 * BN,
      "2026-05-03", "10-Q", "2026-06-09", "0001730168-26-000054",
      "Unconditional purchase commitments total as presented; excludes other contractual commitments $4.105bn."),
@@ -216,13 +219,13 @@ ANTHROPIC_SNAPSHOT = {
 # under firm extension concepts that company-facts does not republish.
 # Oracle tags "notes payable and other borrowings" current/noncurrent
 # under extension members; the combined us-gaap total appears only in
-# its 10-K. The August 2026 10-Q balance sheet is extracted here.
+# its 10-K. The November 2026 10-Q balance sheet is extracted here.
 CURATED_DEBT = [
-    {"firm": "oracle", "value_usd": (7.625 + 117.712) * BN,
-     "report_date": "2026-08-31", "form": "10-Q", "filed": "2026-09-11",
-     "accn": "0001193125-26-389274",
+    {"firm": "oracle", "value_usd": (9.924 + 124.927) * BN,
+     "report_date": "2026-11-30", "form": "10-Q", "filed": "2026-12-15",
+     "accn": "0001193125-26-497485",
      "definition": ("Notes payable and other borrowings, current "
-                    "$7.625bn + non-current $117.712bn, condensed "
+                    "$9.924bn + non-current $124.927bn, condensed "
                     "consolidated balance sheet.")},
 ]
 
