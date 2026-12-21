@@ -514,6 +514,39 @@ def test_merge_incremental_new_wins():
 
 
 
+def test_fred_transport_rejects_http_error():
+    # curl without -f exits 0 on HTTP errors; the error page would
+    # reach the CSV parser as if it were data. FRED began returning
+    # 403 to datacenter clients on 2026-12-19. Serve a 403 locally
+    # and require a clear transport failure instead.
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from src.pulse import fred
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(403)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<html>403 Forbidden</html>")
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.handle_request, daemon=True).start()
+    try:
+        fred.curl_transport(
+            f"http://127.0.0.1:{server.server_address[1]}/x", timeout=30)
+    except RuntimeError as e:
+        assert "rc=" in str(e), e
+    else:
+        raise AssertionError("HTTP 403 must fail the transport")
+    finally:
+        server.server_close()
+    print("ok test_fred_transport_rejects_http_error")
+
+
 if __name__ == "__main__":
     test_sanitize_nan_inf()
     test_strict_json_rejects_nan()
@@ -531,4 +564,5 @@ if __name__ == "__main__":
     test_build_error_without_stored_data_yields_nulls()
     test_stub_build_does_not_touch_published_meta()
     test_merge_incremental_new_wins()
+    test_fred_transport_rejects_http_error()
     print("all pulse tests pass")

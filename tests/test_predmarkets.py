@@ -590,6 +590,11 @@ def test_fred_series_math():
     gappy = pl.DataFrame({"date": ["2026-01-01", "2026-07-01"],
                            "value": [-0.4, -0.6]})
     assert fredmod.technical_recession_quarters(gappy).height == 0
+    # Missing feed (FRED fetch failed, build degraded to no realized
+    # frames): the overlay is empty, never a crash. Regression for
+    # 2026-12-19/20, when FRED returned 403 to the daily workflow and
+    # the None frame killed the whole refresh.
+    assert fredmod.technical_recession_quarters(None).height == 0
     print("ok test_fred_series_math")
 
 

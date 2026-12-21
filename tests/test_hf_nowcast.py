@@ -144,6 +144,51 @@ def main() -> int:
     ok &= check(hf.scoos_status("2026Q2", date(2026, 7, 20)) == "observed",
                 "SCOOS early in the quarter is not yet due, not pending")
 
+    # --- fetch retries: transient failures recover, persistent raise
+    import urllib.error
+    calls = {"n": 0}
+    real_urlopen = hf.urllib.request.urlopen
+    class _Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b"ok"
+    def flaky(req, timeout=60):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden",
+                                         None, None)
+        return _Resp()
+    hf.urllib.request.urlopen = flaky
+    real_sleep = hf.time.sleep
+    hf.time.sleep = lambda *_: None
+    try:
+        ok &= check(hf._get("https://example.invalid/x") == b"ok",
+                    "_get must recover from transient 403s")
+        calls["n"] = 0
+        def always_403(req, timeout=60):
+            calls["n"] += 1
+            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden",
+                                         None, None)
+        hf.urllib.request.urlopen = always_403
+        try:
+            hf._get("https://example.invalid/x")
+            ok &= check(False, "_get must raise after exhausting retries")
+        except urllib.error.HTTPError:
+            ok &= check(calls["n"] == 3,
+                        f"_get made {calls['n']} attempts, want 3")
+    finally:
+        hf.urllib.request.urlopen = real_urlopen
+        hf.time.sleep = real_sleep
+
+    # --- SCOOS fetch failure degrades to pending, bundle still builds
+    wk = pl.DataFrame({"friday": [date(2026, 12, 18)]})
+    bundle = hf.compute_bundle(date(2026, 12, 18),
+                               {"2026Q2": 2.5155, "2026Q3": 2.4886},
+                               wk, {})
+    ok &= check(bundle["scoos"]["status"] == "pending"
+                and bundle["scoos"]["latest_value"] is None,
+                "missing SCOOS must be pending with no value")
+
     print("test_hf_nowcast: " + ("ALL PASS" if ok else "FAILURES"))
     return 0 if ok else 1
 
