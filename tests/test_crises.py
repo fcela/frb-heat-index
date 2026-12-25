@@ -2045,8 +2045,8 @@ def test_page_chart_zoom_and_order():
     app = (REPO / "docs" / "crises" / "app.js").read_text()
     # one zoom wrapper, used by every chart definition
     assert "function zoomableCard" in app
-    assert app.count("zoomableCard(") == 13, \
-        "12 chart call sites plus the definition"
+    assert app.count("zoomableCard(") == 15, \
+        "14 chart call sites plus the definition"
     assert "chartViews" in app, "zoom state keyed by chart title"
     # drag, buttons, keyboard, reset
     for needle in ("pointerdown", "pointermove", "pointerup",
@@ -2071,7 +2071,7 @@ def test_page_chart_zoom_and_order():
     assert "Drag or pinch on any chart to zoom in" in page
     assert ".zoom-controls" in page and ".zoom-box" in page
     order = [page.index(f'id="{i}"') for i in (
-        "top-line-sec", "market-sec", "macro-sec", "gdp-bea-sec",
+        "top-line-sec", "market-sec", "path-match-sec", "macro-sec", "gdp-bea-sec",
         "gdp-hist-sec", "episodes-sec", "what-would-change-sec",
         "context-sec", "evidence-sec", "false-alarm-2022-sec",
         "table-sec", "rule-sec", "honesty-sec")]
@@ -2192,7 +2192,7 @@ def test_page_label_placement_rules():
         "Plot takes dx as a constant; a per-datum function becomes NaN"
     assert "tickValues: MONTH_TICKS" not in app, \
         "tickValues is a d3-axis name; Plot silently ignores it"
-    assert "ticks: monthTicks(xDomain)" in app, \
+    assert "ticks: monthTicks(xDomain, geom.width < 600)" in app, \
         "x ticks come from monthTicks, not the d3-axis name"
     assert "if (span >= 71) return MONTH_TICKS" in app, \
         "the full window keeps the stated -36..+36 month ticks"
@@ -2783,6 +2783,97 @@ def test_bundle_analogs():
     assert "renderAnalogs(data)" in (REPO / "docs" / "crises" / "app.js").read_text()
 
 
+def _path_daily(shapes, current):
+    """Daily closes where each crisis in `shapes` rises to a peak on
+    July 1 of its window's last year and falls at its own pace, and
+    today's fall is `current` percent a day."""
+    from src.crises import path_match as pm
+    start, end = dt.date(1927, 12, 30), dt.date(2026, 9, 1)
+    peaks = {dt.date(hi.year, 6, 15 if hi.month == 6 else 1): shapes.get(cid, 0.5)
+             for cid, _l, _lo, hi in pm.PATH_CRISES}
+    peaks[dt.date(2020, 2, 3)] = peaks.pop(dt.date(2020, 6, 1))
+    peaks[dt.date(2026, 7, 1)] = current
+    rows = {start + dt.timedelta(days=i): 50.0
+            for i in range((end - start).days + 1)}
+    for p, pace in peaks.items():
+        for off in range(-60, 61):
+            d = p + dt.timedelta(days=off)
+            drop = -off * 0.1 if off < 0 else off * pace
+            if d in rows:
+                rows[d] = 100.0 - drop
+    rows[dt.date(2026, 7, 1)] = 100.5
+    return pl.DataFrame({"date": list(rows), "close": list(rows.values())})
+
+
+def test_path_match_order_follows_similarity():
+    """The crisis whose path is nearest today's is listed first, and a
+    change in today's path changes the leader."""
+    from src.crises import path_match as pm
+    shapes = {"m2000": 0.20, "m1973": 0.35}
+    a = pm.path_match_block(_path_daily(shapes, 0.21))
+    assert a["crises"][0]["id"] == "m2000"
+    b = pm.path_match_block(_path_daily(shapes, 0.34))
+    assert b["crises"][0]["id"] == "m1973"
+    for block in (a, b):
+        gaps = [c["gap_pp"] for c in block["crises"]]
+        assert gaps == sorted(gaps) and len(gaps) == 15
+
+
+def test_path_match_new_record_uses_run_up_only():
+    """Just after a new record there is no fall to score yet."""
+    from src.crises import path_match as pm
+    daily = _path_daily({}, 0.2).filter(pl.col("date") <= dt.date(2026, 7, 5))
+    m = pm.path_match_block(daily)
+    assert m["current"]["peak_date"] == "2026-07-01"
+    assert m["current"]["since_peak_scored"] is False
+    for c in m["crises"]:
+        assert c["gap_since_peak_pp"] is None
+        assert c["gap_pp"] == c["gap_run_up_pp"]
+
+
+def test_bundle_path_match():
+    """Pins the vintage ranking and checks the page reads it."""
+    m = _bundle()["path_match"]
+    peaks = {c["id"]: c["peak_date"] for c in m["crises"]}
+    assert peaks == {
+        "m1929": "1929-09-16", "m1937": "1937-03-10", "m1946": "1946-05-29",
+        "m1956": "1956-08-02", "m1961": "1961-12-12", "m1966": "1966-02-09",
+        "m1968": "1968-11-29", "m1973": "1973-01-11", "m1980": "1980-11-28",
+        "m1987": "1987-08-25", "m1990": "1990-07-16", "m2000": "2000-03-24",
+        "m2007": "2007-10-09", "m2020": "2020-02-19", "m2022": "2022-01-03"}
+    assert [c["id"] for c in m["crises"][:3]] == ["m2000", "m1973", "m1946"]
+    assert m["current"]["peak_date"] == "2026-10-06"
+    by = {c["id"]: c for c in m["crises"]}
+    assert by["m2000"]["low_pct"] == -49.1
+    assert by["m2000"]["low_date"] == "2002-10-09"
+    assert by["m1929"]["run_up_months"] == 21
+    for c in [*m["crises"], m["current"]]:
+        p = c["path"]
+        if "window" in p:
+            d = _bundle()["representative"]["windows"][p["window"]]["daily"]
+            p = {"months": d["months"], "pct": d["nominal"]}
+        assert len(p["months"]) == len(p["pct"])
+        assert p["pct"][p["months"].index(0.0)] == 0.0
+        assert -36.01 <= p["months"][0] and p["months"][-1] <= 36.01
+    app = (REPO / "docs" / "crises" / "app.js").read_text()
+    assert "renderPathMatch(data)" in app
+    assert ".sort(" not in app[app.index("function renderPathMatch"):
+                               app.index("function capeRankSentence")], \
+        "the builder sets the order; the page must not reorder it"
+    assert 'id="path-match"' in (REPO / "docs" / "crises" / "index.html").read_text()
+
+
+def test_live_path_match_recomputes():
+    """The live ranking recomputes from the live daily archive."""
+    from src.crises import path_match as pm
+    live = json.loads(LIVE_BUNDLE.read_text()).get("path_match")
+    if live is None:  # bundle built before this section existed
+        return
+    want = pm.path_match_block(bc.load_archive_daily(LIVE_ARCH))
+    assert [(c["id"], c["gap_pp"]) for c in live["crises"]] == \
+        [(c["id"], c["gap_pp"]) for c in want["crises"]]
+
+
 def test_realized_vol_and_warning_rules():
     """Realized volatility on a made-up series, and the sign rules."""
     from src.crises import regime
@@ -3038,6 +3129,10 @@ if __name__ == "__main__":
     test_vintage_without_dividends_has_null_total_return()
     test_base_rate_synthetic()
     test_bundle_base_rate()
+    test_path_match_order_follows_similarity()
+    test_path_match_new_record_uses_run_up_only()
+    test_bundle_path_match()
+    test_live_path_match_recomputes()
     test_live_daily_archive_invariants()
     test_live_bundle_current_episode_consistent()
     print("all crises tests passed")
