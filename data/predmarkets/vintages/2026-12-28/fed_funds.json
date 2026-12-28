@@ -1,0 +1,2092 @@
+{
+ "schema_version": 1,
+ "key": "fed_funds",
+ "series_ticker": "KXFED",
+ "vintage_date": "2026-12-28",
+ "snapshot_at_utc": "2026-12-28T16:05:36+00:00",
+ "events": [
+  {
+   "event_ticker": "KXFED-26DEC",
+   "title": "Fed funds rate after Dec 2026 meeting?",
+   "close_time": "2026-12-09T18:55:00+00:00",
+   "ladder_date": "2026-12-09",
+   "markets": [
+    {
+     "ticker": "KXFED-26DEC-T2.75",
+     "strike": "2.75%",
+     "level": 2.75,
+     "price": 0.99,
+     "volume": 466.33
+    },
+    {
+     "ticker": "KXFED-26DEC-T3.00",
+     "strike": "3.00%",
+     "level": 3.0,
+     "price": 0.99,
+     "volume": 166.33
+    },
+    {
+     "ticker": "KXFED-26DEC-T3.25",
+     "strike": "3.25%",
+     "level": 3.25,
+     "price": 0.99,
+     "volume": 13423.65
+    },
+    {
+     "ticker": "KXFED-26DEC-T3.50",
+     "strike": "3.50%",
+     "level": 3.5,
+     "price": 0.99,
+     "volume": 467.0
+    },
+    {
+     "ticker": "KXFED-26DEC-T3.75",
+     "strike": "3.75%",
+     "level": 3.75,
+     "price": 0.99,
+     "volume": 4675.63
+    },
+    {
+     "ticker": "KXFED-26DEC-T4.00",
+     "strike": "4.00%",
+     "level": 4.0,
+     "price": 0.99,
+     "volume": 41145.32
+    },
+    {
+     "ticker": "KXFED-26DEC-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.02,
+     "volume": 70666.73
+    },
+    {
+     "ticker": "KXFED-26DEC-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.01,
+     "volume": 6545.77
+    },
+    {
+     "ticker": "KXFED-26DEC-T4.75",
+     "strike": "4.75%",
+     "level": 4.75,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-26DEC-T5.00",
+     "strike": "5.00%",
+     "level": 5.0,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-26DEC-T5.25",
+     "strike": "5.25%",
+     "level": 5.25,
+     "price": 0.01,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 2.75,
+      "mass": 0.0
+     },
+     {
+      "low": 2.75,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.25,
+      "mass": 0.0
+     },
+     {
+      "low": 3.25,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": 3.75,
+      "mass": 0.0
+     },
+     {
+      "low": 3.75,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.25,
+      "mass": 0.9897959183673469
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.010204081632653062
+     },
+     {
+      "low": 4.5,
+      "high": 4.75,
+      "mass": 0.0
+     },
+     {
+      "low": 4.75,
+      "high": 5.0,
+      "mass": 0.0
+     },
+     {
+      "low": 5.0,
+      "high": 5.25,
+      "mass": 0.0
+     },
+     {
+      "low": 5.25,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 4.012628865979382,
+     "q25": 4.063144329896907,
+     "q50": 4.126288659793815,
+     "q75": 4.189432989690721,
+     "q95": 4.239948453608247
+    },
+    "mean": 4.127551020408163,
+    "variance": 0.0006312473969179509
+   }
+  },
+  {
+   "event_ticker": "KXFED-27JAN",
+   "title": "Fed funds rate after Jan 2027 meeting?",
+   "close_time": "2027-01-27T18:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-27JAN-T1.25",
+     "strike": "1.25%",
+     "level": 1.25,
+     "price": 0.99,
+     "volume": 1.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T1.50",
+     "strike": "1.50%",
+     "level": 1.5,
+     "price": 0.98,
+     "volume": 570.5
+    },
+    {
+     "ticker": "KXFED-27JAN-T2.00",
+     "strike": "2.00%",
+     "level": 2.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T2.25",
+     "strike": "2.25%",
+     "level": 2.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T2.50",
+     "strike": "2.50%",
+     "level": 2.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T2.75",
+     "strike": "2.75%",
+     "level": 2.75,
+     "price": 0.98,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T3.00",
+     "strike": "3.00%",
+     "level": 3.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T3.25",
+     "strike": "3.25%",
+     "level": 3.25,
+     "price": 0.98,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T3.50",
+     "strike": "3.50%",
+     "level": 3.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T3.75",
+     "strike": "3.75%",
+     "level": 3.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T4.00",
+     "strike": "4.00%",
+     "level": 4.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.9,
+     "volume": 5278.8
+    },
+    {
+     "ticker": "KXFED-27JAN-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.02,
+     "volume": 1187.05
+    },
+    {
+     "ticker": "KXFED-27JAN-T5.25",
+     "strike": "5.25%",
+     "level": 5.25,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T5.50",
+     "strike": "5.50%",
+     "level": 5.5,
+     "price": 0.01,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JAN-T6.00",
+     "strike": "6.00%",
+     "level": 6.0,
+     "price": 0.02,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 1.25,
+      "mass": 0.0
+     },
+     {
+      "low": 1.25,
+      "high": 1.5,
+      "mass": 0.0
+     },
+     {
+      "low": 1.5,
+      "high": 2.0,
+      "mass": 0.0
+     },
+     {
+      "low": 2.0,
+      "high": 2.25,
+      "mass": 0.0
+     },
+     {
+      "low": 2.25,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.75,
+      "mass": 0.0
+     },
+     {
+      "low": 2.75,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.25,
+      "mass": 0.0
+     },
+     {
+      "low": 3.25,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": 3.75,
+      "mass": 0.0
+     },
+     {
+      "low": 3.75,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.25,
+      "mass": 0.09183673469387751
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.8979591836734694
+     },
+     {
+      "low": 4.5,
+      "high": 5.25,
+      "mass": 0.010204081632653062
+     },
+     {
+      "low": 5.25,
+      "high": 5.5,
+      "mass": 0.0
+     },
+     {
+      "low": 5.5,
+      "high": 6.0,
+      "mass": 0.0
+     },
+     {
+      "low": 6.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 4.136111111111111,
+     "q25": 4.294034090909091,
+     "q50": 4.363636363636363,
+     "q75": 4.433238636363637,
+     "q95": 4.488920454545455
+    },
+    "mean": 4.357142857142857,
+    "variance": 0.007971938775510203
+   }
+  },
+  {
+   "event_ticker": "KXFED-27MAR",
+   "title": "Fed funds rate after Mar 2027 meeting?",
+   "close_time": "2027-03-17T17:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-27MAR-T0.00",
+     "strike": "0.00%",
+     "level": 0.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T0.50",
+     "strike": "0.50%",
+     "level": 0.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T1.00",
+     "strike": "1.00%",
+     "level": 1.0,
+     "price": 0.97,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T1.25",
+     "strike": "1.25%",
+     "level": 1.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T1.50",
+     "strike": "1.50%",
+     "level": 1.5,
+     "price": 0.97,
+     "volume": 1.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T2.00",
+     "strike": "2.00%",
+     "level": 2.0,
+     "price": 0.96,
+     "volume": 1.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T2.50",
+     "strike": "2.50%",
+     "level": 2.5,
+     "price": 0.97,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T2.75",
+     "strike": "2.75%",
+     "level": 2.75,
+     "price": 0.97,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T3.00",
+     "strike": "3.00%",
+     "level": 3.0,
+     "price": 0.96,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T3.25",
+     "strike": "3.25%",
+     "level": 3.25,
+     "price": 0.97,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T3.50",
+     "strike": "3.50%",
+     "level": 3.5,
+     "price": 0.98,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T3.75",
+     "strike": "3.75%",
+     "level": 3.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T4.00",
+     "strike": "4.00%",
+     "level": 4.0,
+     "price": 0.96,
+     "volume": 64.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.93,
+     "volume": 12.91
+    },
+    {
+     "ticker": "KXFED-27MAR-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.55,
+     "volume": 8.55
+    },
+    {
+     "ticker": "KXFED-27MAR-T4.75",
+     "strike": "4.75%",
+     "level": 4.75,
+     "price": 0.05,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27MAR-T5.00",
+     "strike": "5.00%",
+     "level": 5.0,
+     "price": 0.02,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.0,
+      "mass": 0.0
+     },
+     {
+      "low": 0.0,
+      "high": 0.5,
+      "mass": 0.0
+     },
+     {
+      "low": 0.5,
+      "high": 1.0,
+      "mass": 0.0
+     },
+     {
+      "low": 1.0,
+      "high": 1.25,
+      "mass": 0.0
+     },
+     {
+      "low": 1.25,
+      "high": 1.5,
+      "mass": 0.0
+     },
+     {
+      "low": 1.5,
+      "high": 2.0,
+      "mass": 0.0
+     },
+     {
+      "low": 2.0,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.75,
+      "mass": 0.0
+     },
+     {
+      "low": 2.75,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.25,
+      "mass": 0.0
+     },
+     {
+      "low": 3.25,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": 3.75,
+      "mass": 0.0
+     },
+     {
+      "low": 3.75,
+      "high": 4.0,
+      "mass": 0.03030303030303022
+     },
+     {
+      "low": 4.0,
+      "high": 4.25,
+      "mass": 0.03030303030303022
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.38383838383838387
+     },
+     {
+      "low": 4.5,
+      "high": 4.75,
+      "mass": 0.5050505050505051
+     },
+     {
+      "low": 4.75,
+      "high": 5.0,
+      "mass": 0.03030303030303031
+     },
+     {
+      "low": 5.0,
+      "high": null,
+      "mass": 0.020202020202020204
+     }
+    ],
+    "quantiles": {
+     "q05": 4.162500000000001,
+     "q25": 4.373355263157895,
+     "q50": 4.5275,
+     "q75": 4.65125,
+     "q95": 4.754166666666667
+    },
+    "mean": 4.5063131313131315,
+    "variance": 0.03925938679726555
+   }
+  },
+  {
+   "event_ticker": "KXFED-27APR",
+   "title": "Fed funds rate after Apr 2027 meeting?",
+   "close_time": "2027-04-28T17:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-27APR-T0.25",
+     "strike": "0.25%",
+     "level": 0.25,
+     "price": 0.96,
+     "volume": 1.0
+    },
+    {
+     "ticker": "KXFED-27APR-T0.75",
+     "strike": "0.75%",
+     "level": 0.75,
+     "price": 0.98,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T1.25",
+     "strike": "1.25%",
+     "level": 1.25,
+     "price": 0.97,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T1.75",
+     "strike": "1.75%",
+     "level": 1.75,
+     "price": 0.98,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T2.25",
+     "strike": "2.25%",
+     "level": 2.25,
+     "price": 0.98,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T2.50",
+     "strike": "2.50%",
+     "level": 2.5,
+     "price": 0.98,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T2.75",
+     "strike": "2.75%",
+     "level": 2.75,
+     "price": 0.96,
+     "volume": 1.0
+    },
+    {
+     "ticker": "KXFED-27APR-T3.00",
+     "strike": "3.00%",
+     "level": 3.0,
+     "price": 0.96,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T3.25",
+     "strike": "3.25%",
+     "level": 3.25,
+     "price": 0.97,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T3.50",
+     "strike": "3.50%",
+     "level": 3.5,
+     "price": 0.97,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.93,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.66,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T4.75",
+     "strike": "4.75%",
+     "level": 4.75,
+     "price": 0.22,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T5.00",
+     "strike": "5.00%",
+     "level": 5.0,
+     "price": 0.04,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27APR-T5.50",
+     "strike": "5.50%",
+     "level": 5.5,
+     "price": 0.01,
+     "volume": 0.04
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.25,
+      "mass": 0.0
+     },
+     {
+      "low": 0.25,
+      "high": 0.75,
+      "mass": 0.0
+     },
+     {
+      "low": 0.75,
+      "high": 1.25,
+      "mass": 0.0
+     },
+     {
+      "low": 1.25,
+      "high": 1.75,
+      "mass": 0.0
+     },
+     {
+      "low": 1.75,
+      "high": 2.25,
+      "mass": 0.0
+     },
+     {
+      "low": 2.25,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.75,
+      "mass": 0.0
+     },
+     {
+      "low": 2.75,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.25,
+      "mass": 0.0
+     },
+     {
+      "low": 3.25,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": 4.25,
+      "mass": 0.04123711340206178
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.27835051546391754
+     },
+     {
+      "low": 4.5,
+      "high": 4.75,
+      "mass": 0.45360824742268047
+     },
+     {
+      "low": 4.75,
+      "high": 5.0,
+      "mass": 0.18556701030927836
+     },
+     {
+      "low": 5.0,
+      "high": 5.5,
+      "mass": 0.030927835051546393
+     },
+     {
+      "low": 5.5,
+      "high": null,
+      "mass": 0.010309278350515464
+     }
+    ],
+    "quantiles": {
+     "q05": 4.25787037037037,
+     "q25": 4.4375,
+     "q50": 4.599431818181818,
+     "q75": 4.737215909090909,
+     "q95": 4.988194444444445
+    },
+    "mean": 4.599226804123711,
+    "variance": 0.07150069082793067
+   }
+  },
+  {
+   "event_ticker": "KXFED-27JUN",
+   "title": "Fed funds rate after Jun 2027 meeting?",
+   "close_time": "2027-06-09T17:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-27JUN-T0.00",
+     "strike": "0.00%",
+     "level": 0.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T0.50",
+     "strike": "0.50%",
+     "level": 0.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T0.75",
+     "strike": "0.75%",
+     "level": 0.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T1.00",
+     "strike": "1.00%",
+     "level": 1.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T1.25",
+     "strike": "1.25%",
+     "level": 1.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T1.50",
+     "strike": "1.50%",
+     "level": 1.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T1.75",
+     "strike": "1.75%",
+     "level": 1.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T2.00",
+     "strike": "2.00%",
+     "level": 2.0,
+     "price": 0.94,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T2.25",
+     "strike": "2.25%",
+     "level": 2.25,
+     "price": 0.93,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T2.50",
+     "strike": "2.50%",
+     "level": 2.5,
+     "price": 0.91,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T2.75",
+     "strike": "2.75%",
+     "level": 2.75,
+     "price": 0.91,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T3.00",
+     "strike": "3.00%",
+     "level": 3.0,
+     "price": 0.91,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T3.25",
+     "strike": "3.25%",
+     "level": 3.25,
+     "price": 0.94,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T3.75",
+     "strike": "3.75%",
+     "level": 3.75,
+     "price": 0.45,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.95,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.74,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T4.75",
+     "strike": "4.75%",
+     "level": 4.75,
+     "price": 0.31,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T5.00",
+     "strike": "5.00%",
+     "level": 5.0,
+     "price": 0.08,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T5.25",
+     "strike": "5.25%",
+     "level": 5.25,
+     "price": 0.11,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUN-T6.00",
+     "strike": "6.00%",
+     "level": 6.0,
+     "price": 0.03,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.0,
+      "mass": 0.0
+     },
+     {
+      "low": 0.0,
+      "high": 0.5,
+      "mass": 0.0
+     },
+     {
+      "low": 0.5,
+      "high": 0.75,
+      "mass": 0.0
+     },
+     {
+      "low": 0.75,
+      "high": 1.0,
+      "mass": 0.0
+     },
+     {
+      "low": 1.0,
+      "high": 1.25,
+      "mass": 0.0
+     },
+     {
+      "low": 1.25,
+      "high": 1.5,
+      "mass": 0.0
+     },
+     {
+      "low": 1.5,
+      "high": 1.75,
+      "mass": 0.0
+     },
+     {
+      "low": 1.75,
+      "high": 2.0,
+      "mass": 0.0
+     },
+     {
+      "low": 2.0,
+      "high": 2.25,
+      "mass": 0.0
+     },
+     {
+      "low": 2.25,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.75,
+      "mass": 0.0
+     },
+     {
+      "low": 2.75,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.25,
+      "mass": 0.0
+     },
+     {
+      "low": 3.25,
+      "high": 3.75,
+      "mass": 1.0
+     },
+     {
+      "low": 3.75,
+      "high": 4.25,
+      "mass": 0.0
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.0
+     },
+     {
+      "low": 4.5,
+      "high": 4.75,
+      "mass": 0.0
+     },
+     {
+      "low": 4.75,
+      "high": 5.0,
+      "mass": 0.0
+     },
+     {
+      "low": 5.0,
+      "high": 5.25,
+      "mass": 0.0
+     },
+     {
+      "low": 5.25,
+      "high": 6.0,
+      "mass": 0.0
+     },
+     {
+      "low": 6.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 3.275,
+     "q25": 3.375,
+     "q50": 3.5,
+     "q75": 3.625,
+     "q95": 3.725
+    },
+    "mean": 3.5,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXFED-27JUL",
+   "title": "Fed funds rate after Jul 2027 meeting?",
+   "close_time": "2027-07-28T17:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-27JUL-T0.00",
+     "strike": "0.00%",
+     "level": 0.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T0.25",
+     "strike": "0.25%",
+     "level": 0.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T0.50",
+     "strike": "0.50%",
+     "level": 0.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T0.75",
+     "strike": "0.75%",
+     "level": 0.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T1.00",
+     "strike": "1.00%",
+     "level": 1.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T1.25",
+     "strike": "1.25%",
+     "level": 1.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T1.50",
+     "strike": "1.50%",
+     "level": 1.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T1.75",
+     "strike": "1.75%",
+     "level": 1.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T2.00",
+     "strike": "2.00%",
+     "level": 2.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T2.25",
+     "strike": "2.25%",
+     "level": 2.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T2.50",
+     "strike": "2.50%",
+     "level": 2.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T2.75",
+     "strike": "2.75%",
+     "level": 2.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T3.00",
+     "strike": "3.00%",
+     "level": 3.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T3.25",
+     "strike": "3.25%",
+     "level": 3.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T4.00",
+     "strike": "4.00%",
+     "level": 4.0,
+     "price": 0.95,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.73,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.82,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T4.75",
+     "strike": "4.75%",
+     "level": 4.75,
+     "price": 0.33,
+     "volume": 86.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T5.00",
+     "strike": "5.00%",
+     "level": 5.0,
+     "price": 0.16,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27JUL-T5.25",
+     "strike": "5.25%",
+     "level": 5.25,
+     "price": 0.44,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.0,
+      "mass": 0.0
+     },
+     {
+      "low": 0.0,
+      "high": 0.25,
+      "mass": 0.0
+     },
+     {
+      "low": 0.25,
+      "high": 0.5,
+      "mass": 0.0
+     },
+     {
+      "low": 0.5,
+      "high": 0.75,
+      "mass": 0.0
+     },
+     {
+      "low": 0.75,
+      "high": 1.0,
+      "mass": 0.0
+     },
+     {
+      "low": 1.0,
+      "high": 1.25,
+      "mass": 0.0
+     },
+     {
+      "low": 1.25,
+      "high": 1.5,
+      "mass": 0.0
+     },
+     {
+      "low": 1.5,
+      "high": 1.75,
+      "mass": 0.0
+     },
+     {
+      "low": 1.75,
+      "high": 2.0,
+      "mass": 0.0
+     },
+     {
+      "low": 2.0,
+      "high": 2.25,
+      "mass": 0.0
+     },
+     {
+      "low": 2.25,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.75,
+      "mass": 0.0
+     },
+     {
+      "low": 2.75,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.25,
+      "mass": 0.0
+     },
+     {
+      "low": 3.25,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.25,
+      "mass": 0.0
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.0
+     },
+     {
+      "low": 4.5,
+      "high": 4.75,
+      "mass": 0.7424242424242424
+     },
+     {
+      "low": 4.75,
+      "high": 5.0,
+      "mass": 0.2575757575757576
+     },
+     {
+      "low": 5.0,
+      "high": 5.25,
+      "mass": 0.0
+     },
+     {
+      "low": 5.25,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 4.516836734693878,
+     "q25": 4.584183673469388,
+     "q50": 4.668367346938775,
+     "q75": 4.757352941176471,
+     "q95": 4.951470588235294
+    },
+    "mean": 4.6893939393939394,
+    "variance": 0.01195190541781451
+   }
+  },
+  {
+   "event_ticker": "KXFED-27SEP",
+   "title": "Fed funds rate after Sep 2027 meeting?",
+   "close_time": "2027-09-15T17:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-27SEP-T0.00",
+     "strike": "0.00%",
+     "level": 0.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T0.25",
+     "strike": "0.25%",
+     "level": 0.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T0.50",
+     "strike": "0.50%",
+     "level": 0.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T0.75",
+     "strike": "0.75%",
+     "level": 0.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T1.00",
+     "strike": "1.00%",
+     "level": 1.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T1.25",
+     "strike": "1.25%",
+     "level": 1.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T1.50",
+     "strike": "1.50%",
+     "level": 1.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T1.75",
+     "strike": "1.75%",
+     "level": 1.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T2.00",
+     "strike": "2.00%",
+     "level": 2.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T2.25",
+     "strike": "2.25%",
+     "level": 2.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T2.50",
+     "strike": "2.50%",
+     "level": 2.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T2.75",
+     "strike": "2.75%",
+     "level": 2.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T3.00",
+     "strike": "3.00%",
+     "level": 3.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T3.25",
+     "strike": "3.25%",
+     "level": 3.25,
+     "price": 0.6,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T3.50",
+     "strike": "3.50%",
+     "level": 3.5,
+     "price": 0.94,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T4.00",
+     "strike": "4.00%",
+     "level": 4.0,
+     "price": 0.97,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.95,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.64,
+     "volume": 133.25
+    },
+    {
+     "ticker": "KXFED-27SEP-T4.75",
+     "strike": "4.75%",
+     "level": 4.75,
+     "price": 0.31,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27SEP-T5.00",
+     "strike": "5.00%",
+     "level": 5.0,
+     "price": 0.05,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.0,
+      "mass": 0.0
+     },
+     {
+      "low": 0.0,
+      "high": 0.25,
+      "mass": 0.0
+     },
+     {
+      "low": 0.25,
+      "high": 0.5,
+      "mass": 0.0
+     },
+     {
+      "low": 0.5,
+      "high": 0.75,
+      "mass": 0.0
+     },
+     {
+      "low": 0.75,
+      "high": 1.0,
+      "mass": 0.0
+     },
+     {
+      "low": 1.0,
+      "high": 1.25,
+      "mass": 0.0
+     },
+     {
+      "low": 1.25,
+      "high": 1.5,
+      "mass": 0.0
+     },
+     {
+      "low": 1.5,
+      "high": 1.75,
+      "mass": 0.0
+     },
+     {
+      "low": 1.75,
+      "high": 2.0,
+      "mass": 0.0
+     },
+     {
+      "low": 2.0,
+      "high": 2.25,
+      "mass": 0.0
+     },
+     {
+      "low": 2.25,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.75,
+      "mass": 0.0
+     },
+     {
+      "low": 2.75,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.25,
+      "mass": 1.0
+     },
+     {
+      "low": 3.25,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.25,
+      "mass": 0.0
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.0
+     },
+     {
+      "low": 4.5,
+      "high": 4.75,
+      "mass": 0.0
+     },
+     {
+      "low": 4.75,
+      "high": 5.0,
+      "mass": 0.0
+     },
+     {
+      "low": 5.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 3.0125,
+     "q25": 3.0625,
+     "q50": 3.125,
+     "q75": 3.1875,
+     "q95": 3.2375
+    },
+    "mean": 3.125,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXFED-27OCT",
+   "title": "Fed funds rate after Oct 2027 meeting?",
+   "close_time": "2027-10-27T17:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-27OCT-T0.25",
+     "strike": "0.25%",
+     "level": 0.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T0.50",
+     "strike": "0.50%",
+     "level": 0.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T0.75",
+     "strike": "0.75%",
+     "level": 0.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T1.00",
+     "strike": "1.00%",
+     "level": 1.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T1.25",
+     "strike": "1.25%",
+     "level": 1.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T1.50",
+     "strike": "1.50%",
+     "level": 1.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T1.75",
+     "strike": "1.75%",
+     "level": 1.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T2.00",
+     "strike": "2.00%",
+     "level": 2.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T2.25",
+     "strike": "2.25%",
+     "level": 2.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T2.50",
+     "strike": "2.50%",
+     "level": 2.5,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T2.75",
+     "strike": "2.75%",
+     "level": 2.75,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T3.00",
+     "strike": "3.00%",
+     "level": 3.0,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T3.25",
+     "strike": "3.25%",
+     "level": 3.25,
+     "price": 0.99,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T3.50",
+     "strike": "3.50%",
+     "level": 3.5,
+     "price": 0.62,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T3.75",
+     "strike": "3.75%",
+     "level": 3.75,
+     "price": 0.93,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T4.00",
+     "strike": "4.00%",
+     "level": 4.0,
+     "price": 0.68,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.67,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.59,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27OCT-T4.75",
+     "strike": "4.75%",
+     "level": 4.75,
+     "price": 0.28,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.25,
+      "mass": 0.0
+     },
+     {
+      "low": 0.25,
+      "high": 0.5,
+      "mass": 0.0
+     },
+     {
+      "low": 0.5,
+      "high": 0.75,
+      "mass": 0.0
+     },
+     {
+      "low": 0.75,
+      "high": 1.0,
+      "mass": 0.0
+     },
+     {
+      "low": 1.0,
+      "high": 1.25,
+      "mass": 0.0
+     },
+     {
+      "low": 1.25,
+      "high": 1.5,
+      "mass": 0.0
+     },
+     {
+      "low": 1.5,
+      "high": 1.75,
+      "mass": 0.0
+     },
+     {
+      "low": 1.75,
+      "high": 2.0,
+      "mass": 0.0
+     },
+     {
+      "low": 2.0,
+      "high": 2.25,
+      "mass": 0.0
+     },
+     {
+      "low": 2.25,
+      "high": 2.5,
+      "mass": 0.0
+     },
+     {
+      "low": 2.5,
+      "high": 2.75,
+      "mass": 0.0
+     },
+     {
+      "low": 2.75,
+      "high": 3.0,
+      "mass": 0.0
+     },
+     {
+      "low": 3.0,
+      "high": 3.25,
+      "mass": 0.0
+     },
+     {
+      "low": 3.25,
+      "high": 3.5,
+      "mass": 1.0
+     },
+     {
+      "low": 3.5,
+      "high": 3.75,
+      "mass": 0.0
+     },
+     {
+      "low": 3.75,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.25,
+      "mass": 0.0
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.0
+     },
+     {
+      "low": 4.5,
+      "high": 4.75,
+      "mass": 0.0
+     },
+     {
+      "low": 4.75,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 3.2625,
+     "q25": 3.3125,
+     "q50": 3.375,
+     "q75": 3.4375,
+     "q95": 3.4875
+    },
+    "mean": 3.375,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXFED-27DEC",
+   "title": "Fed funds rate after Dec 2027 meeting?",
+   "close_time": "2027-12-08T18:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-27DEC-T0.00",
+     "strike": "0.00%",
+     "level": 0.0,
+     "price": 0.9,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T0.25",
+     "strike": "0.25%",
+     "level": 0.25,
+     "price": 0.9,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T0.75",
+     "strike": "0.75%",
+     "level": 0.75,
+     "price": 0.63,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T1.25",
+     "strike": "1.25%",
+     "level": 1.25,
+     "price": 0.64,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T3.50",
+     "strike": "3.50%",
+     "level": 3.5,
+     "price": 0.77,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T3.75",
+     "strike": "3.75%",
+     "level": 3.75,
+     "price": 0.66,
+     "volume": 10.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T4.00",
+     "strike": "4.00%",
+     "level": 4.0,
+     "price": 0.7,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T4.25",
+     "strike": "4.25%",
+     "level": 4.25,
+     "price": 0.62,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T4.50",
+     "strike": "4.50%",
+     "level": 4.5,
+     "price": 0.76,
+     "volume": 5.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T4.75",
+     "strike": "4.75%",
+     "level": 4.75,
+     "price": 0.04,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T5.00",
+     "strike": "5.00%",
+     "level": 5.0,
+     "price": 0.75,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T5.50",
+     "strike": "5.50%",
+     "level": 5.5,
+     "price": 0.11,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T5.75",
+     "strike": "5.75%",
+     "level": 5.75,
+     "price": 0.25,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXFED-27DEC-T6.00",
+     "strike": "6.00%",
+     "level": 6.0,
+     "price": 0.2,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.0,
+      "mass": 0.0
+     },
+     {
+      "low": 0.0,
+      "high": 0.25,
+      "mass": 0.0
+     },
+     {
+      "low": 0.25,
+      "high": 0.75,
+      "mass": 0.0
+     },
+     {
+      "low": 0.75,
+      "high": 1.25,
+      "mass": 0.0
+     },
+     {
+      "low": 1.25,
+      "high": 3.5,
+      "mass": 0.0
+     },
+     {
+      "low": 3.5,
+      "high": 3.75,
+      "mass": 0.0
+     },
+     {
+      "low": 3.75,
+      "high": 4.0,
+      "mass": 0.0
+     },
+     {
+      "low": 4.0,
+      "high": 4.25,
+      "mass": 0.0
+     },
+     {
+      "low": 4.25,
+      "high": 4.5,
+      "mass": 0.0
+     },
+     {
+      "low": 4.5,
+      "high": 4.75,
+      "mass": 1.0
+     },
+     {
+      "low": 4.75,
+      "high": 5.0,
+      "mass": 0.0
+     },
+     {
+      "low": 5.0,
+      "high": 5.5,
+      "mass": 0.0
+     },
+     {
+      "low": 5.5,
+      "high": 5.75,
+      "mass": 0.0
+     },
+     {
+      "low": 5.75,
+      "high": 6.0,
+      "mass": 0.0
+     },
+     {
+      "low": 6.0,
+      "high": null,
+      "mass": 0.0
+     }
+    ],
+    "quantiles": {
+     "q05": 4.5125,
+     "q25": 4.5625,
+     "q50": 4.625,
+     "q75": 4.6875,
+     "q95": 4.7375
+    },
+    "mean": 4.625,
+    "variance": 0.0
+   }
+  },
+  {
+   "event_ticker": "KXFED-28JAN",
+   "title": "Fed funds rate after Jan 2028 meeting?",
+   "close_time": "2028-01-26T18:55:00+00:00",
+   "ladder_date": "2026-12-27",
+   "markets": [
+    {
+     "ticker": "KXFED-28JAN-T4.00",
+     "strike": "4.00%",
+     "level": 4.0,
+     "price": 0.93,
+     "volume": 0.0
+    }
+   ],
+   "distribution": null
+  }
+ ]
+}
