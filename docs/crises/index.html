@@ -72,6 +72,27 @@
   /* Charts first: one-line caption under each chart heading. */
   .chart-cap { color: var(--muted, #75705f); font-size: 0.92rem;
     margin: 0.2rem 0 1rem; }
+  /* One row per past crisis, closest path first; opens to its charts. */
+  .match-row { border-top: 1px solid var(--line, #d8d2c4); }
+  .match-row > summary { cursor: pointer; padding: 0.6rem 0; display: grid;
+    grid-template-columns: 1.6rem minmax(9rem, 1.2fr) minmax(5rem, 1fr) 5.5rem;
+    gap: 0.2rem 0.8rem; align-items: center; list-style: none; }
+  .match-row > summary::-webkit-details-marker { display: none; }
+  .match-row > summary:hover strong { text-decoration: underline; }
+  .match-row > summary:focus-visible { outline: 2px solid #2166ac; outline-offset: 2px; }
+  .match-rank, .match-low { font-variant-numeric: tabular-nums; }
+  .match-low { text-align: right; }
+  .match-date { color: var(--muted, #75705f); font-size: 0.85rem; white-space: nowrap; }
+  .match-gap { display: flex; align-items: center; gap: 0.4rem;
+    font-variant-numeric: tabular-nums; }
+  .match-bar { height: 0.7rem; background: #0f766e; flex: none; }
+  .match-head { display: grid; color: var(--muted, #75705f); font-size: 0.85rem;
+    grid-template-columns: 1.6rem minmax(9rem, 1.2fr) minmax(5rem, 1fr) 5.5rem;
+    gap: 0.2rem 0.8rem; padding: 0.4rem 0; }
+  @media (max-width: 560px) {
+    .match-head, .match-row > summary {
+      grid-template-columns: 1.3rem minmax(7.5rem, 1.3fr) minmax(4.5rem, 1fr) 4rem; gap: 0.2rem 0.5rem; }
+  }
   /* Analysis below the charts, collapsed. The summary is the
      heading; the section's own h3 is hidden to avoid saying it
      twice. */
@@ -136,6 +157,11 @@
       <p class="chart-cap">Price and valuation at each peak. Trough depth labelled.</p>
       <div id="market"></div>
       <div id="cape-peak"></div>
+    </section>
+    <section id="path-match-sec">
+      <h3>Each crisis against today, closest first</h3>
+      <p class="chart-cap">Daily prices around the peak, one past crisis at a time. The order is recalculated at every daily build.</p>
+      <div id="path-match"></div>
     </section>
     <section id="macro-sec">
       <h3>Macro backdrop around market peaks</h3>

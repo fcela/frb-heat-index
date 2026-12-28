@@ -36,6 +36,8 @@ const REP_COLORS = {
   r1929: "#374151", r1973: "#b45309", r1987: "#059669",
   r2000: "#0f766e", r2007: "#c2410c", r2020: "#7c3aed",
   r2026: "#1d4ed8",
+  /* "Each crisis against today": the past path and the current one. */
+  past: "#0f766e", now: "#1d4ed8",
 };
 const CURRENT_COLOR = "#1d4ed8";
 /* Table rows that are not charted episodes get a neutral chip. */
@@ -374,7 +376,7 @@ function finishPlacement(dot, text, color, ctx, dy, dx, anchor, box, cx, fallbac
      is shifted sideways. */
   const dyData = -dy / ctx.plotH * ctx.ySpan;
   const edgeX = anchor === "end" ? box.x1 : anchor === "start" ? box.x0
-    : dx < 0 ? box.x1 : dx > 0 ? box.x0 : cx;
+    : Math.max(box.x0, Math.min(cx, box.x1));
   const dxData = (edgeX - cx) / ctx.pxPerMonth;
   return { x: dot.x, v: dot.v, label: text, color,
     dy, dx, anchor, lx: dot.x + dxData, lv: dot.v + dyData, fallback };
@@ -437,16 +439,17 @@ function placeCapLabel(pts, yHi, ctx) {
    default (trough or end-of-window value per episode) and false
    for level charts, where a trough label means nothing. */
 function repChart(data, get, {
-  width = 1020, height = 300, yLabel = null, yDomain = null,
+  yLabel = null, yDomain = null,
   callout = null, annotate = true, pct = true, capLabel = false,
-  view = null,
+  view = null, fullX = X_DOMAIN,
+  geom = GEOM, peakLabel = true,
 } = {}) {
   /* Reader zoom: `view` is {x: [lo, hi], y: [lo, hi] | null} in data
      coords, or null for the full −36..+36 window. A null view.y
      means the y scale refits to the points inside the x window, so
      zooming in on the months around the peak also spreads the
      values out. The default view is unchanged. */
-  const xDomain = view && view.x ? view.x : X_DOMAIN;
+  const xDomain = view && view.x ? view.x : fullX;
   /* Only the visible episodes are drawn. The trough annotations
      and the callout are computed from these points, so a hidden
      episode loses its label and callout too — and its line never
@@ -481,11 +484,11 @@ function repChart(data, get, {
   /* Pixel transforms and line segments for placement. Segments are
      built from consecutive plotted points per episode, in x order,
      so the line-clear test sees the lines as drawn. */
-  const plotW = GEOM.width - GEOM.ml - GEOM.mr;
-  const plotH = GEOM.height - GEOM.mt - GEOM.mb;
+  const plotW = geom.width - geom.ml - geom.mr;
+  const plotH = geom.height - geom.mt - geom.mb;
   const pxPerMonth = plotW / (xDomain[1] - xDomain[0]);
-  const px = x => GEOM.ml + (x - xDomain[0]) * pxPerMonth;
-  const py = v => GEOM.mt + (1 - (v - yLo) / (yHi - yLo)) * plotH;
+  const px = x => geom.ml + (x - xDomain[0]) * pxPerMonth;
+  const py = v => geom.mt + (1 - (v - yLo) / (yHi - yLo)) * plotH;
   const segs = [];
   for (const ep of eps) {
     const own = pts.filter(d => d.ep === ep.id).sort((a, b) => a.x - b.x);
@@ -495,8 +498,8 @@ function repChart(data, get, {
     }
   }
   const ctx = { px, py, segs, placed: [],
-    frameLeft: GEOM.ml, frameRight: GEOM.ml + plotW,
-    frameTop: GEOM.mt, frameBottom: GEOM.mt + plotH,
+    frameLeft: geom.ml, frameRight: geom.ml + plotW,
+    frameTop: geom.mt, frameBottom: geom.mt + plotH,
     plotH, ySpan: yHi - yLo, pxPerMonth };
   /* Labels only for points inside the current view: a trough label
      for a point the reader has zoomed past would sit on the frame
@@ -528,7 +531,7 @@ function repChart(data, get, {
     /* "Peak" at month 0 in data coords. It used frameAnchor "top",
        which only coincides with month 0 while the domain is
        symmetric around 0 — false as soon as the reader zooms. */
-    marks.push(Plot.text([{ x: 0, v: yHi }], {
+    if (peakLabel) marks.push(Plot.text([{ x: 0, v: yHi }], {
       x: "x", y: "v", text: () => "Peak", dx: 6, dy: 12,
       textAnchor: "start", fontSize: 11, fill: T().muted,
     }));
@@ -613,32 +616,35 @@ function repChart(data, get, {
     })),
   );
   const fig = basePlot({
-    width, height,
-    marginLeft: GEOM.ml, marginRight: GEOM.mr, marginTop: GEOM.mt, marginBottom: GEOM.mb,
+    width: geom.width, height: geom.height,
+    marginLeft: geom.ml, marginRight: geom.mr, marginTop: geom.mt, marginBottom: geom.mb,
     /* The y label is centred on the axis, not across the top: at the
        top it collided with the top tick label. `ticks`, not
        `tickValues`, is Plot's option for explicit tick values —
        the old name was silently ignored, which is why the axis
        showed −35..+35 instead of the stated −36..+36. */
     x: { label: "Months from peak", domain: xDomain, grid: true, tickSize: 0,
-      ticks: monthTicks(xDomain) },
+      ticks: monthTicks(xDomain, geom.width < 600) },
     y: { label: yLabel || null, labelAnchor: "center", grid: true, domain: [yLo, yHi] },
     marks,
   });
   /* The drawn domains, for the zoom wrapper's pixel mapping. */
   fig.__xDomain = xDomain;
   fig.__yDomain = [yLo, yHi];
-  fig.__geom = GEOM;
+  fig.__geom = geom;
   return fig;
 }
 
 /* Month ticks for a domain: the full window keeps the stated
    −36..+36 every-6-months ticks; a zoomed window gets a step that
    keeps roughly a dozen labels, aligned to whole months. */
-function monthTicks(domain) {
+function monthTicks(domain, narrow = false) {
   const span = domain[1] - domain[0];
-  if (span >= 71) return MONTH_TICKS;
-  const step = [1, 2, 3, 6, 12].find(s => span / s <= 12) || 12;
+  if (!narrow) {
+    if (span >= 71) return MONTH_TICKS;
+  }
+  const most = narrow ? 6 : 12;
+  const step = [1, 2, 3, 6, 12].find(s => span / s <= most) || 12;
   const ticks = [];
   for (let t = Math.ceil(domain[0] / step) * step; t <= domain[1]; t += step) {
     ticks.push(t);
@@ -1090,6 +1096,115 @@ function renderMarket(data) {
         callout: monthlyCallout(ep => ep.monthly_peak_months.pe), view }),
     provenanceHTML(src, "pe_trailing")));
   renderCapeAtPeak(data);
+}
+
+/* ---------------- each crisis against today ---------------- */
+
+/* One row per past crisis, in the order the builder ranks them (the
+   smallest gap between its daily path and today's comes first). The
+   closest three open on load; the rest draw their charts when opened.
+   These charts always show both lines: the episode legend above does
+   not apply here. */
+const matchOpen = new Map();
+const MATCH_OPEN_ON_LOAD = 3;
+/* On a phone these charts draw at their own size: the 1020px figure
+   scaled down to the screen leaves its labels too small to read. */
+const GEOM_NARROW = { width: 380, height: 280, ml: 46, mr: 10, mt: 14, mb: 40 };
+const matchGeom = () => (window.innerWidth <= 560 ? GEOM_NARROW : GEOM);
+
+function matchCharts(data, crisis) {
+  const m = data.path_match, cur = m.current;
+  /* Paths the bundle already holds for the charts above are named by
+     window id rather than stored twice. */
+  const points = p => {
+    if (!p.window) return p;
+    const d = data.representative.windows[p.window].daily;
+    return { months: d.months, pct: d.nominal };
+  };
+  const past = points(crisis.path), now = points(cur.path);
+  const pairData = {
+    representative: {
+      episodes: [
+        { id: "past", label: crisis.label, peak_date: crisis.peak_date, status: "complete" },
+        { id: "now", label: "Current", peak_date: cur.peak_date, status: "incomplete" },
+      ],
+      windows: { past, now },
+    },
+  };
+  const upTo = max => p => p.months.map((x, i) => [x, p.pct[i]])
+    .filter(d => max == null || (d[0] >= 0 && d[0] <= max));
+  const label = () => (matchGeom() === GEOM ? `${shortDate(cur.latest_date)} · ` : "") +
+    `${cur.latest_pct.toFixed(1)}%`;
+  const lastMonth = now.months[now.months.length - 1];
+  const key = (color, dash, text, date) =>
+    `<span style="white-space:nowrap;margin-right:1.1rem"><span style="display:inline-block;width:1.6rem;border-top:3px ${dash} ${color};vertical-align:middle;margin-right:0.35rem"></span><strong>${esc(text)}</strong> ${esc(longDate(date))}</span>`;
+  const legend = key(REP_COLORS.past, "solid", crisis.label, crisis.peak_date) +
+    key(REP_COLORS.now, "dashed", "Current", cur.peak_date);
+  const short = crisis.run_up_months < m.window_months
+    ? ` Daily closes start ${crisis.run_up_months} months before this peak.` : "";
+  const out = document.createDocumentFragment();
+  out.appendChild(zoomableCard(
+    `${crisis.label} and today: ${m.window_months} months before and after the peak`,
+    legend + short,
+    view => repChart(pairData, upTo(null),
+      { yLabel: "change vs peak (%)", callout: label, view,
+        geom: matchGeom(), peakLabel: false })));
+  out.appendChild(zoomableCard(
+    `${crisis.label} and today: the first year after the peak`, legend,
+    view => repChart(pairData, upTo(12),
+      { yLabel: "change vs peak (%)", annotate: false, fullX: [0, 12],
+        callout: lastMonth <= 12 ? label : null, view,
+        geom: matchGeom(), peakLabel: false })));
+  return out;
+}
+
+function renderPathMatch(data) {
+  const el = document.getElementById("path-match");
+  const m = data.path_match;
+  if (!el) return;
+  const sec = document.getElementById("path-match-sec");
+  if (sec) sec.hidden = !m;
+  if (!m) return;
+  const list = m.crises;
+  const [first, second] = list;
+  const least = f => list.reduce((a, b) => (f(b) < f(a) ? b : a));
+  const pp = v => v.toFixed(1);
+  const runUp = least(c => c.gap_run_up_pp);
+  let detail;
+  if (m.current.since_peak_scored) {
+    const since = least(c => c.gap_since_peak_pp);
+    detail = runUp === since
+      ? `It is the closest both in the run-up (${pp(runUp.gap_run_up_pp)} points) and since the peak (${pp(since.gap_since_peak_pp)}).`
+      : `In the run-up alone ${esc(runUp.label)} is closest (${pp(runUp.gap_run_up_pp)} points); since the peak alone it is ${esc(since.label)} (${pp(since.gap_since_peak_pp)}).`;
+  } else {
+    detail = `The current peak is only ${m.current.days_since_peak} days old, so the order rests on the run-up alone.`;
+  }
+  const lows = list.slice(0, 3).map(c => c.low_pct);
+  el.innerHTML =
+    `<p class="mom-read"><strong>${esc(first.label)} is the closest match to today.</strong> ` +
+    `Its path is typically ${pp(first.gap_pp)} percentage points from today's; next is ${esc(second.label)} at ${pp(second.gap_pp)}. ${detail}</p>` +
+    `<p class="blurb">A close match is not a forecast. Within ${m.window_months} months of the three closest peaks, the worst closes ranged from ${pp(Math.max(...lows))}% to ${pp(Math.min(...lows))}%.</p>` +
+    `<div class="match-head"><span></span><span>Crisis and peak</span><span>Gap, points</span><span class="match-low">Later low</span></div>`;
+  const widest = Math.max(...list.map(c => c.gap_pp));
+  list.forEach((c, i) => {
+    const row = document.createElement("details");
+    row.className = "match-row";
+    row.innerHTML = `<summary><span class="match-rank">${i + 1}</span>` +
+      `<span><strong>${esc(c.label)}</strong> <span class="match-date">${esc(monthLabel(c.peak_date))}</span></span>` +
+      `<span class="match-gap"><span class="match-bar" style="width:${(c.gap_pp / widest * 52).toFixed(1)}%"></span>${pp(c.gap_pp)}</span>` +
+      `<span class="match-low">${pp(c.low_pct)}%</span></summary><div></div>`;
+    const body = row.lastElementChild;
+    const draw = () => {
+      if (row.open && !body.childElementCount) body.appendChild(matchCharts(data, c));
+    };
+    row.open = matchOpen.has(c.id) ? matchOpen.get(c.id) : i < MATCH_OPEN_ON_LOAD;
+    draw();
+    row.addEventListener("toggle", () => { matchOpen.set(c.id, row.open); draw(); });
+    el.appendChild(row);
+  });
+  el.insertAdjacentHTML("beforeend",
+    `<p class="blurb" style="margin-top:0.8rem">${esc(m.method)}</p>` +
+    provenanceHTML(data.meta.sources, "price_daily"));
 }
 
 function capeRankSentence(data) {
@@ -1943,6 +2058,7 @@ async function boot() {
   renderBackdrop(data);
   renderContext(data);
   renderMarket(data);
+  renderPathMatch(data);
   renderMacro(data);
   crisisTable(data);
   renderGdpBea(data);

@@ -65,7 +65,7 @@ import polars as pl
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.momentum.yahoo import fetch_daily_closes_full  # noqa: E402
 from src.pulse.fred import fetch_fred_csv  # noqa: E402
-from src.crises import regime  # noqa: E402
+from src.crises import path_match, regime  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO / "data" / "crises"
@@ -5084,7 +5084,7 @@ def base_rate(daily) -> dict:
 # Bundle sections computed from the fetched data rather than fetched
 # themselves: their statuses stay out of the sources-live count.
 ANALYSIS_KEYS = ("context", "base_rate", "recession", "analogs",
-                 "warnings", "backdrop")
+                 "warnings", "backdrop", "path_match")
 
 
 def build(transports=None, repo=None, today=None) -> dict:
@@ -5333,9 +5333,10 @@ def build(transports=None, repo=None, today=None) -> dict:
                     ("analogs", lambda: regime.analogs_block(base, monthly, macro_hist, daily)),
                     ("warnings", lambda: regime.warnings_block(
                         base, monthly, macro_hist, daily, regime.load_margin(repo))),
-                    ("backdrop", lambda: regime.backdrop_block(rep, monthly, macro_hist)),):
+                    ("backdrop", lambda: regime.backdrop_block(rep, monthly, macro_hist)),
+                    ("path_match", lambda: path_match.path_match_block(daily, rep)),):
         try:
-            if base is None and key != "backdrop":
+            if base is None and key not in ("backdrop", "path_match"):
                 raise RuntimeError("no base rate")
             analyses[key] = fn()
             statuses[key] = {"status": "live"}

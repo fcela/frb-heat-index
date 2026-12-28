@@ -110,6 +110,41 @@ nearest and what became of them. Five neighbours are too few to set
 odds; the list says which episodes are worth reading closely.
 
 
+## Each crisis against today
+
+This compares the daily price path of each of fifteen bear markets since
+1929 with the current one and lists them from the closest to the
+furthest. They are the falls of about 20% or more on daily closes from
+a major peak, including five the monthly rule misses (1956, 1966, 1980,
+1990 and 2020); the peaks are 1929, 1937, 1946, 1956, 1961, 1966, 1968, 1973,
+1980, 1987, 1990, 2000, 2007, 2020 and 2022.
+
+Each past peak is the highest close in a search window, and the current
+peak is the highest close to date. Both paths are the percent change
+from the peak close. The gap is the root mean square difference between
+them in percentage points, measured twice: every seven days over the 36
+months before the peak, and every two days from the peak to today. The
+ranking uses the average of the two, so the 36-month run-up and the
+shorter period since the peak carry equal weight. The fall counts only
+once the peak is 14 days old; after a new record the run-up alone sets
+the order. A tie goes to the earlier peak.
+
+`src/crises/path_match.py` recomputes the peaks, gaps and order from the
+daily archive at every build. "Later low" is the worst close within 36
+months after the peak, so the 1946 figure is the 1947 low, not the
+slightly lower one of June 1949. Daily closes start on December 30,
+1927, so the 1929 run-up covers about 21 months instead of 36.
+
+The three closest crises open on load and the others open on click.
+Each has the 36-month window and the first year after the peak. The
+episode legend does not hide lines on these charts, which always show
+one past crisis and today.
+
+The measure looks at the shape of prices only, with no valuations,
+rates or earnings; "Closest past falls" compares those. A close path is
+not a forecast.
+
+
 ## Warning signs
 
 Nine signs are read at each fall's 10% mark (the month it first closed
