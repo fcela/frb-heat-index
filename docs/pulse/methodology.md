@@ -218,6 +218,13 @@ from its own archived closes.
   fails-to-deliver series, summed; "*" suppressed → 0).
 - **FHLB advances** — FHLB Office of Finance Combined Financial Reports
   (`fhlb-of.com`), MD&A advances figure.
+- **Discount window primary credit** — FRED `WLCFLPCL` (H.4.1,
+  Wednesday levels, USD millions, from 2002-12-18). Primary credit
+  only; secondary/seasonal credit and the 2023–2024 Bank Term Funding
+  Program are separate H.4.1 lines and are not spliced in, so total
+  Fed facility use in the 2023 episode exceeds this series. Routine
+  use is small (about $9B in December 2026) because of stigma; the
+  signal is in jumps ($152.9B on 2023-03-15).
 - **Treasury basis proxy** — FRED DGS10 vs Yahoo ZN=F implied yield.
 - **EUR/USD xccy basis** — Du, Tepper & Verdelhan covered-interest-parity
   construction ("Deviations from Covered Interest Rate Parity", J. Finance
