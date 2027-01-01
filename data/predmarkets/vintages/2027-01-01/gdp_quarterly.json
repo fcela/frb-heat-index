@@ -1,0 +1,399 @@
+{
+ "schema_version": 1,
+ "key": "gdp_quarterly",
+ "series_ticker": "KXGDP",
+ "vintage_date": "2027-01-01",
+ "snapshot_at_utc": "2027-01-01T14:46:46+00:00",
+ "events": [
+  {
+   "event_ticker": "KXGDP-27JAN28",
+   "title": "US real GDP growth in Q4 2026?",
+   "close_time": "2027-01-28T13:29:00+00:00",
+   "ladder_date": "2026-12-31",
+   "markets": [
+    {
+     "ticker": "KXGDP-27JAN28-T0.5",
+     "strike": "0.5%",
+     "level": 0.5,
+     "price": 0.8,
+     "volume": 1092.75
+    },
+    {
+     "ticker": "KXGDP-27JAN28-T1.0",
+     "strike": "1.0%",
+     "level": 1.0,
+     "price": 0.53,
+     "volume": 124.1
+    },
+    {
+     "ticker": "KXGDP-27JAN28-T1.5",
+     "strike": "1.5%",
+     "level": 1.5,
+     "price": 0.39,
+     "volume": 194.57
+    },
+    {
+     "ticker": "KXGDP-27JAN28-T2.0",
+     "strike": "2.0%",
+     "level": 2.0,
+     "price": 0.3,
+     "volume": 31.77
+    },
+    {
+     "ticker": "KXGDP-27JAN28-T2.5",
+     "strike": "2.5%",
+     "level": 2.5,
+     "price": 0.14,
+     "volume": 129.68
+    },
+    {
+     "ticker": "KXGDP-27JAN28-T3.0",
+     "strike": "3.0%",
+     "level": 3.0,
+     "price": 0.05,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JAN28-T3.5",
+     "strike": "3.5%",
+     "level": 3.5,
+     "price": 0.03,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JAN28-T4.0",
+     "strike": "4.0%",
+     "level": 4.0,
+     "price": 0.02,
+     "volume": 0.01
+    },
+    {
+     "ticker": "KXGDP-27JAN28-T0.0",
+     "strike": "Above 0.0%",
+     "level": null,
+     "price": 0.92,
+     "volume": 3.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.5,
+      "mass": 0.21739130434782603
+     },
+     {
+      "low": 0.5,
+      "high": 1.0,
+      "mass": 0.29347826086956524
+     },
+     {
+      "low": 1.0,
+      "high": 1.5,
+      "mass": 0.15217391304347827
+     },
+     {
+      "low": 1.5,
+      "high": 2.0,
+      "mass": 0.09782608695652176
+     },
+     {
+      "low": 2.0,
+      "high": 2.5,
+      "mass": 0.09782608695652176
+     },
+     {
+      "low": 2.5,
+      "high": 3.0,
+      "mass": 0.09782608695652174
+     },
+     {
+      "low": 3.0,
+      "high": 3.5,
+      "mass": 0.02173913043478261
+     },
+     {
+      "low": 3.5,
+      "high": 4.0,
+      "mass": 0.010869565217391302
+     },
+     {
+      "low": 4.0,
+      "high": null,
+      "mass": 0.010869565217391302
+     }
+    ],
+    "quantiles": {
+     "q05": 0.5,
+     "q25": 0.5555555555555557,
+     "q50": 0.9814814814814816,
+     "q75": 1.9444444444444446,
+     "q95": 2.966666666666667
+    },
+    "mean": 1.3342391304347827,
+    "variance": 0.7680396384688091
+   }
+  },
+  {
+   "event_ticker": "KXGDP-27APR29",
+   "title": "US real GDP growth in Q1 2027?",
+   "close_time": "2027-04-29T12:29:00+00:00",
+   "ladder_date": "2026-12-31",
+   "markets": [
+    {
+     "ticker": "KXGDP-27APR29-T0.5",
+     "strike": "0.5%",
+     "level": 0.5,
+     "price": 0.83,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27APR29-T1.0",
+     "strike": "1.0%",
+     "level": 1.0,
+     "price": 0.84,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27APR29-T1.5",
+     "strike": "1.5%",
+     "level": 1.5,
+     "price": 0.73,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27APR29-T2.0",
+     "strike": "2.0%",
+     "level": 2.0,
+     "price": 0.61,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27APR29-T2.5",
+     "strike": "2.5%",
+     "level": 2.5,
+     "price": 0.43,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27APR29-T3.0",
+     "strike": "3.0%",
+     "level": 3.0,
+     "price": 0.35,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27APR29-T3.5",
+     "strike": "3.5%",
+     "level": 3.5,
+     "price": 0.13,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27APR29-T4.0",
+     "strike": "4.0%",
+     "level": 4.0,
+     "price": 0.06,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27APR29-T0.0",
+     "strike": "Above 0.0%",
+     "level": null,
+     "price": 0.93,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.5,
+      "mass": 0.0
+     },
+     {
+      "low": 0.5,
+      "high": 1.0,
+      "mass": 0.0
+     },
+     {
+      "low": 1.0,
+      "high": 1.5,
+      "mass": 0.11940298507462688
+     },
+     {
+      "low": 1.5,
+      "high": 2.0,
+      "mass": 0.11940298507462688
+     },
+     {
+      "low": 2.0,
+      "high": 2.5,
+      "mass": 0.11940298507462688
+     },
+     {
+      "low": 2.5,
+      "high": 3.0,
+      "mass": 0.11940298507462688
+     },
+     {
+      "low": 3.0,
+      "high": 3.5,
+      "mass": 0.32835820895522383
+     },
+     {
+      "low": 3.5,
+      "high": 4.0,
+      "mass": 0.10447761194029852
+     },
+     {
+      "low": 4.0,
+      "high": null,
+      "mass": 0.08955223880597014
+     }
+    ],
+    "quantiles": {
+     "q05": 1.209375,
+     "q25": 2.046875,
+     "q50": 3.034090909090909,
+     "q75": 3.4147727272727275,
+     "q95": 4.0
+    },
+    "mean": 2.7723880597014925,
+    "variance": 0.7439017598574293
+   }
+  },
+  {
+   "event_ticker": "KXGDP-27JUL29",
+   "title": "US real GDP growth in Q2 2027?",
+   "close_time": "2027-07-29T12:29:00+00:00",
+   "ladder_date": "2026-12-31",
+   "markets": [
+    {
+     "ticker": "KXGDP-27JUL29-T0.5",
+     "strike": "0.5%",
+     "level": 0.5,
+     "price": 0.9,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JUL29-T1.0",
+     "strike": "1.0%",
+     "level": 1.0,
+     "price": 0.88,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JUL29-T1.5",
+     "strike": "1.5%",
+     "level": 1.5,
+     "price": 0.77,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JUL29-T2.0",
+     "strike": "2.0%",
+     "level": 2.0,
+     "price": 0.6,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JUL29-T2.5",
+     "strike": "2.5%",
+     "level": 2.5,
+     "price": 0.44,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JUL29-T3.0",
+     "strike": "3.0%",
+     "level": 3.0,
+     "price": 0.37,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JUL29-T3.5",
+     "strike": "3.5%",
+     "level": 3.5,
+     "price": 0.14,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JUL29-T4.0",
+     "strike": "4.0%",
+     "level": 4.0,
+     "price": 0.08,
+     "volume": 0.0
+    },
+    {
+     "ticker": "KXGDP-27JUL29-T0.0",
+     "strike": "Above 0.0%",
+     "level": null,
+     "price": 0.93,
+     "volume": 0.0
+    }
+   ],
+   "distribution": {
+    "kind": "threshold_bins",
+    "bins": [
+     {
+      "low": null,
+      "high": 0.5,
+      "mass": 0.02985074626865674
+     },
+     {
+      "low": 0.5,
+      "high": 1.0,
+      "mass": 0.02985074626865674
+     },
+     {
+      "low": 1.0,
+      "high": 1.5,
+      "mass": 0.10447761194029852
+     },
+     {
+      "low": 1.5,
+      "high": 2.0,
+      "mass": 0.10447761194029852
+     },
+     {
+      "low": 2.0,
+      "high": 2.5,
+      "mass": 0.10447761194029852
+     },
+     {
+      "low": 2.5,
+      "high": 3.0,
+      "mass": 0.10447761194029852
+     },
+     {
+      "low": 3.0,
+      "high": 3.5,
+      "mass": 0.3432835820895522
+     },
+     {
+      "low": 3.5,
+      "high": 4.0,
+      "mass": 0.08955223880597016
+     },
+     {
+      "low": 4.0,
+      "high": null,
+      "mass": 0.08955223880597016
+     }
+    ],
+    "quantiles": {
+     "q05": 0.8374999999999994,
+     "q25": 1.9107142857142856,
+     "q50": 3.032608695652174,
+     "q75": 3.3967391304347827,
+     "q95": 4.0
+    },
+    "mean": 2.6828358208955225,
+    "variance": 0.9469815103586547
+   }
+  }
+ ]
+}
